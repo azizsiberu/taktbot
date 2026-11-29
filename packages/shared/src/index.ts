@@ -212,6 +212,21 @@ export interface ActiveRunInfo {
   startedAt: string;
 }
 
+export interface AuthUser {
+  id: string;
+  name: string;
+  username: string;
+  role: 'owner';
+  createdAt: string;
+}
+
+export interface AuthStatusResponse {
+  needsSetup: boolean;
+  authRequired: boolean;
+  authenticated: boolean;
+  user: AuthUser | null;
+}
+
 export interface HealthResponse {
   status: 'ok';
   uptimeSeconds: number;

@@ -1,5 +1,19 @@
 import { integer, primaryKey, sqliteTable, text } from 'drizzle-orm/sqlite-core';
 
+export const users = sqliteTable('users', {
+  id: text('id').primaryKey(),
+  name: text('name').notNull(),
+  username: text('username').notNull().unique(),
+  passwordHash: text('password_hash').notNull(),
+  role: text('role').notNull().default('owner'),
+  createdAt: text('created_at').notNull(),
+});
+
+export const appMeta = sqliteTable('app_meta', {
+  key: text('key').primaryKey(),
+  value: text('value').notNull(),
+});
+
 export const bots = sqliteTable('bots', {
   id: text('id').primaryKey(),
   handle: text('handle').notNull().unique(),
@@ -64,6 +78,7 @@ export const messages = sqliteTable('messages', {
   createdAt: text('created_at').notNull(),
 });
 
+export type UserRow = typeof users.$inferSelect;
 export type BotRow = typeof bots.$inferSelect;
 export type RoomRow = typeof rooms.$inferSelect;
 export type RoomBotSessionRow = typeof roomBotSessions.$inferSelect;

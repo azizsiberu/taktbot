@@ -177,8 +177,9 @@ Takt seeds five starter bots out of the box (and preserves your existing bots ac
 | Endpoint | Method | Description |
 | :--- | :--- | :--- |
 | `/api/health` | `GET` | Server uptime, `agy` mode (`cli` \| `mock`), version, active runs, auth status |
-| `/api/auth/status` | `GET` | Check whether login is required and current session state |
-| `/api/auth/login` | `POST` | Authenticate with `TAKT_AUTH_PASSWORD` / `TAKT_AUTH_TOKEN` (sets HttpOnly HMAC cookie) |
+| `/api/auth/status` | `GET` | Check `needsSetup`, `authRequired`, `authenticated`, and current Owner profile |
+| `/api/auth/setup` | `POST` | Register the first Owner account (auto-locks permanently with `403` once created) |
+| `/api/auth/login` | `POST` | Authenticate with Owner `username` & `password` (sets signed `HttpOnly` cookie) |
 | `/api/auth/logout` | `POST` | Clear session cookie |
 | `/api/bots` | `GET`, `POST` | List bots / create bot (auto-scaffolds `.agents/` & DM room) |
 | `/api/bots/:id` | `PATCH`, `DELETE` | Update persona, model, permission policy, rules / delete bot |
@@ -227,20 +228,19 @@ Takt seeds five starter bots out of the box (and preserves your existing bots ac
 
 ## Security & Server Deployment
 
-> **Warning**: Because `agy` can read/write files and execute terminal commands, **never expose Takt directly to the public internet without authentication and network protection**.
+> **Single-Owner First-Run Auth**: On a fresh instance, the first person to open Takt creates the single **Owner** account (`Nama`, `Username`, `Password`, hashed with `crypto.scrypt`). Immediately afterwards, `POST /api/auth/setup` is **permanently locked (`403`)** and only **Sign In** remains available.
+>
+> Because `agy` can read/write files and execute terminal commands, always place Takt behind **HTTPS** (Nginx/Caddy/Cloudflare Access) or a private VPN (**Tailscale**).
 
-1. **Verify headless `agy` auth on the target host**:
+1. **Verify headless `agy` auth on the target host** (run as the same OS user that runs Takt):
    ```bash
-   agy -p "ping" --output-format stream-json
+   agy                                       # Interactive / Remote SSH OAuth login
+   agy -p "ping" --output-format stream-json # Confirm headless execution succeeds
    ```
-2. **Set strong secrets** in `.env`:
-   ```env
-   TAKT_AUTH_PASSWORD=your-strong-password
-   TAKT_SESSION_SECRET=your-long-random-hmac-secret
-   TAKT_AGY_MODE=cli
-   ```
-3. **Put Takt behind Tailscale, Cloudflare Access, or a TLS reverse proxy** (note `docker-compose.yml` binds `127.0.0.1:3001:3001` by default).
-4. **Deploy with Docker Compose**:
+2. **Start Takt** (`npm run build && npm run start` or via Docker Compose):
+   - Open the web UI and complete the one-time **Create Owner Account** screen — registration locks automatically once created.
+   - *(Optional)* Set `TAKT_DISABLE_AUTH=true` only for isolated local development.
+3. **Deploy with Docker Compose**:
    - Uncomment the `~/.gemini` and `agy` binary volume mounts in `docker-compose.yml` if running host-installed `agy` credentials inside the non-root container (`uid=1001`).
    ```bash
    docker compose up -d --build

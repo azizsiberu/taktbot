@@ -2,6 +2,8 @@ import type {
   ActiveRunInfo,
   AgyModelOption,
   AgyPlugin,
+  AuthStatusResponse,
+  AuthUser,
   Bot,
   BotSkill,
   BotWorkspaceMeta,
@@ -47,17 +49,22 @@ async function request<T>(url: string, init?: RequestInit): Promise<T> {
 }
 
 export const api = {
-  getAuthStatus: () =>
-    request<{ authRequired: boolean; authenticated: boolean }>('/api/auth/status'),
+  getAuthStatus: () => request<AuthStatusResponse>('/api/auth/status'),
 
-  login: (password: string) =>
-    request<{ authenticated: boolean }>('/api/auth/login', {
+  setupOwner: (input: { name: string; username: string; password: string }) =>
+    request<{ authenticated: boolean; user: AuthUser }>('/api/auth/setup', {
       method: 'POST',
-      body: JSON.stringify({ password }),
+      body: JSON.stringify(input),
+    }),
+
+  login: (input: { username?: string; password: string }) =>
+    request<{ authenticated: boolean; user: AuthUser }>('/api/auth/login', {
+      method: 'POST',
+      body: JSON.stringify(input),
     }),
 
   logout: () =>
-    request<{ authenticated: boolean }>('/api/auth/logout', {
+    request<{ authenticated: boolean; user: null }>('/api/auth/logout', {
       method: 'POST',
     }),
 

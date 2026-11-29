@@ -15,8 +15,8 @@ services:
       TAKT_AGY_MODE: ${TAKT_AGY_MODE:-cli}
       TAKT_AGY_BIN: ${TAKT_AGY_BIN:-agy}
       TAKT_PRINT_TIMEOUT: ${TAKT_PRINT_TIMEOUT:-300s}
-      TAKT_AUTH_PASSWORD: ${TAKT_AUTH_PASSWORD:?Set TAKT_AUTH_PASSWORD before deploying}
-      TAKT_SESSION_SECRET: ${TAKT_SESSION_SECRET:?Set TAKT_SESSION_SECRET before deploying}
+      TAKT_SESSION_SECRET: ${TAKT_SESSION_SECRET:-}
+      # First visitor creates the single Owner account in the UI, then registration locks permanently.
     volumes:
       - ./srv/data:/srv/takt/data
       - ./srv/bots:/srv/takt/bots

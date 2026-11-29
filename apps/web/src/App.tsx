@@ -4,6 +4,7 @@ import type {
   ActiveRunInfo,
   AgyModelOption,
   AgyPlugin,
+  AuthUser,
   Bot,
   BotWorkspaceMeta,
   CreateBotInput,
@@ -30,7 +31,8 @@ import { ExtensionsModal, type ExtensionsTab } from './components/ExtensionsModa
 import { UsageModal } from './components/UsageModal';
 
 export function App() {
-  const [authState, setAuthState] = useState<'checking' | 'locked' | 'ready'>('checking');
+  const [authState, setAuthState] = useState<'checking' | 'setup' | 'locked' | 'ready'>('checking');
+  const [currentUser, setCurrentUser] = useState<AuthUser | null>(null);
   const [health, setHealth] = useState<HealthResponse | null>(null);
   const [bots, setBots] = useState<Bot[]>([]);
   const [rooms, setRooms] = useState<Room[]>([]);
@@ -142,12 +144,15 @@ export function App() {
     };
   }, [authState, selectedBot?.id, selectedBot?.updatedAt]);
 
-  // Auth boot check
+  // Auth boot check (First-User Setup -> Locked Sign-In)
   useEffect(() => {
     void api
       .getAuthStatus()
       .then((res) => {
-        if (res.authRequired && !res.authenticated) {
+        setCurrentUser(res.user);
+        if (res.needsSetup) {
+          setAuthState('setup');
+        } else if (res.authRequired && !res.authenticated) {
           setAuthState('locked');
         } else {
           setAuthState('ready');
@@ -531,6 +536,12 @@ export function App() {
     await refreshRoomMessages(roomId);
   };
 
+  const handleLogout = async () => {
+    await api.logout();
+    setCurrentUser(null);
+    setAuthState('locked');
+  };
+
   if (authState === 'checking') {
     return (
       <div className="flex h-full w-full items-center justify-center bg-[#0A0A0A]">
@@ -539,11 +550,18 @@ export function App() {
     );
   }
 
-  if (authState === 'locked') {
+  if (authState === 'setup' || authState === 'locked') {
     return (
       <AuthGate
-        onLogin={async (password) => {
-          await api.login(password);
+        mode={authState === 'setup' ? 'setup' : 'login'}
+        onSetup={async (input) => {
+          const res = await api.setupOwner(input);
+          setCurrentUser(res.user);
+          setAuthState('ready');
+        }}
+        onLogin={async (input) => {
+          const res = await api.login(input);
+          setCurrentUser(res.user);
           setAuthState('ready');
         }}
       />
@@ -559,6 +577,7 @@ export function App() {
         activeRuns={activeRuns}
         health={health}
         usage={usage}
+        currentUser={currentUser}
         installedPluginsCount={globalPlugins.filter((p) => p.enabled).length}
         mobileOpen={mobileMenuOpen}
         onCloseMobile={() => setMobileMenuOpen(false)}
@@ -568,6 +587,7 @@ export function App() {
         onOpenNewRoom={() => setRoomModalOpen(true)}
         onOpenExtensions={() => setExtensionsModal({ open: true, tab: 'plugins-mcp' })}
         onOpenUsage={() => setUsageModalOpen(true)}
+        onLogout={() => void handleLogout()}
         onOpenCommandPalette={() => setPaletteOpen(true)}
       />
 

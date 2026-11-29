@@ -19,6 +19,7 @@ export interface ServerConfig {
   printTimeout: string;
   authPassword: string;
   authToken: string;
+  disableAuth: boolean;
   sessionSecret: string;
   internalToken: string;
   webDistDir: string;
@@ -49,7 +50,8 @@ export function loadConfig(): ServerConfig {
     printTimeout: process.env.TAKT_PRINT_TIMEOUT ?? '300s',
     authPassword: process.env.TAKT_AUTH_PASSWORD ?? '',
     authToken: process.env.TAKT_AUTH_TOKEN ?? '',
-    sessionSecret: process.env.TAKT_SESSION_SECRET ?? 'takt-dev-session-secret',
+    disableAuth: process.env.TAKT_DISABLE_AUTH === 'true',
+    sessionSecret: process.env.TAKT_SESSION_SECRET ?? '',
     internalToken:
       process.env.TAKT_INTERNAL_TOKEN ?? crypto.randomBytes(24).toString('hex'),
     webDistDir,

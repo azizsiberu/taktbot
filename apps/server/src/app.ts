@@ -10,12 +10,13 @@ import { SessionQueue } from './runner/queue.js';
 import { StreamHub } from './runner/stream-hub.js';
 import { MessageDispatcher } from './services/dispatcher.js';
 import {
+  authenticateLogin,
   clearAuthCookie,
   createAuthMiddleware,
-  isAuthEnabled,
-  isRequestAuthenticated,
+  getAuthStatus,
+  getOrCreateSessionSecret,
+  registerFirstOwner,
   setAuthCookie,
-  verifyCredentials,
 } from './services/auth.js';
 import { createHealthRoutes } from './routes/health.js';
 import { createBotsRoutes } from './routes/bots.js';
@@ -59,29 +60,58 @@ export function createTaktApp(opts: { config: ServerConfig; db: TaktDb }): TaktA
     })
   );
 
-  app.use('/api/*', createAuthMiddleware(opts.config));
+  const sessionSecret = getOrCreateSessionSecret(opts.db, opts.config);
 
-  // Auth routes
+  app.use('/api/*', createAuthMiddleware(opts.db, opts.config, sessionSecret));
+
+  // Auth routes (First-User Owner Setup -> Registration Permanently Closed)
   app.get('/api/auth/status', (c) => {
-    return c.json({
-      authRequired: isAuthEnabled(opts.config),
-      authenticated: isRequestAuthenticated(c, opts.config),
-    });
+    return c.json(getAuthStatus(c, opts.db, opts.config, sessionSecret));
+  });
+
+  app.post('/api/auth/setup', async (c) => {
+    const body = (await c.req.json().catch(() => ({}))) as {
+      name?: string;
+      username?: string;
+      password?: string;
+    };
+    try {
+      const user = registerFirstOwner(opts.db, {
+        name: body.name ?? '',
+        username: body.username ?? '',
+        password: body.password ?? '',
+      });
+      setAuthCookie(c, user.id, sessionSecret);
+      return c.json({ authenticated: true, user }, 201);
+    } catch (err) {
+      const status = (err as Error & { statusCode?: number }).statusCode === 403 ? 403 : 400;
+      return c.json(
+        { error: err instanceof Error ? err.message : 'Failed to create owner account' },
+        status
+      );
+    }
   });
 
   app.post('/api/auth/login', async (c) => {
-    const body = (await c.req.json().catch(() => ({}))) as { password?: string; token?: string };
-    const secret = body.password ?? body.token ?? '';
-    if (!verifyCredentials(secret, opts.config)) {
-      return c.json({ error: 'Invalid credentials' }, 401);
+    const body = (await c.req.json().catch(() => ({}))) as {
+      username?: string;
+      password?: string;
+      token?: string;
+    };
+    const user = authenticateLogin(opts.db, opts.config, {
+      username: body.username,
+      password: body.password ?? body.token ?? '',
+    });
+    if (!user) {
+      return c.json({ error: 'Username atau password salah' }, 401);
     }
-    setAuthCookie(c, opts.config);
-    return c.json({ authenticated: true });
+    setAuthCookie(c, user.id, sessionSecret);
+    return c.json({ authenticated: true, user });
   });
 
   app.post('/api/auth/logout', (c) => {
     clearAuthCookie(c);
-    return c.json({ authenticated: false });
+    return c.json({ authenticated: false, user: null });
   });
 
   app.route('/api/health', createHealthRoutes({ config: opts.config, runner, startedAtMs }));

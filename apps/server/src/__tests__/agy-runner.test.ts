@@ -249,6 +249,7 @@ describe('AgyRunner & Takt API integration', () => {
         printTimeout: '60s',
         authPassword: '',
         authToken: '',
+        disableAuth: true,
         sessionSecret: 'test-secret',
         internalToken: 'test-internal',
         webDistDir: path.join(tmpDir, 'no-dist'),
@@ -395,5 +396,95 @@ describe('AgyRunner & Takt API integration', () => {
     assert.ok(toolNames.includes('takt_install_skill'));
     assert.ok(toolNames.includes('takt_install_plugin'));
     assert.ok(toolNames.includes('takt_delegate'));
+  });
+
+  it('enforces first-user owner setup and permanently closes registration afterwards', async () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'takt-auth-'));
+    try {
+      const dbPath = path.join(tmpDir, 'data', 'takt.db');
+      const botsDir = path.join(tmpDir, 'bots');
+      const { db, sqlite } = createDatabase(dbPath);
+      seedDefaultData(db, botsDir);
+
+      const config: ServerConfig = {
+        port: 0,
+        host: '127.0.0.1',
+        nodeEnv: 'test',
+        dataDir: path.join(tmpDir, 'data'),
+        dbPath,
+        botsDir,
+        agyBin: 'agy',
+        agyMode: 'mock',
+        printTimeout: '60s',
+        authPassword: '',
+        authToken: '',
+        disableAuth: false,
+        sessionSecret: '',
+        internalToken: 'internal-secret',
+        webDistDir: path.join(tmpDir, 'no-dist'),
+      };
+
+      const { app } = createTaktApp({ config, db });
+
+      // 1. Fresh instance requires setup and blocks unauthenticated API access
+      const status1 = (await (await app.request('/api/auth/status')).json()) as {
+        needsSetup: boolean;
+        authenticated: boolean;
+      };
+      assert.equal(status1.needsSetup, true);
+      assert.equal(status1.authenticated, false);
+      assert.equal((await app.request('/api/bots')).status, 401);
+
+      // 2. First user registers as Owner -> 201 + session cookie
+      const setupRes = await app.request('/api/auth/setup', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          name: 'Aziz Developer',
+          username: 'aziz',
+          password: 'supersecret123',
+        }),
+      });
+      assert.equal(setupRes.status, 201);
+      const cookieHeader = setupRes.headers.get('set-cookie') ?? '';
+      assert.ok(cookieHeader.includes('takt_session='));
+
+      // 3. Second registration attempt is permanently blocked with 403
+      const secondSetup = await app.request('/api/auth/setup', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          name: 'Intruder',
+          username: 'hacker',
+          password: 'password123',
+        }),
+      });
+      assert.equal(secondSetup.status, 403);
+
+      // 4. Wrong password rejected, valid login succeeds & grants API access
+      const badLogin = await app.request('/api/auth/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ username: 'aziz', password: 'wrong' }),
+      });
+      assert.equal(badLogin.status, 401);
+
+      const goodLogin = await app.request('/api/auth/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ username: 'aziz', password: 'supersecret123' }),
+      });
+      assert.equal(goodLogin.status, 200);
+      const loginCookie = (goodLogin.headers.get('set-cookie') ?? '').split(';')[0];
+
+      const authedBots = await app.request('/api/bots', {
+        headers: { Cookie: loginCookie },
+      });
+      assert.equal(authedBots.status, 200);
+
+      sqlite.close();
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
   });
 });

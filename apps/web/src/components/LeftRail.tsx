@@ -1,7 +1,14 @@
 import { useState } from 'react';
-import { Activity, LayoutGrid, Plus, Search, Users, Bot as BotIcon, X } from 'lucide-react';
+import { Activity, LayoutGrid, LogOut, Plus, Search, Users, Bot as BotIcon, X } from 'lucide-react';
 import { motion } from 'motion/react';
-import type { ActiveRunInfo, Bot, HealthResponse, Room, UsageResponse } from '@takt/shared';
+import type {
+  ActiveRunInfo,
+  AuthUser,
+  Bot,
+  HealthResponse,
+  Room,
+  UsageResponse,
+} from '@takt/shared';
 import { BotAvatar } from './BotAvatar';
 import { TaktLogo } from './TaktLogo';
 
@@ -12,6 +19,7 @@ interface LeftRailProps {
   activeRuns: ActiveRunInfo[];
   health: HealthResponse | null;
   usage: UsageResponse | null;
+  currentUser: AuthUser | null;
   installedPluginsCount: number;
   mobileOpen?: boolean;
   onCloseMobile?: () => void;
@@ -21,6 +29,7 @@ interface LeftRailProps {
   onOpenNewRoom: () => void;
   onOpenExtensions: () => void;
   onOpenUsage: () => void;
+  onLogout?: () => void;
   onOpenCommandPalette: () => void;
 }
 
@@ -31,6 +40,7 @@ function RailInner({
   activeRuns,
   health,
   usage,
+  currentUser,
   installedPluginsCount,
   onCloseMobile,
   onSelectRoom,
@@ -39,6 +49,7 @@ function RailInner({
   onOpenNewRoom,
   onOpenExtensions,
   onOpenUsage,
+  onLogout,
   onOpenCommandPalette,
 }: Omit<LeftRailProps, 'mobileOpen'>) {
   const [plusMenuOpen, setPlusMenuOpen] = useState(false);
@@ -285,7 +296,7 @@ function RailInner({
           className="flex min-w-0 flex-1 items-center gap-2.5 rounded-[10px] px-1 py-0.5 text-left transition-colors hover:bg-[#1B1B1B]"
         >
           <div className="relative flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#1F1F1F] font-display text-[13px] font-semibold text-[#F4F4F4]">
-            T
+            {(currentUser?.name?.[0] || 'T').toUpperCase()}
             <span
               className={`absolute right-0 bottom-0 h-2.5 w-2.5 rounded-full ring-2 ring-[#121212] ${
                 health ? 'bg-[#34A853]' : 'bg-[#EA4335]'
@@ -293,7 +304,9 @@ function RailInner({
             />
           </div>
           <div className="min-w-0">
-            <div className="truncate text-[13px] font-medium text-[#F4F4F4]">Takt Workspace</div>
+            <div className="truncate text-[13px] font-medium text-[#F4F4F4]">
+              {currentUser?.name || 'Takt Workspace'}
+            </div>
             <div className="truncate font-mono-tabular text-[10.5px] text-[#7A7A7A]">
               {usage?.quotas[0]
                 ? `Gemini ${usage.quotas[0].remainingPercent}% · ${
@@ -339,6 +352,18 @@ function RailInner({
               </span>
             )}
           </button>
+
+          {currentUser && onLogout && (
+            <button
+              type="button"
+              onClick={onLogout}
+              title={`Keluar (${currentUser.username})`}
+              aria-label="Sign out"
+              className="flex h-8 w-8 items-center justify-center rounded-full bg-[#1C1C1C] text-[#8E8E8E] transition-colors hover:bg-[#262626] hover:text-[#E68A87]"
+            >
+              <LogOut className="h-3.5 w-3.5" strokeWidth={1.6} />
+            </button>
+          )}
         </div>
       </div>
     </div>
