@@ -1,0 +1,281 @@
+import type {
+  ActiveRunInfo,
+  AgyModelOption,
+  AgyPlugin,
+  Bot,
+  BotSkill,
+  BotWorkspaceMeta,
+  CreateBotInput,
+  CreateRoomInput,
+  HealthResponse,
+  McpServerConfig,
+  Message,
+  ModelsResponse,
+  PluginsResponse,
+  Room,
+  SendMessageInput,
+  SendMessageResponse,
+  TaktSseEvent,
+  UpdateBotInput,
+  UpdateRoomInput,
+  UpsertSkillInput,
+  UsageResponse,
+} from '@takt/shared';
+
+async function request<T>(url: string, init?: RequestInit): Promise<T> {
+  const res = await fetch(url, {
+    credentials: 'include',
+    headers: {
+      'Content-Type': 'application/json',
+      ...(init?.headers ?? {}),
+    },
+    ...init,
+  });
+
+  if (!res.ok) {
+    let errText = `${res.status} ${res.statusText}`;
+    try {
+      const data = (await res.json()) as { error?: string };
+      if (data.error) errText = data.error;
+    } catch {
+      // ignore json parse error
+    }
+    throw new Error(errText);
+  }
+
+  return res.json() as Promise<T>;
+}
+
+export const api = {
+  getAuthStatus: () =>
+    request<{ authRequired: boolean; authenticated: boolean }>('/api/auth/status'),
+
+  login: (password: string) =>
+    request<{ authenticated: boolean }>('/api/auth/login', {
+      method: 'POST',
+      body: JSON.stringify({ password }),
+    }),
+
+  logout: () =>
+    request<{ authenticated: boolean }>('/api/auth/logout', {
+      method: 'POST',
+    }),
+
+  getHealth: () => request<HealthResponse>('/api/health'),
+
+  getBots: () => request<{ bots: Bot[] }>('/api/bots'),
+
+  getBotWorkspace: (botId: string) =>
+    request<BotWorkspaceMeta>(`/api/bots/${encodeURIComponent(botId)}/workspace`),
+
+  upsertBotSkill: (botId: string, input: UpsertSkillInput) =>
+    request<{ skill: BotSkill; workspace: BotWorkspaceMeta }>(
+      `/api/bots/${encodeURIComponent(botId)}/skills`,
+      {
+        method: 'POST',
+        body: JSON.stringify(input),
+      }
+    ),
+
+  importBotSkillUrl: (botId: string, url: string, name?: string) =>
+    request<{ skill: BotSkill; workspace: BotWorkspaceMeta }>(
+      `/api/bots/${encodeURIComponent(botId)}/skills/import-url`,
+      {
+        method: 'POST',
+        body: JSON.stringify({ url, name }),
+      }
+    ),
+
+  deleteBotSkill: (botId: string, slug: string) =>
+    request<{ deleted: boolean; workspace: BotWorkspaceMeta }>(
+      `/api/bots/${encodeURIComponent(botId)}/skills/${encodeURIComponent(slug)}`,
+      { method: 'DELETE' }
+    ),
+
+  upsertBotMcp: (botId: string, server: McpServerConfig) =>
+    request<{ server: McpServerConfig; workspace: BotWorkspaceMeta }>(
+      `/api/bots/${encodeURIComponent(botId)}/mcp`,
+      {
+        method: 'POST',
+        body: JSON.stringify(server),
+      }
+    ),
+
+  deleteBotMcp: (botId: string, name: string) =>
+    request<{ deleted: boolean; workspace: BotWorkspaceMeta }>(
+      `/api/bots/${encodeURIComponent(botId)}/mcp/${encodeURIComponent(name)}`,
+      { method: 'DELETE' }
+    ),
+
+  createBot: (input: CreateBotInput) =>
+    request<{ bot: Bot }>('/api/bots', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    }),
+
+  updateBot: (botId: string, input: UpdateBotInput) =>
+    request<{ bot: Bot }>(`/api/bots/${encodeURIComponent(botId)}`, {
+      method: 'PATCH',
+      body: JSON.stringify(input),
+    }),
+
+  deleteBot: (botId: string) =>
+    request<{ deleted: boolean; id: string }>(`/api/bots/${encodeURIComponent(botId)}`, {
+      method: 'DELETE',
+    }),
+
+  getRooms: () => request<{ rooms: Room[] }>('/api/rooms'),
+
+  createRoom: (input: CreateRoomInput) =>
+    request<{ room: Room }>('/api/rooms', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    }),
+
+  updateRoom: (roomId: string, input: UpdateRoomInput) =>
+    request<{ room: Room }>(`/api/rooms/${encodeURIComponent(roomId)}`, {
+      method: 'PATCH',
+      body: JSON.stringify(input),
+    }),
+
+  deleteRoom: (roomId: string) =>
+    request<{ deleted: boolean; id: string }>(`/api/rooms/${encodeURIComponent(roomId)}`, {
+      method: 'DELETE',
+    }),
+
+  getRoomMessages: (roomId: string) =>
+    request<{ room: Room; messages: Message[] }>(
+      `/api/rooms/${encodeURIComponent(roomId)}/messages`
+    ),
+
+  sendMessage: (roomId: string, input: SendMessageInput) =>
+    request<SendMessageResponse>(`/api/rooms/${encodeURIComponent(roomId)}/messages`, {
+      method: 'POST',
+      body: JSON.stringify(input),
+    }),
+
+  resetRoomSession: (roomId: string, botId?: string) =>
+    request<{ reset: boolean }>(`/api/rooms/${encodeURIComponent(roomId)}/reset`, {
+      method: 'POST',
+      body: JSON.stringify(botId ? { botId } : {}),
+    }),
+
+  getActiveRuns: () => request<{ activeRuns: ActiveRunInfo[] }>('/api/runs'),
+
+  cancelRun: (runId: string) =>
+    request<{ runId: string; canceled: boolean }>(
+      `/api/runs/${encodeURIComponent(runId)}/cancel`,
+      { method: 'POST' }
+    ),
+
+  getPlugins: () => request<PluginsResponse>('/api/plugins'),
+
+  installPlugin: (target: string) =>
+    request<{ installed: boolean; target: string; output: string; plugins: AgyPlugin[] }>(
+      '/api/plugins/install',
+      {
+        method: 'POST',
+        body: JSON.stringify({ target }),
+      }
+    ),
+
+  enablePlugin: (name: string) =>
+    request<{ enabled: boolean; name: string; plugins: AgyPlugin[] }>(
+      `/api/plugins/${encodeURIComponent(name)}/enable`,
+      { method: 'POST' }
+    ),
+
+  disablePlugin: (name: string) =>
+    request<{ disabled: boolean; name: string; plugins: AgyPlugin[] }>(
+      `/api/plugins/${encodeURIComponent(name)}/disable`,
+      { method: 'POST' }
+    ),
+
+  uninstallPlugin: (name: string) =>
+    request<{ deleted: boolean; name: string; plugins: AgyPlugin[] }>(
+      `/api/plugins/${encodeURIComponent(name)}`,
+      { method: 'DELETE' }
+    ),
+
+  getModels: (refresh = false) =>
+    request<ModelsResponse>(`/api/models${refresh ? '?refresh=1' : ''}`),
+
+  getUsage: (refresh = false) =>
+    request<UsageResponse>(`/api/usage${refresh ? '?refresh=1' : ''}`),
+
+  exportRoomUrl: (roomId: string) => `/api/rooms/${encodeURIComponent(roomId)}/export`,
+};
+
+const SSE_EVENT_TYPES: TaktSseEvent['type'][] = [
+  'message.created',
+  'run.queued',
+  'run.init',
+  'message.delta',
+  'thought.delta',
+  'tool.start',
+  'tool.end',
+  'run.done',
+  'run.error',
+];
+
+export function subscribeRunStream(
+  runId: string,
+  onEvent: (event: TaktSseEvent) => void,
+  onClose?: () => void
+): () => void {
+  const es = new EventSource(`/api/runs/${encodeURIComponent(runId)}/stream`, {
+    withCredentials: true,
+  });
+
+  let closed = false;
+  const close = () => {
+    if (closed) return;
+    closed = true;
+    es.close();
+    onClose?.();
+  };
+
+  for (const type of SSE_EVENT_TYPES) {
+    es.addEventListener(type, (ev) => {
+      try {
+        const parsed = JSON.parse((ev as MessageEvent).data) as TaktSseEvent;
+        onEvent(parsed);
+        if (parsed.type === 'run.done' || parsed.type === 'run.error') {
+          close();
+        }
+      } catch {
+        // ignore malformed event
+      }
+    });
+  }
+
+  es.onerror = () => {
+    close();
+  };
+
+  return close;
+}
+
+export function subscribeRoomEvents(
+  roomId: string,
+  onEvent: (event: TaktSseEvent) => void
+): () => void {
+  const es = new EventSource(`/api/rooms/${encodeURIComponent(roomId)}/events`, {
+    withCredentials: true,
+  });
+
+  for (const type of SSE_EVENT_TYPES) {
+    es.addEventListener(type, (ev) => {
+      try {
+        const parsed = JSON.parse((ev as MessageEvent).data) as TaktSseEvent;
+        onEvent(parsed);
+      } catch {
+        // ignore malformed event
+      }
+    });
+  }
+
+  return () => {
+    es.close();
+  };
+}

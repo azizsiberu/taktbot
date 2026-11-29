@@ -1,0 +1,385 @@
+#!/usr/bin/env node
+/**
+ * Takt Control MCP Server (stdio JSON-RPC 2.0)
+ *
+ * Attached automatically to `@chief` (Chief of Staff) via `.agents/mcp_config.json`.
+ * Lets @chief create/update bots, install skills (library, custom, or URL),
+ * install agy plugins & MCP servers, create rooms, and delegate commands to peer bots.
+ */
+import readline from 'node:readline';
+
+const API_URL = (process.env.TAKT_API_URL || 'http://127.0.0.1:3001').replace(/\/+$/, '');
+const INTERNAL_TOKEN = process.env.TAKT_INTERNAL_TOKEN || '';
+
+const TOOLS = [
+  {
+    name: 'takt_list_bots',
+    description: 'List all bots currently configured in Takt, including their handle, role, model, and permission policy.',
+    inputSchema: { type: 'object', properties: {} },
+  },
+  {
+    name: 'takt_create_bot',
+    description: 'Create a new specialist bot in Takt and auto-scaffold its isolated workspace and DM room.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        handle: { type: 'string', description: 'Bot handle, e.g. @designer or @qa' },
+        name: { type: 'string', description: 'Display name, e.g. Designer' },
+        tagline: { type: 'string', description: 'Short one-line specialty description' },
+        color: {
+          type: 'string',
+          description: 'Editorial hex dot color (#5B8DEF, #D4A359, #5FA777, #C97A63, #8B7EC8, #6CA0A8)',
+        },
+        permissionMode: {
+          type: 'string',
+          enum: ['read-only', 'workspace', 'sandbox', 'full'],
+          description: 'Tool permission policy for the new bot',
+        },
+        model: { type: 'string', description: 'Optional agy model slug override' },
+        systemRules: { type: 'string', description: 'Detailed persona rules written to .agents/rules/persona.md' },
+      },
+      required: ['handle', 'name'],
+    },
+  },
+  {
+    name: 'takt_update_bot',
+    description: 'Update an existing bot by handle (e.g. @coder) or ID (name, tagline, model, permissionMode, systemRules).',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        bot: { type: 'string', description: 'Bot handle (e.g. @coder) or bot ID' },
+        name: { type: 'string' },
+        tagline: { type: 'string' },
+        model: { type: 'string' },
+        permissionMode: { type: 'string', enum: ['read-only', 'workspace', 'sandbox', 'full'] },
+        systemRules: { type: 'string' },
+      },
+      required: ['bot'],
+    },
+  },
+  {
+    name: 'takt_install_skill',
+    description: 'Install or update a skill (.agents/skills/<slug>/SKILL.md) on a specific bot, either from Markdown content or by importing from a URL/GitHub link.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        bot: { type: 'string', description: 'Target bot handle (e.g. @coder) or bot ID' },
+        name: { type: 'string', description: 'Skill name/slug (e.g. sql-optimizer)' },
+        description: { type: 'string', description: 'When the bot should activate this skill' },
+        content: { type: 'string', description: 'Markdown instructions for SKILL.md (omit if using url)' },
+        url: { type: 'string', description: 'Optional raw SKILL.md or GitHub blob URL to import directly' },
+      },
+      required: ['bot'],
+    },
+  },
+  {
+    name: 'takt_list_plugins',
+    description: 'List installed global agy plugins/MCP (like Notion, Gmail, Drive) and available official catalog items.',
+    inputSchema: { type: 'object', properties: {} },
+  },
+  {
+    name: 'takt_install_plugin',
+    description: 'Install a global agy plugin/MCP (for example gmail@antigravity-plugins-official, gdrive@antigravity-plugins-official, gdocs@antigravity-plugins-official, gsheets@antigravity-plugins-official, gcalendar@antigravity-plugins-official, figma@antigravity-plugins-partners).',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        target: { type: 'string', description: 'Plugin target string, e.g. gmail@antigravity-plugins-official' },
+      },
+      required: ['target'],
+    },
+  },
+  {
+    name: 'takt_configure_mcp',
+    description: 'Add or update a per-bot MCP server in that bot workspace (.agents/mcp_config.json).',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        bot: { type: 'string', description: 'Target bot handle (e.g. @coder) or bot ID' },
+        name: { type: 'string', description: 'MCP server identifier (e.g. github, postgres)' },
+        transport: { type: 'string', enum: ['stdio', 'http'] },
+        command: { type: 'string', description: 'Executable command for stdio transport (e.g. npx)' },
+        args: { type: 'array', items: { type: 'string' }, description: 'Arguments for stdio transport' },
+        url: { type: 'string', description: 'Streamable HTTP URL for http transport' },
+      },
+      required: ['bot', 'name', 'transport'],
+    },
+  },
+  {
+    name: 'takt_list_rooms',
+    description: 'List all group and DM rooms in Takt.',
+    inputSchema: { type: 'object', properties: {} },
+  },
+  {
+    name: 'takt_create_room',
+    description: 'Create a new multi-bot group room or 1-on-1 room.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        title: { type: 'string', description: 'Room title (e.g. launch-war-room)' },
+        type: { type: 'string', enum: ['group', 'direct'] },
+        participantHandles: {
+          type: 'array',
+          items: { type: 'string' },
+          description: 'List of bot handles to include, e.g. ["@chief", "@coder", "@ops"]',
+        },
+        autoRelay: { type: 'boolean', description: 'Enable automatic bot-to-bot @mention handoff' },
+      },
+      required: ['title'],
+    },
+  },
+  {
+    name: 'takt_delegate',
+    description: 'Send a directive/task to one or more bots inside a Takt room. Prefer this when commanding bots across rooms, or simply @mention bots in the current group room.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        room: { type: 'string', description: 'Room ID or room title (e.g. hq, backend-refactor)' },
+        prompt: { type: 'string', description: 'Instruction to send; include @handle mentions to route to specific bots' },
+      },
+      required: ['room', 'prompt'],
+    },
+  },
+];
+
+async function apiFetch(pathname, init = {}) {
+  const headers = {
+    'Content-Type': 'application/json',
+    ...(INTERNAL_TOKEN ? { Authorization: `Bearer ${INTERNAL_TOKEN}` } : {}),
+    ...(init.headers || {}),
+  };
+  const res = await fetch(`${API_URL}${pathname}`, { ...init, headers });
+  const text = await res.text();
+  let data;
+  try {
+    data = JSON.parse(text);
+  } catch {
+    data = { raw: text };
+  }
+  if (!res.ok) {
+    throw new Error(data?.error || `Takt API ${res.status}: ${text}`);
+  }
+  return data;
+}
+
+async function resolveBotId(botRef) {
+  const { bots } = await apiFetch('/api/bots');
+  const norm = String(botRef || '').trim().toLowerCase();
+  const withAt = norm.startsWith('@') ? norm : `@${norm}`;
+  const found = bots.find(
+    (b) => b.id.toLowerCase() === norm || b.handle.toLowerCase() === withAt || b.name.toLowerCase() === norm
+  );
+  if (!found) {
+    throw new Error(`Bot "${botRef}" not found. Available: ${bots.map((b) => b.handle).join(', ')}`);
+  }
+  return found;
+}
+
+async function resolveRoomId(roomRef) {
+  const { rooms } = await apiFetch('/api/rooms');
+  const norm = String(roomRef || '').trim().toLowerCase().replace(/^#+/, '');
+  const found = rooms.find(
+    (r) => r.id.toLowerCase() === norm || r.title.toLowerCase().replace(/^#+/, '') === norm
+  );
+  if (!found) {
+    throw new Error(`Room "${roomRef}" not found. Available: ${rooms.map((r) => r.title).join(', ')}`);
+  }
+  return found;
+}
+
+async function executeTool(name, args = {}) {
+  switch (name) {
+    case 'takt_list_bots': {
+      return await apiFetch('/api/bots');
+    }
+
+    case 'takt_create_bot': {
+      return await apiFetch('/api/bots', {
+        method: 'POST',
+        body: JSON.stringify({
+          handle: args.handle,
+          name: args.name,
+          tagline: args.tagline || '',
+          color: args.color || '#6CA0A8',
+          permissionMode: args.permissionMode || 'workspace',
+          model: args.model || null,
+          systemRules: args.systemRules || '',
+        }),
+      });
+    }
+
+    case 'takt_update_bot': {
+      const target = await resolveBotId(args.bot);
+      const patch = {};
+      if (args.name !== undefined) patch.name = args.name;
+      if (args.tagline !== undefined) patch.tagline = args.tagline;
+      if (args.model !== undefined) patch.model = args.model || null;
+      if (args.permissionMode !== undefined) patch.permissionMode = args.permissionMode;
+      if (args.systemRules !== undefined) patch.systemRules = args.systemRules;
+      return await apiFetch(`/api/bots/${encodeURIComponent(target.id)}`, {
+        method: 'PATCH',
+        body: JSON.stringify(patch),
+      });
+    }
+
+    case 'takt_install_skill': {
+      const target = await resolveBotId(args.bot);
+      if (args.url) {
+        return await apiFetch(`/api/bots/${encodeURIComponent(target.id)}/skills/import-url`, {
+          method: 'POST',
+          body: JSON.stringify({ url: args.url, name: args.name }),
+        });
+      }
+      return await apiFetch(`/api/bots/${encodeURIComponent(target.id)}/skills`, {
+        method: 'POST',
+        body: JSON.stringify({
+          name: args.name,
+          description: args.description || '',
+          content: args.content,
+        }),
+      });
+    }
+
+    case 'takt_list_plugins': {
+      return await apiFetch('/api/plugins');
+    }
+
+    case 'takt_install_plugin': {
+      return await apiFetch('/api/plugins/install', {
+        method: 'POST',
+        body: JSON.stringify({ target: args.target }),
+      });
+    }
+
+    case 'takt_configure_mcp': {
+      const target = await resolveBotId(args.bot);
+      return await apiFetch(`/api/bots/${encodeURIComponent(target.id)}/mcp`, {
+        method: 'POST',
+        body: JSON.stringify({
+          name: args.name,
+          transport: args.transport || 'stdio',
+          command: args.command,
+          args: args.args,
+          url: args.url,
+        }),
+      });
+    }
+
+    case 'takt_list_rooms': {
+      return await apiFetch('/api/rooms');
+    }
+
+    case 'takt_create_room': {
+      const { bots } = await apiFetch('/api/bots');
+      const ids = [];
+      if (Array.isArray(args.participantHandles)) {
+        for (const h of args.participantHandles) {
+          const norm = String(h).trim().toLowerCase();
+          const withAt = norm.startsWith('@') ? norm : `@${norm}`;
+          const b = bots.find((x) => x.handle.toLowerCase() === withAt || x.id === norm);
+          if (b) ids.push(b.id);
+        }
+      }
+      return await apiFetch('/api/rooms', {
+        method: 'POST',
+        body: JSON.stringify({
+          title: args.title,
+          type: args.type || 'group',
+          participantBotIds: ids,
+          defaultBotId: ids[0] || null,
+          autoRelay: args.autoRelay !== undefined ? args.autoRelay : true,
+        }),
+      });
+    }
+
+    case 'takt_delegate': {
+      const targetRoom = await resolveRoomId(args.room);
+      return await apiFetch(`/api/rooms/${encodeURIComponent(targetRoom.id)}/messages`, {
+        method: 'POST',
+        body: JSON.stringify({ content: args.prompt }),
+      });
+    }
+
+    default:
+      throw new Error(`Unknown tool: ${name}`);
+  }
+}
+
+function send(msg) {
+  process.stdout.write(JSON.stringify(msg) + '\n');
+}
+
+const rl = readline.createInterface({ input: process.stdin, crlfDelay: Infinity });
+
+rl.on('line', async (line) => {
+  const trimmed = line.trim();
+  if (!trimmed) return;
+
+  let req;
+  try {
+    req = JSON.parse(trimmed);
+  } catch {
+    return;
+  }
+
+  const { id, method, params } = req;
+
+  if (method === 'notifications/initialized' || method === 'notifications/cancelled') {
+    return;
+  }
+
+  if (method === 'initialize') {
+    send({
+      jsonrpc: '2.0',
+      id,
+      result: {
+        protocolVersion: params?.protocolVersion || '2024-11-05',
+        capabilities: { tools: {} },
+        serverInfo: { name: 'takt-control', version: '0.1.0' },
+      },
+    });
+    return;
+  }
+
+  if (method === 'ping') {
+    send({ jsonrpc: '2.0', id, result: {} });
+    return;
+  }
+
+  if (method === 'tools/list') {
+    send({ jsonrpc: '2.0', id, result: { tools: TOOLS } });
+    return;
+  }
+
+  if (method === 'tools/call') {
+    const toolName = params?.name;
+    const toolArgs = params?.arguments || {};
+    try {
+      const output = await executeTool(toolName, toolArgs);
+      send({
+        jsonrpc: '2.0',
+        id,
+        result: {
+          content: [{ type: 'text', text: JSON.stringify(output, null, 2) }],
+        },
+      });
+    } catch (err) {
+      send({
+        jsonrpc: '2.0',
+        id,
+        result: {
+          isError: true,
+          content: [{ type: 'text', text: err instanceof Error ? err.message : String(err) }],
+        },
+      });
+    }
+    return;
+  }
+
+  if (id !== undefined) {
+    send({
+      jsonrpc: '2.0',
+      id,
+      error: { code: -32601, message: `Method not found: ${method}` },
+    });
+  }
+});

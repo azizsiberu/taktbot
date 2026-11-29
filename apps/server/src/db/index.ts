@@ -1,0 +1,197 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import Database from 'better-sqlite3';
+import { drizzle, type BetterSQLite3Database } from 'drizzle-orm/better-sqlite3';
+import * as schema from './schema.js';
+import type {
+  Bot,
+  Message,
+  MessageSegment,
+  PermissionMode,
+  Room,
+  RoomType,
+  TokenUsage,
+  ToolTraceItem,
+} from '@takt/shared';
+
+export type TaktDb = BetterSQLite3Database<typeof schema>;
+
+function ensureColumn(sqlite: Database.Database, table: string, column: string, definition: string): void {
+  const cols = sqlite.prepare(`PRAGMA table_info(${table})`).all() as Array<{ name: string }>;
+  if (!cols.some((c) => c.name === column)) {
+    sqlite.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${definition}`);
+  }
+}
+
+export function createDatabase(dbPath: string): { db: TaktDb; sqlite: Database.Database } {
+  fs.mkdirSync(path.dirname(dbPath), { recursive: true });
+  const sqlite = new Database(dbPath);
+  sqlite.pragma('journal_mode = WAL');
+  sqlite.pragma('foreign_keys = ON');
+
+  sqlite.exec(`
+    CREATE TABLE IF NOT EXISTS bots (
+      id TEXT PRIMARY KEY,
+      handle TEXT NOT NULL UNIQUE,
+      name TEXT NOT NULL,
+      tagline TEXT NOT NULL DEFAULT '',
+      color TEXT NOT NULL DEFAULT '#5B8DEF',
+      cwd TEXT NOT NULL,
+      agent_name TEXT,
+      model TEXT,
+      permission_mode TEXT NOT NULL DEFAULT 'workspace',
+      system_rules TEXT NOT NULL DEFAULT '',
+      is_active INTEGER NOT NULL DEFAULT 1,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS rooms (
+      id TEXT PRIMARY KEY,
+      title TEXT NOT NULL,
+      type TEXT NOT NULL DEFAULT 'direct',
+      default_bot_id TEXT REFERENCES bots(id) ON DELETE SET NULL,
+      participant_bot_ids_json TEXT NOT NULL DEFAULT '[]',
+      auto_relay INTEGER NOT NULL DEFAULT 1,
+      max_relay_hops INTEGER NOT NULL DEFAULT 3,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS room_bot_sessions (
+      room_id TEXT NOT NULL REFERENCES rooms(id) ON DELETE CASCADE,
+      bot_id TEXT NOT NULL REFERENCES bots(id) ON DELETE CASCADE,
+      agy_conversation_id TEXT,
+      last_active_at TEXT,
+      PRIMARY KEY (room_id, bot_id)
+    );
+
+    CREATE TABLE IF NOT EXISTS messages (
+      id TEXT PRIMARY KEY,
+      room_id TEXT NOT NULL REFERENCES rooms(id) ON DELETE CASCADE,
+      sender_type TEXT NOT NULL,
+      bot_id TEXT REFERENCES bots(id) ON DELETE SET NULL,
+      run_id TEXT,
+      triggered_by_bot_id TEXT REFERENCES bots(id) ON DELETE SET NULL,
+      relay_hop INTEGER NOT NULL DEFAULT 0,
+      content_md TEXT NOT NULL DEFAULT '',
+      thoughts TEXT,
+      traces_json TEXT NOT NULL DEFAULT '[]',
+      segments_json TEXT NOT NULL DEFAULT '[]',
+      usage_json TEXT,
+      duration_seconds TEXT,
+      status TEXT NOT NULL DEFAULT 'done',
+      error_message TEXT,
+      created_at TEXT NOT NULL
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_messages_room_created
+      ON messages(room_id, created_at);
+  `);
+
+  // Safe migrations for existing SQLite databases created before bot-to-bot relay
+  ensureColumn(sqlite, 'rooms', 'auto_relay', 'INTEGER NOT NULL DEFAULT 1');
+  ensureColumn(sqlite, 'rooms', 'max_relay_hops', 'INTEGER NOT NULL DEFAULT 3');
+  ensureColumn(
+    sqlite,
+    'messages',
+    'triggered_by_bot_id',
+    'TEXT REFERENCES bots(id) ON DELETE SET NULL'
+  );
+  ensureColumn(sqlite, 'messages', 'relay_hop', 'INTEGER NOT NULL DEFAULT 0');
+  ensureColumn(sqlite, 'messages', 'segments_json', "TEXT NOT NULL DEFAULT '[]'");
+
+  const db = drizzle(sqlite, { schema });
+  return { db, sqlite };
+}
+
+export function mapBotRow(row: schema.BotRow): Bot {
+  return {
+    id: row.id,
+    handle: row.handle,
+    name: row.name,
+    tagline: row.tagline,
+    color: row.color,
+    cwd: row.cwd,
+    agentName: row.agentName,
+    model: row.model,
+    permissionMode: (row.permissionMode as PermissionMode) || 'workspace',
+    systemRules: row.systemRules,
+    isActive: Boolean(row.isActive),
+    createdAt: row.createdAt,
+    updatedAt: row.updatedAt,
+  };
+}
+
+export function mapRoomRow(row: schema.RoomRow): Room {
+  let participantBotIds: string[] = [];
+  try {
+    const parsed = JSON.parse(row.participantBotIdsJson);
+    if (Array.isArray(parsed)) participantBotIds = parsed;
+  } catch {
+    participantBotIds = [];
+  }
+
+  return {
+    id: row.id,
+    title: row.title,
+    type: (row.type as RoomType) || 'direct',
+    defaultBotId: row.defaultBotId,
+    participantBotIds,
+    autoRelay: Boolean(row.autoRelay),
+    maxRelayHops: Number(row.maxRelayHops ?? 3),
+    createdAt: row.createdAt,
+    updatedAt: row.updatedAt,
+  };
+}
+
+export function mapMessageRow(row: schema.MessageRow): Message {
+  let traces: ToolTraceItem[] = [];
+  try {
+    const parsed = JSON.parse(row.tracesJson);
+    if (Array.isArray(parsed)) traces = parsed;
+  } catch {
+    traces = [];
+  }
+
+  let segments: MessageSegment[] = [];
+  try {
+    const parsed = JSON.parse(row.segmentsJson);
+    if (Array.isArray(parsed)) segments = parsed;
+  } catch {
+    segments = [];
+  }
+
+  let usage: TokenUsage | null = null;
+  if (row.usageJson) {
+    try {
+      usage = JSON.parse(row.usageJson) as TokenUsage;
+    } catch {
+      usage = null;
+    }
+  }
+
+  const duration =
+    row.durationSeconds !== null && row.durationSeconds !== undefined
+      ? Number(row.durationSeconds)
+      : null;
+
+  return {
+    id: row.id,
+    roomId: row.roomId,
+    senderType: row.senderType as 'user' | 'bot',
+    botId: row.botId,
+    runId: row.runId,
+    triggeredByBotId: row.triggeredByBotId ?? null,
+    relayHop: Number(row.relayHop ?? 0),
+    contentMd: row.contentMd,
+    thoughts: row.thoughts,
+    traces,
+    segments,
+    usage,
+    durationSeconds: Number.isFinite(duration) ? duration : null,
+    status: row.status as Message['status'],
+    errorMessage: row.errorMessage,
+    createdAt: row.createdAt,
+  };
+}

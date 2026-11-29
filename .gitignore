@@ -1,0 +1,10 @@
+node_modules/
+dist/
+data/
+bots/
+.env
+.env.local
+*.db
+*.db-shm
+*.db-wal
+.DS_Store

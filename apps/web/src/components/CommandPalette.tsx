@@ -1,0 +1,273 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { motion } from 'motion/react';
+import { Hash, PanelRight, Plus, Search, Square } from 'lucide-react';
+import type { ActiveRunInfo, Bot, Room } from '@takt/shared';
+
+interface CommandItem {
+  id: string;
+  group: string;
+  label: string;
+  hint?: string;
+  dotColor?: string;
+  onSelect: () => void;
+}
+
+interface CommandPaletteProps {
+  bots: Bot[];
+  rooms: Room[];
+  activeRuns: ActiveRunInfo[];
+  onClose: () => void;
+  onSelectRoom: (roomId: string) => void;
+  onOpenBotDm: (bot: Bot) => void;
+  onOpenNewBot: () => void;
+  onOpenNewRoom: () => void;
+  onOpenPlugins: () => void;
+  onOpenUsage: () => void;
+  onToggleInspector: () => void;
+  onCancelRun: (runId: string) => void;
+}
+
+export function CommandPalette({
+  bots,
+  rooms,
+  activeRuns,
+  onClose,
+  onSelectRoom,
+  onOpenBotDm,
+  onOpenNewBot,
+  onOpenNewRoom,
+  onOpenPlugins,
+  onOpenUsage,
+  onToggleInspector,
+  onCancelRun,
+}: CommandPaletteProps) {
+  const [query, setQuery] = useState('');
+  const [activeIndex, setActiveIndex] = useState(0);
+  const inputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    inputRef.current?.focus();
+  }, []);
+
+  const items = useMemo<CommandItem[]>(() => {
+    const list: CommandItem[] = [];
+
+    for (const run of activeRuns) {
+      const bot = bots.find((b) => b.id === run.botId);
+      list.push({
+        id: `kill-${run.runId}`,
+        group: 'Active Runs',
+        label: `Kill ${bot?.handle ?? 'bot'} process${run.pid ? ` (PID ${run.pid})` : ''}`,
+        hint: 'SIGTERM',
+        onSelect: () => {
+          onCancelRun(run.runId);
+          onClose();
+        },
+      });
+    }
+
+    for (const room of rooms) {
+      list.push({
+        id: `room-${room.id}`,
+        group: 'Rooms',
+        label: room.type === 'group' ? `#${room.title}` : room.title,
+        hint: room.type === 'group' ? 'group' : 'dm',
+        onSelect: () => {
+          onSelectRoom(room.id);
+          onClose();
+        },
+      });
+    }
+
+    for (const bot of bots) {
+      list.push({
+        id: `bot-${bot.id}`,
+        group: 'Bots',
+        label: `${bot.handle} — ${bot.name}`,
+        hint: bot.permissionMode,
+        dotColor: bot.color,
+        onSelect: () => {
+          onOpenBotDm(bot);
+          onClose();
+        },
+      });
+    }
+
+    list.push(
+      {
+        id: 'action-new-bot',
+        group: 'Actions',
+        label: 'Create new bot workspace',
+        hint: 'Bot Studio',
+        onSelect: () => {
+          onClose();
+          onOpenNewBot();
+        },
+      },
+      {
+        id: 'action-new-room',
+        group: 'Actions',
+        label: 'Create new room',
+        hint: 'Room',
+        onSelect: () => {
+          onClose();
+          onOpenNewRoom();
+        },
+      },
+      {
+        id: 'action-plugins',
+        group: 'Actions',
+        label: 'Open Extensions Studio (Plugins, MCP & Skills)',
+        hint: 'Extensions',
+        onSelect: () => {
+          onClose();
+          onOpenPlugins();
+        },
+      },
+      {
+        id: 'action-usage',
+        group: 'Actions',
+        label: 'View Usage & agy Quota',
+        hint: 'Usage',
+        onSelect: () => {
+          onClose();
+          onOpenUsage();
+        },
+      },
+      {
+        id: 'action-toggle-inspector',
+        group: 'Actions',
+        label: 'Toggle right inspector',
+        hint: '⌘I',
+        onSelect: () => {
+          onToggleInspector();
+          onClose();
+        },
+      }
+    );
+
+    const q = query.trim().toLowerCase();
+    if (!q) return list;
+    return list.filter(
+      (item) =>
+        item.label.toLowerCase().includes(q) ||
+        item.group.toLowerCase().includes(q) ||
+        (item.hint?.toLowerCase().includes(q) ?? false)
+    );
+  }, [
+    activeRuns,
+    bots,
+    rooms,
+    query,
+    onCancelRun,
+    onClose,
+    onOpenBotDm,
+    onOpenNewBot,
+    onOpenNewRoom,
+    onOpenPlugins,
+    onOpenUsage,
+    onSelectRoom,
+    onToggleInspector,
+  ]);
+
+  useEffect(() => {
+    setActiveIndex(0);
+  }, [query]);
+
+  const handleKeyDown = (e: React.KeyboardEvent) => {
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      onClose();
+    } else if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      setActiveIndex((i) => (items.length ? (i + 1) % items.length : 0));
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      setActiveIndex((i) => (items.length ? (i - 1 + items.length) % items.length : 0));
+    } else if (e.key === 'Enter' && items[activeIndex]) {
+      e.preventDefault();
+      items[activeIndex].onSelect();
+    }
+  };
+
+  return (
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label="Command Palette"
+      className="fixed inset-0 z-50 flex items-start justify-center bg-black/65 pt-[12vh] px-3 sm:px-4"
+      onMouseDown={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
+      <motion.div
+        initial={{ opacity: 0, scale: 0.97, y: -6 }}
+        animate={{ opacity: 1, scale: 1, y: 0 }}
+        exit={{ opacity: 0, scale: 0.97, y: -6 }}
+        transition={{ type: 'spring', stiffness: 450, damping: 36 }}
+        onKeyDown={handleKeyDown}
+        className="w-full max-w-[540px] overflow-hidden rounded-[10px] border border-[rgba(255,255,255,0.16)] bg-[#141414] shadow-2xl"
+      >
+        <div className="flex items-center gap-2.5 border-b border-[rgba(255,255,255,0.08)] px-3.5 py-3">
+          <Search className="h-4 w-4 text-[#666666]" strokeWidth={1.5} />
+          <input
+            ref={inputRef}
+            type="text"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Jump to bot, room, or action…"
+            className="w-full bg-transparent text-[14px] text-[#F4F4F4] placeholder-[#5C5C5C] focus:outline-none"
+          />
+          <kbd className="rounded border border-[rgba(255,255,255,0.1)] bg-[#1B1B1B] px-1.5 py-0.5 font-mono-tabular text-[10.5px] text-[#7A7A7A]">
+            ESC
+          </kbd>
+        </div>
+
+        <div className="max-h-[420px] overflow-y-auto py-1.5">
+          {items.length === 0 ? (
+            <div className="px-4 py-8 text-center font-mono-tabular text-[12px] text-[#5C5C5C]">
+              No matching commands
+            </div>
+          ) : (
+            items.map((item, idx) => (
+              <button
+                key={item.id}
+                type="button"
+                onClick={item.onSelect}
+                onMouseEnter={() => setActiveIndex(idx)}
+                className={`flex w-full items-center justify-between px-3.5 py-2 text-left text-[13px] transition-colors ${
+                  idx === activeIndex
+                    ? 'bg-[#202020] text-[#F4F4F4]'
+                    : 'text-[#BDBDBD] hover:bg-[#1A1A1A]'
+                }`}
+              >
+                <div className="flex min-w-0 items-center gap-2.5">
+                  {item.dotColor ? (
+                    <span
+                      className="h-2 w-2 shrink-0 rounded-full"
+                      style={{ backgroundColor: item.dotColor }}
+                    />
+                  ) : item.group === 'Active Runs' ? (
+                    <Square className="h-3 w-3 shrink-0 text-[#D9534F]" strokeWidth={1.75} />
+                  ) : item.group === 'Rooms' ? (
+                    <Hash className="h-3.5 w-3.5 shrink-0 text-[#5C5C5C]" strokeWidth={1.5} />
+                  ) : item.id === 'action-toggle-inspector' ? (
+                    <PanelRight className="h-3.5 w-3.5 shrink-0 text-[#5C5C5C]" strokeWidth={1.5} />
+                  ) : (
+                    <Plus className="h-3.5 w-3.5 shrink-0 text-[#5C5C5C]" strokeWidth={1.5} />
+                  )}
+                  <span className="truncate">{item.label}</span>
+                </div>
+                {item.hint && (
+                  <span className="ml-3 shrink-0 font-mono-tabular text-[11px] text-[#666666]">
+                    {item.hint}
+                  </span>
+                )}
+              </button>
+            ))
+          )}
+        </div>
+      </motion.div>
+    </div>
+  );
+}

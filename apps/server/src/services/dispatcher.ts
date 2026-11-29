@@ -1,0 +1,535 @@
+import crypto from 'node:crypto';
+import { and, desc, eq } from 'drizzle-orm';
+import type { Bot, Message, Room, SendMessageResponse } from '@takt/shared';
+import type { TaktDb } from '../db/index.js';
+import { mapBotRow, mapMessageRow, mapRoomRow } from '../db/index.js';
+import { bots, messages, roomBotSessions, rooms } from '../db/schema.js';
+import type { AgyRunner } from '../runner/agy-runner.js';
+import type { SessionQueue } from '../runner/queue.js';
+import type { StreamHub } from '../runner/stream-hub.js';
+
+export function stripMarkdownCode(text: string): string {
+  // Remove fenced code blocks and inline code spans so code examples don't trigger accidental bot relays
+  return text.replace(/```[\s\S]*?```/g, ' ').replace(/`[^`]*`/g, ' ');
+}
+
+export function extractMentionedHandles(text: string, ignoreCode = false): string[] {
+  const source = ignoreCode ? stripMarkdownCode(text) : text;
+  const regex = /(?:^|[\s([{"'])(@[a-zA-Z0-9_-]+)/g;
+  const seen = new Set<string>();
+  const handles: string[] = [];
+  let match: RegExpExecArray | null;
+  while ((match = regex.exec(source)) !== null) {
+    const handle = match[1].toLowerCase();
+    if (!seen.has(handle)) {
+      seen.add(handle);
+      handles.push(handle);
+    }
+  }
+  return handles;
+}
+
+export interface DispatcherDeps {
+  db: TaktDb;
+  runner: AgyRunner;
+  queue: SessionQueue;
+  streamHub: StreamHub;
+  printTimeout: string;
+}
+
+export class MessageDispatcher {
+  private readonly db: TaktDb;
+  private readonly runner: AgyRunner;
+  private readonly queue: SessionQueue;
+  private readonly streamHub: StreamHub;
+  private readonly printTimeout: string;
+
+  constructor(deps: DispatcherDeps) {
+    this.db = deps.db;
+    this.runner = deps.runner;
+    this.queue = deps.queue;
+    this.streamHub = deps.streamHub;
+    this.printTimeout = deps.printTimeout;
+  }
+
+  resolveTargetBots(room: Room, content: string, explicitTargetIds?: string[]): Bot[] {
+    const allBots = this.db
+      .select()
+      .from(bots)
+      .where(eq(bots.isActive, true))
+      .all()
+      .map(mapBotRow);
+
+    const byHandle = new Map(allBots.map((b) => [b.handle.toLowerCase(), b]));
+    const byId = new Map(allBots.map((b) => [b.id, b]));
+
+    const mentionedHandles = extractMentionedHandles(content);
+    const mentionedBots: Bot[] = [];
+    for (const handle of mentionedHandles) {
+      const bot = byHandle.get(handle);
+      if (bot) mentionedBots.push(bot);
+    }
+
+    if (mentionedBots.length > 0) {
+      return mentionedBots;
+    }
+
+    if (explicitTargetIds && explicitTargetIds.length > 0) {
+      const resolved = explicitTargetIds
+        .map((id) => byId.get(id))
+        .filter((b): b is Bot => Boolean(b));
+      if (resolved.length > 0) return resolved;
+    }
+
+    if (room.defaultBotId) {
+      const fallback = byId.get(room.defaultBotId);
+      if (fallback) return [fallback];
+    }
+
+    if (room.participantBotIds.length > 0) {
+      const firstParticipant = byId.get(room.participantBotIds[0]);
+      if (firstParticipant) return [firstParticipant];
+    }
+
+    return allBots.slice(0, 1);
+  }
+
+  private getRecentRoomMessages(roomId: string): Message[] {
+    return this.db
+      .select()
+      .from(messages)
+      .where(eq(messages.roomId, roomId))
+      .orderBy(desc(messages.createdAt))
+      .limit(10)
+      .all()
+      .reverse()
+      .map(mapMessageRow);
+  }
+
+  private buildPromptWithHabits(opts: {
+    room: Room;
+    targetBot: Bot;
+    promptText: string;
+    recentMessages: Message[];
+    botLookup: Map<string, Bot>;
+    triggeredByBot?: Bot | null;
+    relayHop: number;
+  }): string {
+    const identityParts = [
+      `[Takt Bot Identity: You are ${opts.targetBot.name} (${opts.targetBot.handle}).`,
+      opts.targetBot.tagline ? `Role: ${opts.targetBot.tagline}.` : '',
+      opts.targetBot.systemRules ? `Persona: ${opts.targetBot.systemRules.replace(/\s+/g, ' ').slice(0, 600)}` : '',
+      ']',
+    ].filter(Boolean);
+    const identityLine = identityParts.join(' ');
+
+    const replyFirstHabit =
+      '[Takt Habit — Reply-First: For simple questions about your role or casual chat, answer directly without running unnecessary tools. Whenever a task DOES require running tools/commands/edits/installs, ALWAYS write a brief, friendly 1–2 sentence opening reply FIRST explaining the steps you are about to do, then immediately execute the tools and close with a clear summary. Prefer built-in file tools (list_dir, view_file, grep_search) over shell commands for reading workspace files.]';
+
+    if (opts.room.type !== 'group') {
+      return `${identityLine}\n${replyFirstHabit}\n\n${opts.promptText}`;
+    }
+
+    const peerHandles = Array.from(opts.botLookup.values())
+      .filter((b) => b.isActive && b.id !== opts.targetBot.id)
+      .map((b) => b.handle)
+      .join(', ');
+
+    const lines = opts.recentMessages
+      .filter((m) => m.status === 'done' && m.contentMd.trim().length > 0)
+      .slice(-8)
+      .map((m) => {
+        const sender =
+          m.senderType === 'user'
+            ? 'User'
+            : opts.botLookup.get(m.botId ?? '')?.handle ?? 'Bot';
+        const snippet = m.contentMd.replace(/\s+/g, ' ').slice(0, 420);
+        return `- ${sender}: ${snippet}`;
+      });
+
+    const parts: string[] = [
+      `[Takt Group Room: #${opts.room.title} | You are ${opts.targetBot.handle}]`,
+      identityLine,
+      replyFirstHabit,
+    ];
+
+    if (opts.room.autoRelay && peerHandles) {
+      parts.push(
+        `Peer bots available for handoff: ${peerHandles}. Mention a peer handle (outside code blocks) only if you want them to reply next (hop ${opts.relayHop}/${opts.room.maxRelayHops}).`
+      );
+    }
+
+    if (lines.length > 0) {
+      parts.push('Recent room history for context:');
+      parts.push(...lines);
+    }
+
+    parts.push('');
+    if (opts.triggeredByBot) {
+      parts.push(`Handoff message from ${opts.triggeredByBot.handle}: ${opts.promptText}`);
+    } else {
+      parts.push(`Current request: ${opts.promptText}`);
+    }
+
+    return parts.join('\n');
+  }
+
+  private upsertSession(roomId: string, botId: string, conversationId: string | null): void {
+    const now = new Date().toISOString();
+    const existing = this.db
+      .select()
+      .from(roomBotSessions)
+      .where(and(eq(roomBotSessions.roomId, roomId), eq(roomBotSessions.botId, botId)))
+      .get();
+
+    if (existing) {
+      this.db
+        .update(roomBotSessions)
+        .set({
+          agyConversationId: conversationId ?? existing.agyConversationId,
+          lastActiveAt: now,
+        })
+        .where(and(eq(roomBotSessions.roomId, roomId), eq(roomBotSessions.botId, botId)))
+        .run();
+    } else {
+      this.db
+        .insert(roomBotSessions)
+        .values({
+          roomId,
+          botId,
+          agyConversationId: conversationId,
+          lastActiveAt: now,
+        })
+        .run();
+    }
+  }
+
+  private ensureRoomParticipant(roomId: string, botId: string): void {
+    const roomRow = this.db.select().from(rooms).where(eq(rooms.id, roomId)).get();
+    if (!roomRow) return;
+    const room = mapRoomRow(roomRow);
+    if (!room.participantBotIds.includes(botId)) {
+      const next = [...room.participantBotIds, botId];
+      this.db
+        .update(rooms)
+        .set({
+          participantBotIdsJson: JSON.stringify(next),
+          updatedAt: new Date().toISOString(),
+        })
+        .where(eq(rooms.id, roomId))
+        .run();
+    }
+  }
+
+  private scheduleBotRun(opts: {
+    room: Room;
+    bot: Bot;
+    promptText: string;
+    recentMessages: Message[];
+    botLookup: Map<string, Bot>;
+    triggeredByBot?: Bot | null;
+    relayHop: number;
+    createdAtIso: string;
+  }): { runId: string; botId: string; messageId: string; botMessage: Message } {
+    const runId = `run_${crypto.randomUUID()}`;
+    const botMsgId = `msg_${crypto.randomUUID()}`;
+
+    this.db
+      .insert(messages)
+      .values({
+        id: botMsgId,
+        roomId: opts.room.id,
+        senderType: 'bot',
+        botId: opts.bot.id,
+        runId,
+        triggeredByBotId: opts.triggeredByBot?.id ?? null,
+        relayHop: opts.relayHop,
+        contentMd: '',
+        thoughts: null,
+        tracesJson: '[]',
+        segmentsJson: '[]',
+        usageJson: null,
+        durationSeconds: null,
+        status: 'queued',
+        errorMessage: null,
+        createdAt: opts.createdAtIso,
+      })
+      .run();
+
+    this.ensureRoomParticipant(opts.room.id, opts.bot.id);
+
+    const botMessage: Message = {
+      id: botMsgId,
+      roomId: opts.room.id,
+      senderType: 'bot',
+      botId: opts.bot.id,
+      runId,
+      triggeredByBotId: opts.triggeredByBot?.id ?? null,
+      relayHop: opts.relayHop,
+      contentMd: '',
+      thoughts: null,
+      traces: [],
+      segments: [],
+      usage: null,
+      durationSeconds: null,
+      status: 'queued',
+      errorMessage: null,
+      createdAt: opts.createdAtIso,
+    };
+
+    // Broadcast creation to room SSE listeners (critical for live bot-to-bot handoffs!)
+    this.streamHub.publishRoom(opts.room.id, {
+      type: 'message.created',
+      roomId: opts.room.id,
+      message: botMessage,
+      timestamp: opts.createdAtIso,
+    });
+
+    this.streamHub.publish(runId, {
+      type: 'run.queued',
+      runId,
+      roomId: opts.room.id,
+      botId: opts.bot.id,
+      messageId: botMsgId,
+      timestamp: opts.createdAtIso,
+    });
+
+    const sessionKey = `${opts.room.id}:${opts.bot.id}`;
+    const promptForBot = this.buildPromptWithHabits({
+      room: opts.room,
+      targetBot: opts.bot,
+      promptText: opts.promptText,
+      recentMessages: opts.recentMessages,
+      botLookup: opts.botLookup,
+      triggeredByBot: opts.triggeredByBot,
+      relayHop: opts.relayHop,
+    });
+
+    void this.queue.enqueue(sessionKey, async () => {
+      const sessionRow = this.db
+        .select()
+        .from(roomBotSessions)
+        .where(and(eq(roomBotSessions.roomId, opts.room.id), eq(roomBotSessions.botId, opts.bot.id)))
+        .get();
+
+      this.db
+        .update(messages)
+        .set({ status: 'streaming' })
+        .where(eq(messages.id, botMsgId))
+        .run();
+
+      const result = await this.runner.run({
+        runId,
+        roomId: opts.room.id,
+        messageId: botMsgId,
+        bot: opts.bot,
+        prompt: promptForBot,
+        conversationId: sessionRow?.agyConversationId ?? null,
+        printTimeout: this.printTimeout,
+        onEvent: (event) => {
+          if (event.type === 'run.init' && event.conversationId) {
+            this.upsertSession(opts.room.id, opts.bot.id, event.conversationId);
+          }
+          this.streamHub.publish(runId, event);
+        },
+      });
+
+      if (result.conversationId) {
+        this.upsertSession(opts.room.id, opts.bot.id, result.conversationId);
+      }
+
+      const finishedAt = new Date().toISOString();
+      this.db
+        .update(messages)
+        .set({
+          contentMd: result.contentMd,
+          thoughts: result.thoughts,
+          tracesJson: JSON.stringify(result.traces),
+          segmentsJson: JSON.stringify(result.segments),
+          usageJson: result.usage ? JSON.stringify(result.usage) : null,
+          durationSeconds:
+            result.durationSeconds !== null ? String(result.durationSeconds) : null,
+          status: result.status,
+          errorMessage: result.errorMessage,
+        })
+        .where(eq(messages.id, botMsgId))
+        .run();
+
+      this.db
+        .update(rooms)
+        .set({ updatedAt: finishedAt })
+        .where(eq(rooms.id, opts.room.id))
+        .run();
+
+      // Bot-to-Bot Auto-Relay: check if this bot explicitly @mentioned another bot in a group room
+      if (result.status === 'done' && result.contentMd.trim().length > 0) {
+        this.maybeTriggerBotRelay({
+          roomId: opts.room.id,
+          sourceBot: opts.bot,
+          triggeredByBotId: opts.triggeredByBot?.id ?? null,
+          responseText: result.contentMd,
+          currentHop: opts.relayHop,
+        });
+      }
+    });
+
+    return {
+      runId,
+      botId: opts.bot.id,
+      messageId: botMsgId,
+      botMessage,
+    };
+  }
+
+  private maybeTriggerBotRelay(opts: {
+    roomId: string;
+    sourceBot: Bot;
+    triggeredByBotId: string | null;
+    responseText: string;
+    currentHop: number;
+  }): void {
+    const freshRoomRow = this.db.select().from(rooms).where(eq(rooms.id, opts.roomId)).get();
+    if (!freshRoomRow) return;
+    const room = mapRoomRow(freshRoomRow);
+
+    if (room.type !== 'group' || !room.autoRelay) return;
+    if (opts.currentHop >= room.maxRelayHops) return;
+
+    // Parse @mentions outside code blocks and inline backticks
+    const mentionedHandles = extractMentionedHandles(opts.responseText, true);
+    if (mentionedHandles.length === 0) return;
+
+    const allBots = this.db
+      .select()
+      .from(bots)
+      .where(eq(bots.isActive, true))
+      .all()
+      .map(mapBotRow);
+    const byHandle = new Map(allBots.map((b) => [b.handle.toLowerCase(), b]));
+    const botLookup = new Map(allBots.map((b) => [b.id, b]));
+
+    const relayTargets: Bot[] = [];
+    for (const handle of mentionedHandles) {
+      const target = byHandle.get(handle);
+      if (
+        target &&
+        target.id !== opts.sourceBot.id &&
+        target.id !== opts.triggeredByBotId
+      ) {
+        relayTargets.push(target);
+      }
+      if (relayTargets.length >= 2) break; // guard against fan-out explosion
+    }
+
+    if (relayTargets.length === 0) return;
+
+    const recentMessages = this.getRecentRoomMessages(opts.roomId);
+    const now = Date.now();
+    relayTargets.forEach((targetBot, idx) => {
+      this.scheduleBotRun({
+        room,
+        bot: targetBot,
+        promptText: opts.responseText,
+        recentMessages,
+        botLookup,
+        triggeredByBot: opts.sourceBot,
+        relayHop: opts.currentHop + 1,
+        createdAtIso: new Date(now + idx + 10).toISOString(),
+      });
+    });
+  }
+
+  dispatch(roomId: string, content: string, explicitTargetIds?: string[]): SendMessageResponse {
+    const roomRow = this.db.select().from(rooms).where(eq(rooms.id, roomId)).get();
+    if (!roomRow) {
+      throw new Error(`Room "${roomId}" not found`);
+    }
+    const room = mapRoomRow(roomRow);
+    const trimmed = content.trim();
+    if (!trimmed) {
+      throw new Error('Message content cannot be empty');
+    }
+
+    const targetBots = this.resolveTargetBots(room, trimmed, explicitTargetIds);
+    if (targetBots.length === 0) {
+      throw new Error('No active bots available to handle this message');
+    }
+
+    const recentMessages = this.getRecentRoomMessages(roomId);
+    const allBots = this.db.select().from(bots).all().map(mapBotRow);
+    const botLookup = new Map(allBots.map((b) => [b.id, b]));
+
+    const now = new Date();
+    const userMsgId = `msg_${crypto.randomUUID()}`;
+    const userCreatedAt = now.toISOString();
+
+    this.db
+      .insert(messages)
+      .values({
+        id: userMsgId,
+        roomId,
+        senderType: 'user',
+        botId: null,
+        runId: null,
+        triggeredByBotId: null,
+        relayHop: 0,
+        contentMd: trimmed,
+        thoughts: null,
+        tracesJson: '[]',
+        usageJson: null,
+        durationSeconds: null,
+        status: 'done',
+        errorMessage: null,
+        createdAt: userCreatedAt,
+      })
+      .run();
+
+    this.db
+      .update(rooms)
+      .set({ updatedAt: userCreatedAt })
+      .where(eq(rooms.id, roomId))
+      .run();
+
+    const userMessage: Message = {
+      id: userMsgId,
+      roomId,
+      senderType: 'user',
+      botId: null,
+      runId: null,
+      triggeredByBotId: null,
+      relayHop: 0,
+      contentMd: trimmed,
+      thoughts: null,
+      traces: [],
+      segments: [],
+      usage: null,
+      durationSeconds: null,
+      status: 'done',
+      errorMessage: null,
+      createdAt: userCreatedAt,
+    };
+
+    // Publish user message first so Room SSE subscribers always see strict chronological order
+    this.streamHub.publishRoom(roomId, {
+      type: 'message.created',
+      roomId,
+      message: userMessage,
+      timestamp: userCreatedAt,
+    });
+
+    const runs = targetBots.map((bot, idx) =>
+      this.scheduleBotRun({
+        room,
+        bot,
+        promptText: trimmed,
+        recentMessages,
+        botLookup,
+        triggeredByBot: null,
+        relayHop: 0,
+        createdAtIso: new Date(now.getTime() + idx + 1).toISOString(),
+      })
+    );
+
+    return { userMessage, runs };
+  }
+}

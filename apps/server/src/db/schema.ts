@@ -1,0 +1,70 @@
+import { integer, primaryKey, sqliteTable, text } from 'drizzle-orm/sqlite-core';
+
+export const bots = sqliteTable('bots', {
+  id: text('id').primaryKey(),
+  handle: text('handle').notNull().unique(),
+  name: text('name').notNull(),
+  tagline: text('tagline').notNull().default(''),
+  color: text('color').notNull().default('#5B8DEF'),
+  cwd: text('cwd').notNull(),
+  agentName: text('agent_name'),
+  model: text('model'),
+  permissionMode: text('permission_mode').notNull().default('workspace'),
+  systemRules: text('system_rules').notNull().default(''),
+  isActive: integer('is_active', { mode: 'boolean' }).notNull().default(true),
+  createdAt: text('created_at').notNull(),
+  updatedAt: text('updated_at').notNull(),
+});
+
+export const rooms = sqliteTable('rooms', {
+  id: text('id').primaryKey(),
+  title: text('title').notNull(),
+  type: text('type').notNull().default('direct'), // 'direct' | 'group'
+  defaultBotId: text('default_bot_id').references(() => bots.id, { onDelete: 'set null' }),
+  participantBotIdsJson: text('participant_bot_ids_json').notNull().default('[]'),
+  autoRelay: integer('auto_relay', { mode: 'boolean' }).notNull().default(true),
+  maxRelayHops: integer('max_relay_hops').notNull().default(3),
+  createdAt: text('created_at').notNull(),
+  updatedAt: text('updated_at').notNull(),
+});
+
+export const roomBotSessions = sqliteTable(
+  'room_bot_sessions',
+  {
+    roomId: text('room_id')
+      .notNull()
+      .references(() => rooms.id, { onDelete: 'cascade' }),
+    botId: text('bot_id')
+      .notNull()
+      .references(() => bots.id, { onDelete: 'cascade' }),
+    agyConversationId: text('agy_conversation_id'),
+    lastActiveAt: text('last_active_at'),
+  },
+  (table) => [primaryKey({ columns: [table.roomId, table.botId] })]
+);
+
+export const messages = sqliteTable('messages', {
+  id: text('id').primaryKey(),
+  roomId: text('room_id')
+    .notNull()
+    .references(() => rooms.id, { onDelete: 'cascade' }),
+  senderType: text('sender_type').notNull(), // 'user' | 'bot'
+  botId: text('bot_id').references(() => bots.id, { onDelete: 'set null' }),
+  runId: text('run_id'),
+  triggeredByBotId: text('triggered_by_bot_id').references(() => bots.id, { onDelete: 'set null' }),
+  relayHop: integer('relay_hop').notNull().default(0),
+  contentMd: text('content_md').notNull().default(''),
+  thoughts: text('thoughts'),
+  tracesJson: text('traces_json').notNull().default('[]'),
+  segmentsJson: text('segments_json').notNull().default('[]'),
+  usageJson: text('usage_json'),
+  durationSeconds: text('duration_seconds'),
+  status: text('status').notNull().default('done'), // 'queued' | 'streaming' | 'done' | 'error' | 'canceled'
+  errorMessage: text('error_message'),
+  createdAt: text('created_at').notNull(),
+});
+
+export type BotRow = typeof bots.$inferSelect;
+export type RoomRow = typeof rooms.$inferSelect;
+export type RoomBotSessionRow = typeof roomBotSessions.$inferSelect;
+export type MessageRow = typeof messages.$inferSelect;

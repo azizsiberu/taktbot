@@ -1,0 +1,273 @@
+import { useEffect, useState } from 'react';
+import { motion } from 'motion/react';
+import { Activity, RefreshCw, X } from 'lucide-react';
+import type { UsageResponse } from '@takt/shared';
+import { api } from '../lib/api';
+import { formatTokens } from '../lib/format';
+import { BotAvatar } from './BotAvatar';
+
+interface UsageModalProps {
+  usage: UsageResponse | null;
+  onClose: () => void;
+  onUsageChange: (next: UsageResponse) => void;
+}
+
+function formatReset(iso: string | null): string {
+  if (!iso) return '—';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '—';
+  const diffMs = d.getTime() - Date.now();
+  if (diffMs <= 0) return 'Resetting soon';
+  const mins = Math.round(diffMs / 60_000);
+  if (mins < 60) return `Resets in ${mins}m`;
+  const hours = Math.floor(mins / 60);
+  const remMins = mins % 60;
+  if (hours < 24) return `Resets in ${hours}h ${remMins}m`;
+  const days = Math.floor(hours / 24);
+  return `Resets in ${days}d ${hours % 24}h`;
+}
+
+function barColor(remainingPct: number): string {
+  if (remainingPct >= 50) return '#34A853';
+  if (remainingPct >= 20) return '#FBBC04';
+  return '#EA4335';
+}
+
+export function UsageModal({ usage, onClose, onUsageChange }: UsageModalProps) {
+  const [loading, setLoading] = useState(!usage);
+  const [error, setError] = useState<string | null>(null);
+
+  const refresh = async (force = false) => {
+    setLoading(true);
+    setError(null);
+    try {
+      const next = await api.getUsage(force);
+      onUsageChange(next);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to load usage');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    if (!usage) {
+      void refresh(false);
+    }
+  }, []);
+
+  const maxBotTokens = Math.max(1, ...(usage?.byBot.map((b) => b.totalTokens) ?? [1]));
+
+  return (
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label="Usage and Quota"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-3 sm:p-4"
+      onMouseDown={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
+      <motion.div
+        initial={{ opacity: 0, scale: 0.97, y: 8 }}
+        animate={{ opacity: 1, scale: 1, y: 0 }}
+        exit={{ opacity: 0, scale: 0.97, y: 8 }}
+        transition={{ type: 'spring', stiffness: 450, damping: 36 }}
+        className="flex max-h-[90dvh] w-full max-w-[680px] flex-col overflow-hidden rounded-[12px] border border-[rgba(255,255,255,0.14)] bg-[#121212] shadow-2xl"
+      >
+        {/* Header */}
+        <div className="flex items-center justify-between border-b border-[rgba(255,255,255,0.08)] px-4 py-3.5 sm:px-5">
+          <div className="min-w-0">
+            <div className="flex items-center gap-2">
+              <Activity className="h-4 w-4 text-[#4285F4]" strokeWidth={1.6} />
+              <h2 className="font-display truncate text-[16px] font-semibold text-[#F4F4F4]">
+                Usage &amp; Quota
+              </h2>
+            </div>
+            <p className="mt-0.5 truncate font-mono-tabular text-[11px] text-[#666666]">
+              Live agy account limits + Takt per-bot token telemetry
+            </p>
+          </div>
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              disabled={loading}
+              onClick={() => void refresh(true)}
+              className="inline-flex items-center gap-1.5 rounded-[6px] border border-[rgba(255,255,255,0.1)] bg-[#181818] px-2.5 py-1 font-mono-tabular text-[11px] text-[#D4D4D4] transition-colors hover:border-[rgba(255,255,255,0.2)] hover:text-white disabled:opacity-40"
+            >
+              <RefreshCw className={`h-3 w-3 ${loading ? 'animate-spin' : ''}`} strokeWidth={1.6} />
+              <span>Refresh</span>
+            </button>
+            <button
+              type="button"
+              onClick={onClose}
+              className="rounded p-1 text-[#7A7A7A] transition-colors hover:bg-[#1C1C1C] hover:text-[#F4F4F4]"
+            >
+              <X className="h-4 w-4" strokeWidth={1.5} />
+            </button>
+          </div>
+        </div>
+
+        <div className="flex-1 space-y-5 overflow-y-auto p-4 sm:p-5">
+          {error && (
+            <div className="rounded-[6px] border border-[rgba(217,83,79,0.35)] bg-[rgba(217,83,79,0.1)] px-3 py-2 font-mono-tabular text-[12px] text-[#E68A87]">
+              {error}
+            </div>
+          )}
+
+          {/* 1. Live agy Account Quota */}
+          <section>
+            <div className="mb-2.5 flex items-center justify-between">
+              <span className="font-mono-tabular text-[10.5px] uppercase tracking-[0.08em] text-[#666666]">
+                Antigravity Account Quota (agy /usage)
+              </span>
+              {usage?.remainingCredits !== null && usage?.remainingCredits !== undefined && (
+                <span className="rounded-full border border-[rgba(255,255,255,0.1)] bg-[#171717] px-2.5 py-0.5 font-mono-tabular text-[11px] text-[#CCCCCC]">
+                  AI Credits: {usage.remainingCredits}
+                </span>
+              )}
+            </div>
+
+            {loading && !usage ? (
+              <div className="rounded-[8px] border border-[rgba(255,255,255,0.08)] bg-[#0E0E0E] p-4 font-mono-tabular text-[12px] text-[#666666]">
+                Fetching live quota from agy CLI…
+              </div>
+            ) : usage && usage.quotas.length > 0 ? (
+              <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                {usage.quotas.map((q) => {
+                  const pct = Math.max(0, Math.min(100, q.remainingPercent));
+                  return (
+                    <div
+                      key={`${q.family}-${q.window}`}
+                      className="rounded-[8px] border border-[rgba(255,255,255,0.08)] bg-[#0E0E0E] p-3.5"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[12.5px] font-medium text-[#F4F4F4]">{q.family}</span>
+                        <span className="font-mono-tabular text-[13px] font-semibold text-[#F4F4F4]">
+                          {pct}%
+                        </span>
+                      </div>
+                      <div className="mt-0.5 flex items-center justify-between font-mono-tabular text-[10.5px] text-[#7A7A7A]">
+                        <span>{q.window}</span>
+                        <span>{formatReset(q.resetsAt)}</span>
+                      </div>
+                      <div className="mt-2.5 h-1.5 w-full overflow-hidden rounded-full bg-[#1E1E1E]">
+                        <div
+                          className="h-full rounded-full transition-all duration-300"
+                          style={{ width: `${pct}%`, backgroundColor: barColor(pct) }}
+                        />
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            ) : (
+              <div className="rounded-[8px] border border-[rgba(255,255,255,0.08)] bg-[#0E0E0E] p-3.5 font-mono-tabular text-[12px] text-[#666666]">
+                {usage?.agyAvailable
+                  ? 'No quota buckets returned by agy /usage.'
+                  : 'agy CLI is not available — running local telemetry only.'}
+              </div>
+            )}
+          </section>
+
+          {/* 2. Workspace Token Summary KPIs */}
+          {usage && (
+            <section>
+              <div className="mb-2.5 font-mono-tabular text-[10.5px] uppercase tracking-[0.08em] text-[#666666]">
+                Takt Workspace Telemetry
+              </div>
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                <div className="rounded-[8px] border border-[rgba(255,255,255,0.08)] bg-[#0E0E0E] p-3">
+                  <div className="font-mono-tabular text-[10.5px] text-[#666666]">Total Tokens</div>
+                  <div className="mt-1 font-mono-tabular text-[18px] font-semibold text-[#F4F4F4]">
+                    {formatTokens(usage.totals.totalTokens)}
+                  </div>
+                </div>
+                <div className="rounded-[8px] border border-[rgba(255,255,255,0.08)] bg-[#0E0E0E] p-3">
+                  <div className="font-mono-tabular text-[10.5px] text-[#666666]">Today</div>
+                  <div className="mt-1 font-mono-tabular text-[18px] font-semibold text-[#4285F4]">
+                    {formatTokens(usage.totals.todayTokens)}
+                  </div>
+                </div>
+                <div className="rounded-[8px] border border-[rgba(255,255,255,0.08)] bg-[#0E0E0E] p-3">
+                  <div className="font-mono-tabular text-[10.5px] text-[#666666]">Total Runs</div>
+                  <div className="mt-1 font-mono-tabular text-[18px] font-semibold text-[#F4F4F4]">
+                    {usage.totals.runs}
+                  </div>
+                </div>
+                <div className="rounded-[8px] border border-[rgba(255,255,255,0.08)] bg-[#0E0E0E] p-3">
+                  <div className="font-mono-tabular text-[10.5px] text-[#666666]">Cache Read</div>
+                  <div className="mt-1 font-mono-tabular text-[18px] font-semibold text-[#34A853]">
+                    {formatTokens(usage.totals.cacheReadTokens)}
+                  </div>
+                </div>
+              </div>
+            </section>
+          )}
+
+          {/* 3. Per-Bot Breakdown */}
+          {usage && (
+            <section>
+              <div className="mb-2.5 font-mono-tabular text-[10.5px] uppercase tracking-[0.08em] text-[#666666]">
+                Usage by Bot &amp; Active Model
+              </div>
+              <div className="divide-y divide-[rgba(255,255,255,0.06)] rounded-[8px] border border-[rgba(255,255,255,0.08)] bg-[#0E0E0E]">
+                {usage.byBot.map((b) => {
+                  const share = Math.round((b.totalTokens / maxBotTokens) * 100);
+                  return (
+                    <div key={b.botId} className="p-3.5">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex items-center gap-2.5">
+                          <BotAvatar
+                            id={b.botId}
+                            name={b.name}
+                            color={b.color}
+                            isChief={b.botId === 'bot_chief'}
+                            size={28}
+                          />
+                          <div>
+                            <div className="flex items-center gap-2">
+                              <span className="text-[13px] font-semibold text-[#F4F4F4]">
+                                {b.name}
+                              </span>
+                              <span className="font-mono-tabular text-[11px] text-[#666666]">
+                                {b.handle}
+                              </span>
+                            </div>
+                            <div className="font-mono-tabular text-[10.5px] text-[#7A7A7A]">
+                              Model: <span className="text-[#CCCCCC]">{b.model || 'Default (CLI)'}</span>
+                            </div>
+                          </div>
+                        </div>
+
+                        <div className="text-right font-mono-tabular">
+                          <div className="text-[13px] font-medium text-[#F4F4F4]">
+                            {formatTokens(b.totalTokens)} tok
+                          </div>
+                          <div className="text-[10.5px] text-[#666666]">
+                            {b.runs} run{b.runs === 1 ? '' : 's'} · in {formatTokens(b.inputTokens)} / out{' '}
+                            {formatTokens(b.outputTokens)}
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="mt-2 h-1 w-full overflow-hidden rounded-full bg-[#1C1C1C]">
+                        <div
+                          className="h-full rounded-full"
+                          style={{
+                            width: `${b.totalTokens > 0 ? Math.max(4, share) : 0}%`,
+                            backgroundColor: b.color,
+                          }}
+                        />
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </section>
+          )}
+        </div>
+      </motion.div>
+    </div>
+  );
+}

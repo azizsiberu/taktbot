@@ -1,0 +1,285 @@
+import crypto from 'node:crypto';
+import { asc, eq } from 'drizzle-orm';
+import { Hono } from 'hono';
+import type {
+  CreateBotInput,
+  McpServerConfig,
+  PermissionMode,
+  UpdateBotInput,
+  UpsertSkillInput,
+} from '@takt/shared';
+import type { TaktDb } from '../db/index.js';
+import { mapBotRow } from '../db/index.js';
+import { bots, rooms } from '../db/schema.js';
+import {
+  deleteBotMcpServer,
+  deleteBotSkill,
+  importSkillFromUrl,
+  inspectBotWorkspace,
+  normalizeHandle,
+  scaffoldBotWorkspace,
+  upsertBotMcpServer,
+  upsertBotSkill,
+} from '../services/workspace.js';
+
+const VALID_MODES = new Set<PermissionMode>(['read-only', 'workspace', 'sandbox', 'full']);
+
+export function createBotsRoutes(deps: { db: TaktDb; botsDir: string }): Hono {
+  const app = new Hono();
+
+  app.get('/', (c) => {
+    const rows = deps.db.select().from(bots).orderBy(asc(bots.createdAt)).all();
+    return c.json({ bots: rows.map(mapBotRow) });
+  });
+
+  app.get('/:id/workspace', (c) => {
+    const id = c.req.param('id');
+    const row = deps.db.select().from(bots).where(eq(bots.id, id)).get();
+    if (!row) {
+      return c.json({ error: 'Bot not found' }, 404);
+    }
+    return c.json(inspectBotWorkspace(row.id, row.cwd));
+  });
+
+  // Skills CRUD (.gemini/skills/<slug>/SKILL.md)
+  app.post('/:id/skills', async (c) => {
+    const id = c.req.param('id');
+    const row = deps.db.select().from(bots).where(eq(bots.id, id)).get();
+    if (!row) {
+      return c.json({ error: 'Bot not found' }, 404);
+    }
+
+    const body = (await c.req.json()) as Partial<UpsertSkillInput>;
+    if (!body.name?.trim() || !body.content?.trim()) {
+      return c.json({ error: 'Skill name and markdown content are required' }, 400);
+    }
+
+    try {
+      const skill = upsertBotSkill(row.cwd, {
+        slug: body.slug,
+        name: body.name,
+        description: body.description ?? '',
+        content: body.content,
+      });
+      return c.json({ skill, workspace: inspectBotWorkspace(row.id, row.cwd) }, 201);
+    } catch (err) {
+      return c.json({ error: err instanceof Error ? err.message : 'Failed to save skill' }, 400);
+    }
+  });
+
+  app.post('/:id/skills/import-url', async (c) => {
+    const id = c.req.param('id');
+    const row = deps.db.select().from(bots).where(eq(bots.id, id)).get();
+    if (!row) {
+      return c.json({ error: 'Bot not found' }, 404);
+    }
+
+    const body = (await c.req.json().catch(() => ({}))) as { url?: string; name?: string };
+    if (!body.url?.trim()) {
+      return c.json({ error: 'Skill URL is required' }, 400);
+    }
+
+    try {
+      const skill = await importSkillFromUrl(row.cwd, body.url, body.name);
+      return c.json({ skill, workspace: inspectBotWorkspace(row.id, row.cwd) }, 201);
+    } catch (err) {
+      return c.json(
+        { error: err instanceof Error ? err.message : 'Failed to import skill from URL' },
+        400
+      );
+    }
+  });
+
+  app.delete('/:id/skills/:slug', (c) => {
+    const id = c.req.param('id');
+    const slug = c.req.param('slug');
+    const row = deps.db.select().from(bots).where(eq(bots.id, id)).get();
+    if (!row) {
+      return c.json({ error: 'Bot not found' }, 404);
+    }
+
+    const deleted = deleteBotSkill(row.cwd, slug);
+    return c.json({ deleted, workspace: inspectBotWorkspace(row.id, row.cwd) });
+  });
+
+  // MCP Servers CRUD (.gemini/mcp_config.json)
+  app.post('/:id/mcp', async (c) => {
+    const id = c.req.param('id');
+    const row = deps.db.select().from(bots).where(eq(bots.id, id)).get();
+    if (!row) {
+      return c.json({ error: 'Bot not found' }, 404);
+    }
+
+    const body = (await c.req.json()) as Partial<McpServerConfig>;
+    if (!body.name?.trim()) {
+      return c.json({ error: 'MCP server name is required' }, 400);
+    }
+
+    try {
+      const server = upsertBotMcpServer(row.cwd, {
+        name: body.name,
+        transport: body.transport === 'http' ? 'http' : 'stdio',
+        command: body.command,
+        args: body.args,
+        url: body.url,
+        env: body.env,
+        disabled: Boolean(body.disabled),
+      });
+      return c.json({ server, workspace: inspectBotWorkspace(row.id, row.cwd) }, 201);
+    } catch (err) {
+      return c.json(
+        { error: err instanceof Error ? err.message : 'Failed to save MCP server' },
+        400
+      );
+    }
+  });
+
+  app.delete('/:id/mcp/:name', (c) => {
+    const id = c.req.param('id');
+    const name = c.req.param('name');
+    const row = deps.db.select().from(bots).where(eq(bots.id, id)).get();
+    if (!row) {
+      return c.json({ error: 'Bot not found' }, 404);
+    }
+
+    const deleted = deleteBotMcpServer(row.cwd, name);
+    return c.json({ deleted, workspace: inspectBotWorkspace(row.id, row.cwd) });
+  });
+
+  app.post('/', async (c) => {
+    const body = (await c.req.json()) as Partial<CreateBotInput>;
+    if (!body.handle?.trim() || !body.name?.trim()) {
+      return c.json({ error: 'Both handle and name are required' }, 400);
+    }
+
+    const handle = normalizeHandle(body.handle);
+    const existing = deps.db.select().from(bots).where(eq(bots.handle, handle)).get();
+    if (existing) {
+      return c.json({ error: `Bot with handle ${handle} already exists` }, 409);
+    }
+
+    const permissionMode: PermissionMode =
+      body.permissionMode && VALID_MODES.has(body.permissionMode)
+        ? body.permissionMode
+        : 'workspace';
+
+    const name = body.name.trim();
+    const tagline = (body.tagline ?? '').trim();
+    const color = (body.color ?? '#5B8DEF').trim();
+    const systemRules = (body.systemRules ?? '').trim();
+
+    const cwd = scaffoldBotWorkspace({
+      botsRoot: deps.botsDir,
+      handle,
+      name,
+      tagline,
+      permissionMode,
+      systemRules,
+    });
+
+    const id = `bot_${crypto.randomUUID().slice(0, 8)}`;
+    const now = new Date().toISOString();
+
+    deps.db
+      .insert(bots)
+      .values({
+        id,
+        handle,
+        name,
+        tagline,
+        color,
+        cwd,
+        agentName: body.agentName?.trim() || null,
+        model: body.model?.trim() || null,
+        permissionMode,
+        systemRules,
+        isActive: true,
+        createdAt: now,
+        updatedAt: now,
+      })
+      .run();
+
+    deps.db
+      .insert(rooms)
+      .values({
+        id: `room_dm_${id}`,
+        title: handle,
+        type: 'direct',
+        defaultBotId: id,
+        participantBotIdsJson: JSON.stringify([id]),
+        autoRelay: false,
+        maxRelayHops: 0,
+        createdAt: now,
+        updatedAt: now,
+      })
+      .run();
+
+    const created = deps.db.select().from(bots).where(eq(bots.id, id)).get();
+    return c.json({ bot: created ? mapBotRow(created) : null }, 201);
+  });
+
+  app.patch('/:id', async (c) => {
+    const id = c.req.param('id');
+    const existing = deps.db.select().from(bots).where(eq(bots.id, id)).get();
+    if (!existing) {
+      return c.json({ error: 'Bot not found' }, 404);
+    }
+
+    const body = (await c.req.json()) as UpdateBotInput;
+    const nextName = body.name !== undefined ? body.name.trim() || existing.name : existing.name;
+    const nextTagline = body.tagline !== undefined ? body.tagline.trim() : existing.tagline;
+    const nextColor = body.color !== undefined ? body.color.trim() : existing.color;
+    const nextAgentName =
+      body.agentName !== undefined ? body.agentName?.trim() || null : existing.agentName;
+    const nextModel = body.model !== undefined ? body.model?.trim() || null : existing.model;
+    const nextMode: PermissionMode =
+      body.permissionMode && VALID_MODES.has(body.permissionMode)
+        ? body.permissionMode
+        : (existing.permissionMode as PermissionMode);
+    const nextRules =
+      body.systemRules !== undefined ? body.systemRules.trim() : existing.systemRules;
+    const nextActive = body.isActive !== undefined ? Boolean(body.isActive) : existing.isActive;
+
+    scaffoldBotWorkspace({
+      botsRoot: deps.botsDir,
+      handle: existing.handle,
+      name: nextName,
+      tagline: nextTagline,
+      permissionMode: nextMode,
+      systemRules: nextRules,
+    });
+
+    const now = new Date().toISOString();
+    deps.db
+      .update(bots)
+      .set({
+        name: nextName,
+        tagline: nextTagline,
+        color: nextColor,
+        agentName: nextAgentName,
+        model: nextModel,
+        permissionMode: nextMode,
+        systemRules: nextRules,
+        isActive: nextActive,
+        updatedAt: now,
+      })
+      .where(eq(bots.id, id))
+      .run();
+
+    const updated = deps.db.select().from(bots).where(eq(bots.id, id)).get();
+    return c.json({ bot: updated ? mapBotRow(updated) : null });
+  });
+
+  app.delete('/:id', (c) => {
+    const id = c.req.param('id');
+    const existing = deps.db.select().from(bots).where(eq(bots.id, id)).get();
+    if (!existing) {
+      return c.json({ error: 'Bot not found' }, 404);
+    }
+
+    deps.db.delete(bots).where(eq(bots.id, id)).run();
+    return c.json({ deleted: true, id });
+  });
+
+  return app;
+}

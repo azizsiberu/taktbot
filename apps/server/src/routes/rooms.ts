@@ -1,0 +1,375 @@
+import crypto from 'node:crypto';
+import { and, asc, desc, eq } from 'drizzle-orm';
+import { Hono } from 'hono';
+import { streamSSE } from 'hono/streaming';
+import type { CreateRoomInput, Room, SendMessageInput, UpdateRoomInput } from '@takt/shared';
+import type { TaktDb } from '../db/index.js';
+import { mapBotRow, mapMessageRow, mapRoomRow } from '../db/index.js';
+import { bots, messages, roomBotSessions, rooms } from '../db/schema.js';
+import type { StreamHub } from '../runner/stream-hub.js';
+import type { MessageDispatcher } from '../services/dispatcher.js';
+
+export function createRoomsRoutes(deps: {
+  db: TaktDb;
+  dispatcher: MessageDispatcher;
+  streamHub: StreamHub;
+}): Hono {
+  const app = new Hono();
+
+  app.get('/', (c) => {
+    const roomRows = deps.db.select().from(rooms).orderBy(desc(rooms.updatedAt)).all();
+    const sessionRows = deps.db.select().from(roomBotSessions).all();
+
+    const sessionsByRoom = new Map<string, Room['sessions']>();
+    for (const s of sessionRows) {
+      const list = sessionsByRoom.get(s.roomId) ?? [];
+      list.push({
+        roomId: s.roomId,
+        botId: s.botId,
+        agyConversationId: s.agyConversationId,
+        lastActiveAt: s.lastActiveAt,
+      });
+      sessionsByRoom.set(s.roomId, list);
+    }
+
+    const enriched: Room[] = roomRows.map((row) => {
+      const mapped = mapRoomRow(row);
+      const lastMsg = deps.db
+        .select()
+        .from(messages)
+        .where(eq(messages.roomId, row.id))
+        .orderBy(desc(messages.createdAt))
+        .limit(1)
+        .get();
+
+      return {
+        ...mapped,
+        lastMessagePreview: lastMsg ? lastMsg.contentMd.slice(0, 90) : null,
+        lastMessageAt: lastMsg ? lastMsg.createdAt : null,
+        sessions: sessionsByRoom.get(row.id) ?? [],
+      };
+    });
+
+    return c.json({ rooms: enriched });
+  });
+
+  app.post('/', async (c) => {
+    const body = (await c.req.json()) as Partial<CreateRoomInput>;
+    const title = body.title?.trim();
+    if (!title) {
+      return c.json({ error: 'Room title is required' }, 400);
+    }
+
+    const type = body.type === 'group' ? 'group' : 'direct';
+    const participantBotIds = Array.isArray(body.participantBotIds)
+      ? Array.from(new Set(body.participantBotIds.filter(Boolean)))
+      : [];
+
+    const defaultBotId = body.defaultBotId ?? participantBotIds[0] ?? null;
+    if (defaultBotId && !participantBotIds.includes(defaultBotId)) {
+      participantBotIds.unshift(defaultBotId);
+    }
+
+    const autoRelay = body.autoRelay !== undefined ? Boolean(body.autoRelay) : type === 'group';
+    const maxRelayHops =
+      typeof body.maxRelayHops === 'number'
+        ? Math.max(0, Math.min(6, Math.round(body.maxRelayHops)))
+        : type === 'group'
+          ? 3
+          : 0;
+
+    const id = `room_${crypto.randomUUID().slice(0, 8)}`;
+    const now = new Date().toISOString();
+
+    deps.db
+      .insert(rooms)
+      .values({
+        id,
+        title,
+        type,
+        defaultBotId,
+        participantBotIdsJson: JSON.stringify(participantBotIds),
+        autoRelay,
+        maxRelayHops,
+        createdAt: now,
+        updatedAt: now,
+      })
+      .run();
+
+    const created = deps.db.select().from(rooms).where(eq(rooms.id, id)).get();
+    return c.json({ room: created ? { ...mapRoomRow(created), sessions: [] } : null }, 201);
+  });
+
+  app.patch('/:id', async (c) => {
+    const id = c.req.param('id');
+    const existing = deps.db.select().from(rooms).where(eq(rooms.id, id)).get();
+    if (!existing) {
+      return c.json({ error: 'Room not found' }, 404);
+    }
+
+    const body = (await c.req.json()) as UpdateRoomInput;
+    const nextTitle = body.title !== undefined ? body.title.trim() || existing.title : existing.title;
+    const nextAutoRelay =
+      body.autoRelay !== undefined ? Boolean(body.autoRelay) : Boolean(existing.autoRelay);
+    const nextMaxHops =
+      typeof body.maxRelayHops === 'number'
+        ? Math.max(0, Math.min(6, Math.round(body.maxRelayHops)))
+        : Number(existing.maxRelayHops ?? 3);
+    const nextParticipants = Array.isArray(body.participantBotIds)
+      ? JSON.stringify(Array.from(new Set(body.participantBotIds.filter(Boolean))))
+      : existing.participantBotIdsJson;
+
+    deps.db
+      .update(rooms)
+      .set({
+        title: nextTitle,
+        autoRelay: nextAutoRelay,
+        maxRelayHops: nextMaxHops,
+        participantBotIdsJson: nextParticipants,
+        updatedAt: new Date().toISOString(),
+      })
+      .where(eq(rooms.id, id))
+      .run();
+
+    const updated = deps.db.select().from(rooms).where(eq(rooms.id, id)).get();
+    const sessionRows = deps.db
+      .select()
+      .from(roomBotSessions)
+      .where(eq(roomBotSessions.roomId, id))
+      .all();
+
+    return c.json({
+      room: updated
+        ? {
+            ...mapRoomRow(updated),
+            sessions: sessionRows.map((s) => ({
+              roomId: s.roomId,
+              botId: s.botId,
+              agyConversationId: s.agyConversationId,
+              lastActiveAt: s.lastActiveAt,
+            })),
+          }
+        : null,
+    });
+  });
+
+  app.delete('/:id', (c) => {
+    const id = c.req.param('id');
+    const existing = deps.db.select().from(rooms).where(eq(rooms.id, id)).get();
+    if (!existing) {
+      return c.json({ error: 'Room not found' }, 404);
+    }
+    deps.db.delete(rooms).where(eq(rooms.id, id)).run();
+    return c.json({ deleted: true, id });
+  });
+
+  /** Room-wide SSE stream for live bot-to-bot handoffs & streaming deltas */
+  app.get('/:id/events', (c) => {
+    const id = c.req.param('id');
+    const existing = deps.db.select().from(rooms).where(eq(rooms.id, id)).get();
+    if (!existing) {
+      return c.json({ error: 'Room not found' }, 404);
+    }
+
+    return streamSSE(c, async (stream) => {
+      let aborted = false;
+      let resolveAbort!: () => void;
+      const abortPromise = new Promise<void>((resolve) => {
+        resolveAbort = resolve;
+      });
+
+      const writeQueue: Array<() => Promise<void>> = [];
+      let flushing = false;
+
+      const flush = async () => {
+        if (flushing) return;
+        flushing = true;
+        while (writeQueue.length > 0 && !aborted) {
+          const job = writeQueue.shift();
+          if (job) {
+            try {
+              await job();
+            } catch {
+              aborted = true;
+              resolveAbort();
+              break;
+            }
+          }
+        }
+        flushing = false;
+      };
+
+      const unsubscribe = deps.streamHub.subscribeRoom(id, (event) => {
+        if (aborted) return;
+        writeQueue.push(async () => {
+          await stream.writeSSE({
+            event: event.type,
+            data: JSON.stringify(event),
+          });
+        });
+        void flush();
+      });
+
+      const heartbeat = setInterval(() => {
+        if (aborted) return;
+        writeQueue.push(async () => {
+          await stream.writeSSE({ event: 'ping', data: '{}' });
+        });
+        void flush();
+      }, 15_000);
+
+      stream.onAbort(() => {
+        aborted = true;
+        resolveAbort();
+      });
+
+      await abortPromise;
+      clearInterval(heartbeat);
+      unsubscribe();
+    });
+  });
+
+  app.get('/:id/messages', (c) => {
+    const id = c.req.param('id');
+    const existing = deps.db.select().from(rooms).where(eq(rooms.id, id)).get();
+    if (!existing) {
+      return c.json({ error: 'Room not found' }, 404);
+    }
+
+    const rows = deps.db
+      .select()
+      .from(messages)
+      .where(eq(messages.roomId, id))
+      .orderBy(asc(messages.createdAt))
+      .all();
+
+    const sessionRows = deps.db
+      .select()
+      .from(roomBotSessions)
+      .where(eq(roomBotSessions.roomId, id))
+      .all();
+
+    return c.json({
+      room: {
+        ...mapRoomRow(existing),
+        sessions: sessionRows.map((s) => ({
+          roomId: s.roomId,
+          botId: s.botId,
+          agyConversationId: s.agyConversationId,
+          lastActiveAt: s.lastActiveAt,
+        })),
+      },
+      messages: rows.map(mapMessageRow),
+    });
+  });
+
+  app.post('/:id/messages', async (c) => {
+    const id = c.req.param('id');
+    const body = (await c.req.json()) as Partial<SendMessageInput>;
+    if (!body.content?.trim()) {
+      return c.json({ error: 'Message content is required' }, 400);
+    }
+
+    try {
+      const result = deps.dispatcher.dispatch(id, body.content, body.targetBotIds);
+      return c.json(result, 201);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Failed to dispatch message';
+      const status = msg.includes('not found') ? 404 : 400;
+      return c.json({ error: msg }, status);
+    }
+  });
+
+  app.post('/:id/reset', async (c) => {
+    const id = c.req.param('id');
+    const existing = deps.db.select().from(rooms).where(eq(rooms.id, id)).get();
+    if (!existing) {
+      return c.json({ error: 'Room not found' }, 404);
+    }
+
+    let botId: string | undefined;
+    try {
+      const body = (await c.req.json()) as { botId?: string };
+      botId = body.botId;
+    } catch {
+      botId = undefined;
+    }
+
+    if (botId) {
+      deps.db
+        .delete(roomBotSessions)
+        .where(and(eq(roomBotSessions.roomId, id), eq(roomBotSessions.botId, botId)))
+        .run();
+    } else {
+      deps.db.delete(roomBotSessions).where(eq(roomBotSessions.roomId, id)).run();
+    }
+
+    return c.json({ reset: true, roomId: id, botId: botId ?? null });
+  });
+
+  app.get('/:id/export', (c) => {
+    const id = c.req.param('id');
+    const roomRow = deps.db.select().from(rooms).where(eq(rooms.id, id)).get();
+    if (!roomRow) {
+      return c.json({ error: 'Room not found' }, 404);
+    }
+
+    const msgRows = deps.db
+      .select()
+      .from(messages)
+      .where(eq(messages.roomId, id))
+      .orderBy(asc(messages.createdAt))
+      .all()
+      .map(mapMessageRow);
+
+    const botRows = deps.db.select().from(bots).all().map(mapBotRow);
+    const botById = new Map(botRows.map((b) => [b.id, b]));
+
+    const prefix = roomRow.type === 'group' ? '#' : '';
+    const lines: string[] = [
+      `# ${prefix}${roomRow.title}`,
+      '',
+      `_Exported from Takt on ${new Date().toISOString()}_`,
+      '',
+      '---',
+      '',
+    ];
+
+    for (const msg of msgRows) {
+      const author =
+        msg.senderType === 'user'
+          ? 'You'
+          : botById.get(msg.botId ?? '')?.handle ?? 'Bot';
+      const via = msg.triggeredByBotId
+        ? ` (relay from ${botById.get(msg.triggeredByBotId)?.handle ?? 'bot'})`
+        : '';
+      const time = msg.createdAt.slice(11, 16);
+      const dur = msg.durationSeconds ? ` · ${msg.durationSeconds}s` : '';
+      lines.push(`### ${author}${via} · ${time}${dur}`);
+      lines.push('');
+      if (msg.traces.length > 0) {
+        lines.push(
+          `> Executed ${msg.traces.length} tool(s): ${msg.traces.map((t) => `\`${t.toolName}\``).join(', ')}`
+        );
+        lines.push('');
+      }
+      lines.push(
+        msg.contentMd || (msg.errorMessage ? `Error: ${msg.errorMessage}` : '_No content_')
+      );
+      lines.push('');
+      lines.push('---');
+      lines.push('');
+    }
+
+    const markdown = lines.join('\n');
+    const safeFilename = roomRow.title.replace(/[^a-zA-Z0-9_-]+/g, '-').toLowerCase() || 'room';
+    return new Response(markdown, {
+      headers: {
+        'Content-Type': 'text/markdown; charset=utf-8',
+        'Content-Disposition': `attachment; filename="takt-${safeFilename}.md"`,
+      },
+    });
+  });
+
+  return app;
+}
