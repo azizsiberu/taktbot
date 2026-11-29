@@ -1,10 +1,39 @@
+# Dependencies
 node_modules/
+
+# Build outputs
 dist/
+*.tsbuildinfo
+.vite/
+
+# Local runtime state & bot workspaces (contain SQLite DBs & local tokens)
 data/
 bots/
-.env
-.env.local
+srv/
 *.db
 *.db-shm
 *.db-wal
+*.sqlite
+*.sqlite3
+
+# Environment & secrets
+.env
+.env.*
+!.env.example
+
+# Logs & tests
+logs/
+*.log
+npm-debug.log*
+pnpm-debug.log*
+coverage/
+
+# OS & Editor files
 .DS_Store
+Thumbs.db
+Desktop.ini
+*.swp
+*.swo
+.idea/
+.vscode/
+!.vscode/extensions.json
