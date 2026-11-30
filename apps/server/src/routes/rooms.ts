@@ -1,5 +1,5 @@
 import crypto from 'node:crypto';
-import { and, asc, desc, eq } from 'drizzle-orm';
+import { and, asc, desc, eq, sql } from 'drizzle-orm';
 import { Hono } from 'hono';
 import { streamSSE } from 'hono/streaming';
 import type { CreateRoomInput, Room, SendMessageInput, UpdateRoomInput } from '@takt/shared';
@@ -40,14 +40,25 @@ export function createRoomsRoutes(deps: {
         .select()
         .from(messages)
         .where(eq(messages.roomId, row.id))
-        .orderBy(desc(messages.createdAt))
+        .orderBy(desc(sql`COALESCE(${messages.completedAt}, ${messages.createdAt})`))
         .limit(1)
         .get();
 
+      const lastVisibleMsg =
+        lastMsg && lastMsg.contentMd.trim().length > 0
+          ? lastMsg
+          : deps.db
+              .select()
+              .from(messages)
+              .where(and(eq(messages.roomId, row.id), sql`length(trim(${messages.contentMd})) > 0`))
+              .orderBy(desc(sql`COALESCE(${messages.completedAt}, ${messages.createdAt})`))
+              .limit(1)
+              .get();
+
       return {
         ...mapped,
-        lastMessagePreview: lastMsg ? lastMsg.contentMd.slice(0, 90) : null,
-        lastMessageAt: lastMsg ? lastMsg.createdAt : null,
+        lastMessagePreview: lastVisibleMsg ? lastVisibleMsg.contentMd.slice(0, 120) : null,
+        lastMessageAt: lastMsg ? (lastMsg.completedAt ?? lastMsg.createdAt) : null,
         unreadCount: unreadByRoom.get(row.id) ?? 0,
         sessions: sessionsByRoom.get(row.id) ?? [],
       };

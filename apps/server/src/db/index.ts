@@ -97,7 +97,8 @@ export function createDatabase(dbPath: string): { db: TaktDb; sqlite: Database.D
       duration_seconds TEXT,
       status TEXT NOT NULL DEFAULT 'done',
       error_message TEXT,
-      created_at TEXT NOT NULL
+      created_at TEXT NOT NULL,
+      completed_at TEXT
     );
 
     CREATE INDEX IF NOT EXISTS idx_messages_room_created
@@ -142,6 +143,7 @@ export function createDatabase(dbPath: string): { db: TaktDb; sqlite: Database.D
   ensureColumn(sqlite, 'messages', 'relay_hop', 'INTEGER NOT NULL DEFAULT 0');
   ensureColumn(sqlite, 'messages', 'segments_json', "TEXT NOT NULL DEFAULT '[]'");
   ensureColumn(sqlite, 'messages', 'reply_to_message_id', 'TEXT');
+  ensureColumn(sqlite, 'messages', 'completed_at', 'TEXT');
 
   const db = drizzle(sqlite, { schema });
   return { db, sqlite };
@@ -236,5 +238,6 @@ export function mapMessageRow(row: schema.MessageRow): Message {
     status: row.status as Message['status'],
     errorMessage: row.errorMessage,
     createdAt: row.createdAt,
+    completedAt: row.completedAt ?? null,
   };
 }

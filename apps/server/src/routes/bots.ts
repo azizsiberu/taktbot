@@ -26,11 +26,16 @@ import {
   scaffoldBotWorkspace,
   upsertBotMcpServer,
   upsertBotSkill,
+  wireBotVaultMcp,
 } from '../services/workspace.js';
 
 const VALID_MODES = new Set<PermissionMode>(['read-only', 'workspace', 'sandbox', 'full']);
 
-export function createBotsRoutes(deps: { db: TaktDb; botsDir: string }): Hono {
+export function createBotsRoutes(deps: {
+  db: TaktDb;
+  botsDir: string;
+  control?: { port?: number; internalToken?: string };
+}): Hono {
   const app = new Hono();
 
   app.get('/', (c) => {
@@ -260,6 +265,7 @@ export function createBotsRoutes(deps: { db: TaktDb; botsDir: string }): Hono {
 
     const id = `bot_${crypto.randomUUID().slice(0, 8)}`;
     const now = new Date().toISOString();
+    wireBotVaultMcp(cwd, id, deps.control);
 
     deps.db
       .insert(bots)

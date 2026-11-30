@@ -3,15 +3,21 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { describe, it } from 'node:test';
+import { eq } from 'drizzle-orm';
+import type { TaktSseEvent } from '@takt/shared';
 import { createDatabase } from '../db/index.js';
 import { bots, messages, rooms } from '../db/schema.js';
+import { StreamHub } from '../runner/stream-hub.js';
 import { countRoomUnread, markRoomRead } from '../services/room-reads.js';
+import { SecretRequestHub } from '../services/secret-requests.js';
 import {
   createSecret,
   decryptSecret,
   encryptSecret,
+  listSecretsForBot,
   resolveSecretsForBot,
   updateSecret,
+  upsertSecretFromRequest,
 } from '../services/secrets.js';
 
 const SESSION = 'vault-test-session-secret';
@@ -157,6 +163,82 @@ describe('unread counts', () => {
 
       insert('m_bot_3', 'bot', 'done', '2026-01-01T00:00:05.000Z');
       assert.equal(countRoomUnread(db, 'room_test'), 1);
+
+      // Queued message that finishes AFTER the user leaves and read cursor was updated
+      markRoomRead(db, 'room_test');
+      assert.equal(countRoomUnread(db, 'room_test'), 0);
+      insert('m_bot_async', 'bot', 'queued', '2026-01-01T00:00:06.000Z');
+      markRoomRead(db, 'room_test'); // cursor stays at 00:00:05
+      assert.equal(countRoomUnread(db, 'room_test'), 0);
+
+      db.update(messages)
+        .set({ status: 'done', completedAt: '2026-01-01T00:00:12.000Z' })
+        .where(eq(messages.id, 'm_bot_async'))
+        .run();
+      assert.equal(countRoomUnread(db, 'room_test'), 1);
+    } finally {
+      sqlite.close();
+      fs.rmSync(tmp, { recursive: true, force: true });
+    }
+  });
+});
+
+describe('interactive secret request vault', () => {
+  it('saves secret to external vault file, resolves waiters, and never leaks plaintext over SSE', async () => {
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'takt-sreq-'));
+    const { db, sqlite } = createDatabase(path.join(tmp, 'takt.db'));
+    try {
+      insertBot(db, 'bot_a', '@alpha');
+      const streamHub = new StreamHub();
+      const events: TaktSseEvent[] = [];
+      streamHub.subscribeGlobal((ev) => events.push(ev));
+
+      const hub = new SecretRequestHub(streamHub);
+      const req = hub.createRequest({
+        roomId: 'room_hq',
+        botId: 'bot_a',
+        name: 'OPENAI_API_KEY',
+        title: 'API key buat script gambar',
+        placeholder: 'sk-...',
+        scope: 'bots',
+      });
+
+      const waitPromise = hub.waitForResolution(req.id, 5_000);
+
+      const { secret, filePath } = upsertSecretFromRequest(db, SESSION, tmp, {
+        name: req.name,
+        value: 'sk-super-secret-9876',
+        scope: 'bots',
+        botIds: ['bot_a'],
+      });
+      hub.resolveSaved(req.id, { hint: secret.hint, filePath, scope: 'bots' });
+
+      const resolution = await waitPromise;
+      assert.equal(resolution.status, 'saved');
+      assert.equal(resolution.name, 'OPENAI_API_KEY');
+      assert.equal(resolution.hint, '9876');
+      assert.ok(resolution.filePath && fs.existsSync(resolution.filePath));
+      assert.equal(fs.readFileSync(resolution.filePath, 'utf8'), 'sk-super-secret-9876');
+
+      // Plaintext must never appear in SSE events or bot secret listing
+      assert.equal(JSON.stringify(events).includes('sk-super-secret-9876'), false);
+      const forBot = listSecretsForBot(db, tmp, 'bot_a');
+      assert.equal(forBot.length, 1);
+      assert.equal(forBot[0].filePath, filePath);
+      assert.equal(JSON.stringify(forBot).includes('sk-super-secret-9876'), false);
+
+      // Skip flow
+      const skipReq = hub.createRequest({
+        roomId: 'room_hq',
+        botId: 'bot_a',
+        name: 'ANTHROPIC_API_KEY',
+        title: 'Optional key',
+        scope: 'bots',
+      });
+      const skipWait = hub.waitForResolution(skipReq.id, 5_000);
+      hub.resolveSkipped(skipReq.id);
+      const skipped = await skipWait;
+      assert.equal(skipped.status, 'skipped');
     } finally {
       sqlite.close();
       fs.rmSync(tmp, { recursive: true, force: true });

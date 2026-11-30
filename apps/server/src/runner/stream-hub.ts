@@ -14,9 +14,20 @@ interface RunChannel {
  * - Per-run channels retain event history briefly so late EventSource clients never miss events.
  * - Per-room channels fan out all message creations and run deltas so bot-to-bot relays stream live.
  */
+const GLOBAL_EVENT_TYPES = new Set<TaktSseEvent['type']>([
+  'message.created',
+  'run.queued',
+  'run.init',
+  'run.done',
+  'run.error',
+  'secret.request.created',
+  'secret.request.resolved',
+]);
+
 export class StreamHub {
   private channels = new Map<string, RunChannel>();
   private roomListeners = new Map<string, Set<Listener>>();
+  private globalListeners = new Set<Listener>();
   private readonly retentionMs = 60_000;
 
   private ensure(runId: string): RunChannel {
@@ -28,15 +39,37 @@ export class StreamHub {
     return ch;
   }
 
-  publishRoom(roomId: string, event: TaktSseEvent): void {
-    const listeners = this.roomListeners.get(roomId);
-    if (!listeners || listeners.size === 0) return;
-    for (const listener of listeners) {
+  publishGlobal(event: TaktSseEvent): void {
+    if (this.globalListeners.size === 0) return;
+    for (const listener of this.globalListeners) {
       try {
         listener(event);
       } catch {
         // ignore listener errors
       }
+    }
+  }
+
+  subscribeGlobal(listener: Listener): () => void {
+    this.globalListeners.add(listener);
+    return () => {
+      this.globalListeners.delete(listener);
+    };
+  }
+
+  publishRoom(roomId: string, event: TaktSseEvent): void {
+    const listeners = this.roomListeners.get(roomId);
+    if (listeners && listeners.size > 0) {
+      for (const listener of listeners) {
+        try {
+          listener(event);
+        } catch {
+          // ignore listener errors
+        }
+      }
+    }
+    if (GLOBAL_EVENT_TYPES.has(event.type)) {
+      this.publishGlobal(event);
     }
   }
 

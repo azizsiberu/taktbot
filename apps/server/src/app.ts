@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { Hono } from 'hono';
 import { cors } from 'hono/cors';
+import { streamSSE } from 'hono/streaming';
 import { serveStatic } from '@hono/node-server/serve-static';
 import type { ServerConfig } from './config.js';
 import type { TaktDb } from './db/index.js';
@@ -9,6 +10,8 @@ import { AgyRunner } from './runner/agy-runner.js';
 import { SessionQueue } from './runner/queue.js';
 import { StreamHub } from './runner/stream-hub.js';
 import { MessageDispatcher } from './services/dispatcher.js';
+import { SecretRequestHub } from './services/secret-requests.js';
+import { syncSecretFiles } from './services/secrets.js';
 import {
   authenticateLogin,
   clearAuthCookie,
@@ -53,6 +56,8 @@ export function createTaktApp(opts: { config: ServerConfig; db: TaktDb }): TaktA
   });
   const queue = new SessionQueue();
   const streamHub = new StreamHub();
+  const secretRequestHub = new SecretRequestHub(streamHub);
+  syncSecretFiles(opts.db, sessionSecret, opts.config.dataDir);
   const dispatcher = new MessageDispatcher({
     db: opts.db,
     runner,
@@ -140,15 +145,90 @@ export function createTaktApp(opts: { config: ServerConfig; db: TaktDb }): TaktA
     return c.json({ authenticated: false, user: null });
   });
 
+  app.get('/api/events', (c) => {
+    return streamSSE(c, async (stream) => {
+      let aborted = false;
+      let resolveAbort!: () => void;
+      const abortPromise = new Promise<void>((resolve) => {
+        resolveAbort = resolve;
+      });
+
+      const writeQueue: Array<() => Promise<void>> = [];
+      let flushing = false;
+
+      const flush = async () => {
+        if (flushing) return;
+        flushing = true;
+        while (writeQueue.length > 0 && !aborted) {
+          const job = writeQueue.shift();
+          if (job) {
+            try {
+              await job();
+            } catch {
+              aborted = true;
+              resolveAbort();
+              break;
+            }
+          }
+        }
+        flushing = false;
+      };
+
+      const unsubscribe = streamHub.subscribeGlobal((event) => {
+        if (aborted) return;
+        writeQueue.push(async () => {
+          await stream.writeSSE({
+            event: event.type,
+            data: JSON.stringify(event),
+          });
+        });
+        void flush();
+      });
+
+      const heartbeat = setInterval(() => {
+        if (aborted) return;
+        writeQueue.push(async () => {
+          await stream.writeSSE({ event: 'ping', data: '{}' });
+        });
+        void flush();
+      }, 15_000);
+
+      stream.onAbort(() => {
+        aborted = true;
+        resolveAbort();
+      });
+
+      await abortPromise;
+      clearInterval(heartbeat);
+      unsubscribe();
+    });
+  });
+
   app.route('/api/health', createHealthRoutes({ config: opts.config, runner, startedAtMs }));
   app.route('/api/connection', createConnectionRoutes({ db: opts.db, runner }));
-  app.route('/api/bots', createBotsRoutes({ db: opts.db, botsDir: opts.config.botsDir }));
+  app.route(
+    '/api/bots',
+    createBotsRoutes({
+      db: opts.db,
+      botsDir: opts.config.botsDir,
+      control: { port: opts.config.port, internalToken: opts.config.internalToken },
+    })
+  );
   app.route('/api/rooms', createRoomsRoutes({ db: opts.db, dispatcher, streamHub }));
   app.route('/api/runs', createRunsRoutes({ runner, streamHub, dispatcher }));
   app.route('/api/plugins', createPluginsRoutes({ db: opts.db, runner }));
   app.route('/api/models', createModelsRoutes({ runner }));
   app.route('/api/usage', createUsageRoutes({ db: opts.db, runner }));
-  app.route('/api/secrets', createSecretsRoutes({ db: opts.db, sessionSecret }));
+  app.route(
+    '/api/secrets',
+    createSecretsRoutes({
+      db: opts.db,
+      sessionSecret,
+      dataDir: opts.config.dataDir,
+      secretRequestHub,
+      runner,
+    })
+  );
 
   // Serve built web app in production (or whenever apps/web/dist exists)
   if (fs.existsSync(opts.config.webDistDir)) {

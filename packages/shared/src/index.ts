@@ -242,6 +242,7 @@ export interface BotSecret {
   hint: string;
   scope: SecretScope;
   botIds: string[];
+  filePath?: string;
   createdAt: string;
   updatedAt: string;
 }
@@ -251,6 +252,35 @@ export interface UpsertSecretInput {
   value?: string;
   scope: SecretScope;
   botIds?: string[];
+}
+
+export type SecretRequestStatus = 'pending' | 'saved' | 'skipped' | 'expired';
+
+export interface SecretRequest {
+  id: string;
+  roomId: string;
+  botId: string | null;
+  name: string;
+  title: string;
+  description?: string | null;
+  placeholder?: string | null;
+  scope: SecretScope;
+  status: SecretRequestStatus;
+  hint?: string | null;
+  createdAt: string;
+  resolvedAt?: string | null;
+}
+
+export interface CreateSecretRequestInput {
+  roomId?: string;
+  botId?: string | null;
+  name: string;
+  title?: string;
+  description?: string;
+  placeholder?: string;
+  scope?: SecretScope;
+  force?: boolean;
+  wait?: boolean;
 }
 
 export interface Message {
@@ -271,6 +301,7 @@ export interface Message {
   status: MessageStatus;
   errorMessage: string | null;
   createdAt: string;
+  completedAt?: string | null;
 }
 
 export interface ActiveRunInfo {
@@ -497,6 +528,18 @@ export type TaktSseEvent =
       messageId: string;
       error: string;
       stderr?: string;
+      timestamp: string;
+    }
+  | {
+      type: 'secret.request.created';
+      roomId: string;
+      request: SecretRequest;
+      timestamp: string;
+    }
+  | {
+      type: 'secret.request.resolved';
+      roomId: string;
+      request: SecretRequest;
       timestamp: string;
     };
 

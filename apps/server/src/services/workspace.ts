@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import type {
   BotSkill,
   BotWorkspaceMeta,
@@ -9,6 +10,9 @@ import type {
   WorkspaceFileKind,
   WorkspaceFilePreview,
 } from '@takt/shared';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const TAKT_VAULT_MCP_PATH = path.resolve(__dirname, '../mcp/takt-vault-mcp.mjs');
 
 export function sanitizeSlug(handleOrName: string): string {
   const cleaned = handleOrName
@@ -78,6 +82,12 @@ export function scaffoldBotWorkspace(opts: {
     '',
     '## Multi-Bot Collaboration',
     'In Takt group rooms, you can collaborate directly with other bots by mentioning their `@handle` (e.g. `@chief`, `@coder`, `@ops`, `@research`, `@writer`) when handing off a task or requesting verification.',
+    '',
+    '## Secret Vault (`takt-vault` MCP)',
+    '1. **Never ask for raw secrets in chat**: Do not ask the user to paste API keys, tokens, or passwords in chat messages.',
+    '2. **Check first**: Call `takt_list_secrets` first so you never ask twice for a key that is already saved.',
+    '3. **Request via masked card**: Call `takt_request_secret` with the env variable name (e.g. `OPENAI_API_KEY`), short title, and placeholder (e.g. `sk-...`). Takt shows a masked input card in chat, saves the value encrypted outside your workspace, and returns only `{ status, name, filePath, hint }` (or `skipped` if canceled — never insist if skipped).',
+    '4. **Use safely**: Read the secret directly from `filePath` inside your shell command (or use the injected env var). Never print, echo, write it to workspace files, or include it in chat messages.',
     '',
   ]
     .filter((line, idx, arr) => !(line === '' && arr[idx - 1] === ''))
@@ -373,6 +383,29 @@ export function upsertBotMcpServer(cwd: string, server: McpServerConfig): McpSer
     ...server,
     name,
   };
+}
+
+export function wireBotVaultMcp(
+  cwd: string,
+  botId: string,
+  control?: { port?: number; internalToken?: string }
+): void {
+  const apiUrl = `http://127.0.0.1:${control?.port ?? 3001}`;
+  const env: Record<string, string> = {
+    TAKT_API_URL: apiUrl,
+    TAKT_BOT_ID: botId,
+  };
+  if (control?.internalToken) {
+    env.TAKT_INTERNAL_TOKEN = control.internalToken;
+  }
+
+  upsertBotMcpServer(cwd, {
+    name: 'takt-vault',
+    transport: 'stdio',
+    command: process.execPath,
+    args: [TAKT_VAULT_MCP_PATH],
+    env,
+  });
 }
 
 export function deleteBotMcpServer(cwd: string, rawName: string): boolean {

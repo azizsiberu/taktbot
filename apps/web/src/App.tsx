@@ -14,11 +14,13 @@ import type {
   Message,
   PluginCatalogItem,
   Room,
+  SecretRequest,
+  SecretScope,
   TaktSseEvent,
   UpdateBotInput,
   UsageResponse,
 } from '@takt/shared';
-import { api, subscribeRoomEvents, subscribeRunStream } from './lib/api';
+import { api, subscribeRoomEvents, subscribeRunStream, subscribeWorkspaceEvents } from './lib/api';
 import { AuthGate } from './components/AuthGate';
 import { LeftRail } from './components/LeftRail';
 import { CanvasHeader } from './components/CanvasHeader';
@@ -48,6 +50,7 @@ export function App() {
   const [workspaceMeta, setWorkspaceMeta] = useState<BotWorkspaceMeta | null>(null);
   const [messages, setMessages] = useState<Message[]>([]);
   const [activeRuns, setActiveRuns] = useState<ActiveRunInfo[]>([]);
+  const [secretRequests, setSecretRequests] = useState<SecretRequest[]>([]);
   const [sending, setSending] = useState(false);
 
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -108,20 +111,54 @@ export function App() {
     [activeRuns, activeRoomId]
   );
 
+  const roomSecretRequests = useMemo(
+    () => secretRequests.filter((req) => req.roomId === activeRoomId),
+    [secretRequests, activeRoomId]
+  );
+
+  const pendingSecretRoomIds = useMemo(
+    () =>
+      new Set(
+        secretRequests.filter((req) => req.status === 'pending').map((req) => req.roomId)
+      ),
+    [secretRequests]
+  );
+
+  const hasPendingRoomSecret = useMemo(
+    () => roomSecretRequests.some((req) => req.status === 'pending'),
+    [roomSecretRequests]
+  );
+
+  const upsertSecretRequest = useCallback((nextReq: SecretRequest) => {
+    setSecretRequests((prev) => {
+      const idx = prev.findIndex((r) => r.id === nextReq.id);
+      if (idx === -1) return [...prev, nextReq];
+      const next = [...prev];
+      next[idx] = nextReq;
+      return next;
+    });
+  }, []);
+
   const loadWorkspace = useCallback(async () => {
     try {
-      const [healthRes, botsRes, roomsRes, pluginsRes, modelsRes] = await Promise.all([
+      const [healthRes, botsRes, roomsRes, pluginsRes, modelsRes, secretReqRes] = await Promise.all([
         api.getHealth(),
         api.getBots(),
         api.getRooms(),
         api.getPlugins().catch(() => null),
         api.getModels().catch(() => null),
+        api.getSecretRequests().catch(() => null),
       ]);
       setServerOffline(false);
       setHealth(healthRes);
       setActiveRuns(healthRes.activeRuns);
       setBots(botsRes.bots);
-      setRooms(roomsRes.rooms);
+      const openId = activeRoomIdRef.current;
+      setRooms(
+        roomsRes.rooms.map((room) =>
+          room.id === openId ? { ...room, unreadCount: 0 } : room
+        )
+      );
       if (pluginsRes) {
         setGlobalPlugins(pluginsRes.plugins);
         setPluginCatalog(pluginsRes.catalog);
@@ -129,6 +166,9 @@ export function App() {
       }
       if (modelsRes) {
         setModels(modelsRes.models);
+      }
+      if (secretReqRes) {
+        setSecretRequests(secretReqRes.requests);
       }
 
       // Fetch usage asynchronously so initial paint stays instant
@@ -445,7 +485,28 @@ export function App() {
       }
 
       case 'run.done': {
+        const preview = event.contentMd.replace(/\s+/g, ' ').trim().slice(0, 120);
+        const viewing = event.roomId === activeRoomIdRef.current;
         setActiveRuns((prev) => prev.filter((r) => r.runId !== event.runId));
+        setRooms((prev) =>
+          prev.map((room) => {
+            if (room.id !== event.roomId) return room;
+            return {
+              ...room,
+              lastMessageAt: event.status === 'canceled' ? room.lastMessageAt : event.timestamp,
+              lastMessagePreview: preview || room.lastMessagePreview,
+              updatedAt: event.timestamp,
+              unreadCount: viewing
+                ? 0
+                : event.status === 'canceled'
+                  ? room.unreadCount ?? 0
+                  : (room.unreadCount ?? 0) + 1,
+            };
+          })
+        );
+        if (viewing && event.status !== 'canceled') {
+          void api.markRoomRead(event.roomId).catch(() => {});
+        }
         setMessages((prev) =>
           prev.map((m) =>
             m.id === event.messageId
@@ -455,6 +516,7 @@ export function App() {
                   usage: event.usage ?? m.usage,
                   durationSeconds: event.durationSeconds ?? m.durationSeconds,
                   status: event.status,
+                  completedAt: event.status === 'canceled' ? null : event.timestamp,
                 }
               : m
           )
@@ -465,18 +527,158 @@ export function App() {
       }
 
       case 'run.error': {
+        const viewing = event.roomId === activeRoomIdRef.current;
         setActiveRuns((prev) => prev.filter((r) => r.runId !== event.runId));
+        setRooms((prev) =>
+          prev.map((room) => {
+            if (room.id !== event.roomId) return room;
+            return {
+              ...room,
+              lastMessageAt: event.timestamp,
+              updatedAt: event.timestamp,
+              unreadCount: viewing ? 0 : (room.unreadCount ?? 0) + 1,
+            };
+          })
+        );
+        if (viewing) {
+          void api.markRoomRead(event.roomId).catch(() => {});
+        }
         setMessages((prev) =>
           prev.map((m) =>
             m.id === event.messageId
-              ? { ...m, status: 'error', errorMessage: event.error }
+              ? {
+                  ...m,
+                  status: 'error',
+                  errorMessage: event.error,
+                  completedAt: event.timestamp,
+                }
               : m
           )
         );
         break;
       }
+
+      case 'secret.request.created':
+      case 'secret.request.resolved': {
+        upsertSecretRequest(event.request);
+        break;
+      }
     }
-  }, [loadWorkspace]);
+  }, [loadWorkspace, upsertSecretRequest]);
+
+  // Global lightweight SSE stream so non-active rooms bump to top & show unread badges instantaneously
+  useEffect(() => {
+    if (authState !== 'ready') return;
+    const unsubscribeGlobal = subscribeWorkspaceEvents((event) => {
+      if (event.type === 'secret.request.created' || event.type === 'secret.request.resolved') {
+        upsertSecretRequest(event.request);
+        return;
+      }
+      // Events for the active room are already handled by subscribeRoomEvents
+      if ('roomId' in event && event.roomId === activeRoomIdRef.current) {
+        return;
+      }
+
+      switch (event.type) {
+        case 'message.created': {
+          const preview = event.message.contentMd.replace(/\s+/g, ' ').trim().slice(0, 120);
+          setRooms((prev) =>
+            prev.map((room) => {
+              if (room.id !== event.roomId) return room;
+              const nextParticipants =
+                event.message.botId && !room.participantBotIds.includes(event.message.botId)
+                  ? [...room.participantBotIds, event.message.botId]
+                  : room.participantBotIds;
+              return {
+                ...room,
+                participantBotIds: nextParticipants,
+                lastMessageAt: event.message.completedAt ?? event.message.createdAt,
+                lastMessagePreview: preview || room.lastMessagePreview,
+                updatedAt: event.message.createdAt,
+              };
+            })
+          );
+          break;
+        }
+        case 'run.queued': {
+          setActiveRuns((prev) =>
+            prev.some((r) => r.runId === event.runId)
+              ? prev
+              : [
+                  ...prev,
+                  {
+                    runId: event.runId,
+                    roomId: event.roomId,
+                    botId: event.botId,
+                    messageId: event.messageId,
+                    pid: null,
+                    status: 'queued',
+                    startedAt: event.timestamp,
+                  },
+                ]
+          );
+          break;
+        }
+        case 'run.init': {
+          setActiveRuns((prev) => {
+            const exists = prev.some((r) => r.runId === event.runId);
+            const nextItem: ActiveRunInfo = {
+              runId: event.runId,
+              roomId: event.roomId,
+              botId: event.botId,
+              messageId: event.messageId,
+              pid: event.pid,
+              status: 'running',
+              startedAt: event.timestamp,
+            };
+            return exists
+              ? prev.map((r) => (r.runId === event.runId ? nextItem : r))
+              : [...prev, nextItem];
+          });
+          break;
+        }
+        case 'run.done': {
+          const preview = event.contentMd.replace(/\s+/g, ' ').trim().slice(0, 120);
+          setActiveRuns((prev) => prev.filter((r) => r.runId !== event.runId));
+          setRooms((prev) =>
+            prev.map((room) => {
+              if (room.id !== event.roomId) return room;
+              return {
+                ...room,
+                lastMessageAt: event.status === 'canceled' ? room.lastMessageAt : event.timestamp,
+                lastMessagePreview: preview || room.lastMessagePreview,
+                updatedAt: event.timestamp,
+                unreadCount:
+                  event.status === 'canceled'
+                    ? room.unreadCount ?? 0
+                    : (room.unreadCount ?? 0) + 1,
+              };
+            })
+          );
+          break;
+        }
+        case 'run.error': {
+          setActiveRuns((prev) => prev.filter((r) => r.runId !== event.runId));
+          setRooms((prev) =>
+            prev.map((room) => {
+              if (room.id !== event.roomId) return room;
+              return {
+                ...room,
+                lastMessageAt: event.timestamp,
+                updatedAt: event.timestamp,
+                unreadCount: (room.unreadCount ?? 0) + 1,
+              };
+            })
+          );
+          break;
+        }
+      }
+    });
+
+    return () => {
+      unsubscribeGlobal();
+    };
+  }, [authState, upsertSecretRequest]);
 
   // Load room history AND open live Room SSE stream (handles bot-to-bot handoffs in real time)
   useEffect(() => {
@@ -719,6 +921,7 @@ export function App() {
         rooms={rooms}
         activeRoomId={activeRoomId}
         activeRuns={activeRuns}
+        pendingSecretRoomIds={pendingSecretRoomIds}
         health={health}
         usage={usage}
         currentUser={currentUser}
@@ -767,6 +970,7 @@ export function App() {
         <MessageStream
           room={activeRoom}
           messages={messages}
+          secretRequests={roomSecretRequests}
           botsById={botsById}
           onSelectBot={(id) => {
             setSelectedBotId(id);
@@ -778,6 +982,14 @@ export function App() {
           onReplyMessage={(msg) => {
             setReplyToMessage(msg);
             setComposerFocusTick((n) => n + 1);
+          }}
+          onSubmitSecretRequest={async (requestId, value, scope) => {
+            const res = await api.submitSecretRequest(requestId, { value, scope });
+            upsertSecretRequest(res.request);
+          }}
+          onSkipSecretRequest={async (requestId) => {
+            const res = await api.skipSecretRequest(requestId);
+            upsertSecretRequest(res.request);
           }}
         />
 
@@ -806,6 +1018,7 @@ export function App() {
             secretsModalOpen ||
             extensionsModal.open ||
             roomModalOpen ||
+            hasPendingRoomSecret ||
             Boolean(fileViewer)
           }
           onSend={(content) => void handleSendMessage(content)}

@@ -1,4 +1,6 @@
 import crypto from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
 import { eq } from 'drizzle-orm';
 import type { BotSecret, SecretScope, UpsertSecretInput } from '@takt/shared';
 import type { TaktDb } from '../db/index.js';
@@ -144,16 +146,153 @@ function assertBotsExist(db: TaktDb, botIds: string[]): void {
   }
 }
 
-export function listSecrets(db: TaktDb): BotSecret[] {
+function sanitizeSegment(raw: string): string {
+  return raw.replace(/[^A-Za-z0-9_.-]/g, '_');
+}
+
+export function getVaultFilesDir(dataDir: string): string {
+  return path.resolve(dataDir, 'vault-files');
+}
+
+export function getSecretFilePathForBot(
+  dataDir: string,
+  name: string,
+  scope: SecretScope,
+  botId?: string | null
+): string {
+  const safeName = assertEnvName(name);
+  const root = getVaultFilesDir(dataDir);
+  if (scope === 'bots' && botId) {
+    return path.join(root, 'bots', sanitizeSegment(botId), safeName);
+  }
+  return path.join(root, 'shared', safeName);
+}
+
+function writeSecretFile(filePath: string, value: string): void {
+  const dir = path.dirname(filePath);
+  fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+  fs.writeFileSync(filePath, value, { encoding: 'utf8', mode: 0o600 });
+  try {
+    fs.chmodSync(filePath, 0o600);
+  } catch {
+    // chmod may be a no-op on Windows
+  }
+}
+
+function removeFileQuietly(filePath: string): void {
+  try {
+    if (fs.existsSync(filePath)) {
+      fs.unlinkSync(filePath);
+    }
+  } catch {
+    // ignore cleanup failures
+  }
+}
+
+function removeSecretFilesForRow(dataDir: string, row: SecretRow): void {
+  try {
+    const scope: SecretScope = row.scope === 'bots' ? 'bots' : 'all';
+    if (scope === 'all') {
+      removeFileQuietly(getSecretFilePathForBot(dataDir, row.name, 'all'));
+    } else {
+      for (const botId of parseBotIds(row.botIdsJson)) {
+        removeFileQuietly(getSecretFilePathForBot(dataDir, row.name, 'bots', botId));
+      }
+    }
+  } catch {
+    // ignore invalid legacy rows
+  }
+}
+
+function materializeSecretRow(
+  dataDir: string,
+  sessionSecret: string,
+  row: SecretRow,
+  knownPlaintext?: string
+): void {
+  let plaintext = knownPlaintext;
+  if (plaintext === undefined) {
+    try {
+      plaintext = decryptSecret(sessionSecret, row.ciphertext, row.iv);
+    } catch {
+      return;
+    }
+  }
+  const scope: SecretScope = row.scope === 'bots' ? 'bots' : 'all';
+  if (scope === 'all') {
+    writeSecretFile(getSecretFilePathForBot(dataDir, row.name, 'all'), plaintext);
+  } else {
+    for (const botId of parseBotIds(row.botIdsJson)) {
+      writeSecretFile(getSecretFilePathForBot(dataDir, row.name, 'bots', botId), plaintext);
+    }
+  }
+}
+
+export function syncSecretFiles(db: TaktDb, sessionSecret: string, dataDir: string): void {
+  const rows = db.select().from(secrets).all();
+  for (const row of rows) {
+    materializeSecretRow(dataDir, sessionSecret, row);
+  }
+}
+
+export function listSecrets(db: TaktDb, dataDir?: string): BotSecret[] {
   return db
     .select()
     .from(secrets)
     .all()
-    .map(mapSecret)
+    .map((row) => {
+      const mapped = mapSecret(row);
+      if (dataDir) {
+        const filePath =
+          mapped.scope === 'all'
+            ? getSecretFilePathForBot(dataDir, mapped.name, 'all')
+            : mapped.botIds[0]
+              ? getSecretFilePathForBot(dataDir, mapped.name, 'bots', mapped.botIds[0])
+              : undefined;
+        return { ...mapped, filePath };
+      }
+      return mapped;
+    })
     .sort((a, b) => a.name.localeCompare(b.name));
 }
 
-export function createSecret(db: TaktDb, sessionSecret: string, input: UpsertSecretInput): BotSecret {
+export function listSecretsForBot(
+  db: TaktDb,
+  dataDir: string,
+  botId: string
+): BotSecret[] {
+  const rows = db.select().from(secrets).all();
+  const applicable = rows.filter((row) => {
+    if (row.scope === 'all') return true;
+    return parseBotIds(row.botIdsJson).includes(botId);
+  });
+  // Prefer bot-scoped override over shared 'all' when both share the same env name
+  applicable.sort((a, b) => {
+    if (a.scope === b.scope) return a.name.localeCompare(b.name);
+    return a.scope === 'all' ? -1 : 1;
+  });
+
+  const byName = new Map<string, BotSecret>();
+  for (const row of applicable) {
+    const mapped = mapSecret(row);
+    const filePath = getSecretFilePathForBot(
+      dataDir,
+      mapped.name,
+      mapped.scope,
+      mapped.scope === 'bots' ? botId : null
+    );
+    byName.set(mapped.name.toLowerCase(), { ...mapped, filePath });
+  }
+
+  return Array.from(byName.values()).sort((a, b) => a.name.localeCompare(b.name));
+}
+
+export function createSecret(
+  db: TaktDb,
+  sessionSecret: string,
+  input: UpsertSecretInput,
+  dataDir?: string
+): BotSecret {
   const name = assertEnvName(input.name ?? '');
   const value = input.value ?? '';
   if (!value) {
@@ -182,14 +321,29 @@ export function createSecret(db: TaktDb, sessionSecret: string, input: UpsertSec
 
   const created = db.select().from(secrets).where(eq(secrets.id, id)).get();
   if (!created) throw httpError('Gagal menyimpan secret', 500);
-  return mapSecret(created);
+  if (dataDir) {
+    materializeSecretRow(dataDir, sessionSecret, created, value);
+  }
+  const mapped = mapSecret(created);
+  return dataDir
+    ? {
+        ...mapped,
+        filePath: getSecretFilePathForBot(
+          dataDir,
+          mapped.name,
+          mapped.scope,
+          mapped.scope === 'bots' ? mapped.botIds[0] : null
+        ),
+      }
+    : mapped;
 }
 
 export function updateSecret(
   db: TaktDb,
   sessionSecret: string,
   id: string,
-  input: UpsertSecretInput
+  input: UpsertSecretInput,
+  dataDir?: string
 ): BotSecret {
   const existing = db.select().from(secrets).where(eq(secrets.id, id)).get();
   if (!existing) throw httpError('Secret tidak ditemukan', 404);
@@ -206,6 +360,10 @@ export function updateSecret(
   const hint = nextValue ? hintForSecret(nextValue) : existing.hint;
   const now = new Date().toISOString();
 
+  if (dataDir) {
+    removeSecretFilesForRow(dataDir, existing);
+  }
+
   db.update(secrets)
     .set({
       name,
@@ -221,12 +379,83 @@ export function updateSecret(
 
   const updated = db.select().from(secrets).where(eq(secrets.id, id)).get();
   if (!updated) throw httpError('Secret tidak ditemukan', 404);
-  return mapSecret(updated);
+  if (dataDir) {
+    materializeSecretRow(dataDir, sessionSecret, updated, nextValue || undefined);
+  }
+  const mapped = mapSecret(updated);
+  return dataDir
+    ? {
+        ...mapped,
+        filePath: getSecretFilePathForBot(
+          dataDir,
+          mapped.name,
+          mapped.scope,
+          mapped.scope === 'bots' ? mapped.botIds[0] : null
+        ),
+      }
+    : mapped;
 }
 
-export function deleteSecret(db: TaktDb, id: string): boolean {
+export function upsertSecretFromRequest(
+  db: TaktDb,
+  sessionSecret: string,
+  dataDir: string,
+  input: { name: string; value: string; scope: SecretScope; botIds?: string[] }
+): { secret: BotSecret; filePath: string } {
+  const name = assertEnvName(input.name);
+  const value = input.value ?? '';
+  if (!value) {
+    throw httpError('Nilai secret wajib diisi', 400);
+  }
+  const { scope, botIds } = normalizeScope({
+    name,
+    value,
+    scope: input.scope,
+    botIds: input.botIds,
+  });
+  assertBotsExist(db, botIds);
+
+  const existing = db
+    .select()
+    .from(secrets)
+    .all()
+    .find((row) => {
+      if (row.name.toLowerCase() !== name.toLowerCase()) return false;
+      return audiencesOverlap(
+        { scope, botIds },
+        { scope: row.scope === 'bots' ? 'bots' : 'all', botIds: parseBotIds(row.botIdsJson) }
+      );
+    });
+
+  const secret = existing
+    ? updateSecret(
+        db,
+        sessionSecret,
+        existing.id,
+        {
+          name,
+          value,
+          scope,
+          botIds:
+            scope === 'bots'
+              ? Array.from(new Set([...parseBotIds(existing.botIdsJson), ...botIds]))
+              : [],
+        },
+        dataDir
+      )
+    : createSecret(db, sessionSecret, { name, value, scope, botIds }, dataDir);
+
+  const targetBotId = scope === 'bots' ? botIds[0] ?? null : null;
+  const filePath = getSecretFilePathForBot(dataDir, secret.name, secret.scope, targetBotId);
+  return { secret, filePath };
+}
+
+export function deleteSecret(db: TaktDb, id: string, dataDir?: string): boolean {
   const existing = db.select().from(secrets).where(eq(secrets.id, id)).get();
   if (!existing) return false;
+  if (dataDir) {
+    removeSecretFilesForRow(dataDir, existing);
+  }
   db.delete(secrets).where(eq(secrets.id, id)).run();
   return true;
 }

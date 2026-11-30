@@ -9,6 +9,7 @@ import {
   scaffoldBotWorkspace,
   upsertBotMcpServer,
   upsertBotSkill,
+  wireBotVaultMcp,
 } from '../services/workspace.js';
 import type { BotSkill, McpServerConfig, PermissionMode } from '@takt/shared';
 import { backfillRoomReads } from '../services/room-reads.js';
@@ -117,6 +118,7 @@ function ensureChiefAndHq(db: TaktDb, botsRoot: string, control?: SeedControlCon
     });
     ensureStarterWorkspaceAddons(cwd, CHIEF_BOT_DEF);
     wireChiefControlMcp(cwd, control);
+    wireBotVaultMcp(cwd, CHIEF_BOT_DEF.id, control);
 
     // Give @chief an earliest createdAt so it always leads the left rail
     const earliest = new Date(Date.now() - 86_400_000).toISOString();
@@ -142,6 +144,7 @@ function ensureChiefAndHq(db: TaktDb, botsRoot: string, control?: SeedControlCon
   } else {
     ensureStarterWorkspaceAddons(chiefRow.cwd, CHIEF_BOT_DEF);
     wireChiefControlMcp(chiefRow.cwd, control);
+    wireBotVaultMcp(chiefRow.cwd, chiefRow.id, control);
   }
 
   // Ensure #hq command room exists (starts with ONLY @chief until owner recruits specialist bots)
@@ -230,8 +233,8 @@ export function seedDefaultData(
   if (existing && existing.total > 0) {
     const rows = db.select().from(bots).all();
     for (const row of rows) {
-      // Refresh .agents/rules/persona.md so all existing bots inherit the global Reply-First habit
-      scaffoldBotWorkspace({
+      // Refresh .agents/rules/persona.md so all existing bots inherit the global Reply-First & Secret Vault habits
+      const cwd = scaffoldBotWorkspace({
         botsRoot,
         handle: row.handle,
         name: row.name,
@@ -239,6 +242,7 @@ export function seedDefaultData(
         permissionMode: (row.permissionMode as PermissionMode) || 'workspace',
         systemRules: row.systemRules,
       });
+      wireBotVaultMcp(cwd, row.id, control);
     }
     ensureChiefAndHq(db, botsRoot, control);
     return;

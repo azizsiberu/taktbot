@@ -1,6 +1,10 @@
-import { and, desc, eq, ne } from 'drizzle-orm';
+import { and, eq, inArray } from 'drizzle-orm';
 import type { TaktDb } from '../db/index.js';
 import { messages, roomReads, rooms } from '../db/schema.js';
+
+function effectiveActivityAt(row: { createdAt: string; completedAt: string | null }): string {
+  return row.completedAt ?? row.createdAt;
+}
 
 export function ensureRoomRead(db: TaktDb, roomId: string, at = new Date().toISOString()): void {
   const existing = db.select().from(roomReads).where(eq(roomReads.roomId, roomId)).get();
@@ -44,16 +48,17 @@ export function unreadCountsByRoom(db: TaktDb): Map<string, number> {
     .select({
       roomId: messages.roomId,
       createdAt: messages.createdAt,
+      completedAt: messages.completedAt,
       status: messages.status,
     })
     .from(messages)
-    .where(and(eq(messages.senderType, 'bot'), ne(messages.status, 'canceled')))
+    .where(and(eq(messages.senderType, 'bot'), inArray(messages.status, ['done', 'error'])))
     .all();
 
   const counts = new Map<string, number>();
   for (const row of rows) {
     const cursor = cursors.get(row.roomId) ?? '1970-01-01T00:00:00.000Z';
-    if (row.createdAt > cursor) {
+    if (effectiveActivityAt(row) > cursor) {
       counts.set(row.roomId, (counts.get(row.roomId) ?? 0) + 1);
     }
   }
@@ -61,20 +66,30 @@ export function unreadCountsByRoom(db: TaktDb): Map<string, number> {
 }
 
 export function markRoomRead(db: TaktDb, roomId: string): string {
-  const latest = db
-    .select({ createdAt: messages.createdAt })
+  const rows = db
+    .select({
+      createdAt: messages.createdAt,
+      completedAt: messages.completedAt,
+    })
     .from(messages)
     .where(
       and(
         eq(messages.roomId, roomId),
         eq(messages.senderType, 'bot'),
-        ne(messages.status, 'canceled')
+        inArray(messages.status, ['done', 'error'])
       )
     )
-    .orderBy(desc(messages.createdAt))
-    .limit(1)
-    .get();
-  const at = latest?.createdAt ?? new Date().toISOString();
+    .all();
+
+  let latestAt: string | null = null;
+  for (const row of rows) {
+    const ts = effectiveActivityAt(row);
+    if (!latestAt || ts > latestAt) {
+      latestAt = ts;
+    }
+  }
+
+  const at = latestAt ?? new Date().toISOString();
   const existing = db.select().from(roomReads).where(eq(roomReads.roomId, roomId)).get();
   if (existing) {
     db.update(roomReads).set({ lastReadAt: at }).where(eq(roomReads.roomId, roomId)).run();

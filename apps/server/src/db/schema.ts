@@ -96,6 +96,7 @@ export const messages = sqliteTable('messages', {
   status: text('status').notNull().default('done'), // 'queued' | 'streaming' | 'done' | 'error' | 'canceled'
   errorMessage: text('error_message'),
   createdAt: text('created_at').notNull(),
+  completedAt: text('completed_at'),
 });
 
 export type UserRow = typeof users.$inferSelect;

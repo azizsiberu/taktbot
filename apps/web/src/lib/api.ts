@@ -17,6 +17,8 @@ import type {
   ModelsResponse,
   PluginsResponse,
   Room,
+  SecretRequest,
+  SecretScope,
   SendMessageInput,
   SendMessageResponse,
   TaktSseEvent,
@@ -188,6 +190,26 @@ export const api = {
       method: 'DELETE',
     }),
 
+  getSecretRequests: (roomId?: string) =>
+    request<{ requests: SecretRequest[] }>(
+      roomId ? `/api/secrets/requests?roomId=${encodeURIComponent(roomId)}` : '/api/secrets/requests'
+    ),
+
+  submitSecretRequest: (id: string, input: { value: string; scope?: SecretScope }) =>
+    request<{ status: 'saved'; request: SecretRequest; secret: BotSecret }>(
+      `/api/secrets/requests/${encodeURIComponent(id)}/submit`,
+      {
+        method: 'POST',
+        body: JSON.stringify(input),
+      }
+    ),
+
+  skipSecretRequest: (id: string) =>
+    request<{ status: 'skipped'; request: SecretRequest }>(
+      `/api/secrets/requests/${encodeURIComponent(id)}/skip`,
+      { method: 'POST' }
+    ),
+
   createRoom: (input: CreateRoomInput) =>
     request<{ room: Room }>('/api/rooms', {
       method: 'POST',
@@ -323,6 +345,18 @@ const SSE_EVENT_TYPES: TaktSseEvent['type'][] = [
   'tool.end',
   'run.done',
   'run.error',
+  'secret.request.created',
+  'secret.request.resolved',
+];
+
+const GLOBAL_SSE_EVENT_TYPES: TaktSseEvent['type'][] = [
+  'message.created',
+  'run.queued',
+  'run.init',
+  'run.done',
+  'run.error',
+  'secret.request.created',
+  'secret.request.resolved',
 ];
 
 export function subscribeRunStream(
@@ -372,6 +406,29 @@ export function subscribeRoomEvents(
   });
 
   for (const type of SSE_EVENT_TYPES) {
+    es.addEventListener(type, (ev) => {
+      try {
+        const parsed = JSON.parse((ev as MessageEvent).data) as TaktSseEvent;
+        onEvent(parsed);
+      } catch {
+        // ignore malformed event
+      }
+    });
+  }
+
+  return () => {
+    es.close();
+  };
+}
+
+export function subscribeWorkspaceEvents(
+  onEvent: (event: TaktSseEvent) => void
+): () => void {
+  const es = new EventSource('/api/events', {
+    withCredentials: true,
+  });
+
+  for (const type of GLOBAL_SSE_EVENT_TYPES) {
     es.addEventListener(type, (ev) => {
       try {
         const parsed = JSON.parse((ev as MessageEvent).data) as TaktSseEvent;

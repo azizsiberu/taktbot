@@ -33,6 +33,11 @@ function latestRunStartedAt(roomId: string | null, runs: ActiveRunInfo[]): strin
   return latest;
 }
 
+function maxIso(a: string | null | undefined, b: string | null | undefined): string | null {
+  if (a && b) return a >= b ? a : b;
+  return a || b || null;
+}
+
 function visibleUnread(room: Room | null | undefined, activeRoomId: string | null): number {
   if (!room || room.id === activeRoomId) return 0;
   return room.unreadCount ?? 0;
@@ -42,10 +47,41 @@ function formatUnread(count: number): string {
   return count > 99 ? '99+' : String(count);
 }
 
+function stripMarkdownPreview(raw: string): string {
+  return raw
+    .replace(/```[\s\S]*?```/g, '[kode]')
+    .replace(/`([^`]+)`/g, '$1')
+    .replace(/!\[([^\]]*)\]\([^)]*\)/g, '$1')
+    .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
+    .replace(/^\s{0,3}#{1,6}\s+/gm, '')
+    .replace(/(\*\*|__)(.*?)\1/g, '$2')
+    .replace(/(\*|_)(.*?)\1/g, '$2')
+    .replace(/~~(.*?)~~/g, '$1')
+    .replace(/^\s*[-*+]\s+/gm, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function formatRelativeTime(iso: string | null | undefined): string {
+  if (!iso) return '';
+  const ts = Date.parse(iso);
+  if (!Number.isFinite(ts)) return '';
+  const diffSec = Math.max(0, Math.floor((Date.now() - ts) / 1000));
+  if (diffSec < 45) return 'baru';
+  const diffMin = Math.floor(diffSec / 60);
+  if (diffMin < 60) return `${diffMin}m`;
+  const diffHr = Math.floor(diffMin / 60);
+  if (diffHr < 24) return `${diffHr}j`;
+  const diffDay = Math.floor(diffHr / 24);
+  if (diffDay < 7) return `${diffDay}h`;
+  const d = new Date(ts);
+  return `${d.getDate()}/${d.getMonth() + 1}`;
+}
+
 function UnreadBadge({ count }: { count: number }) {
   if (count <= 0) return null;
   return (
-    <span className="min-w-[18px] rounded-full bg-[#0099FF] px-1.5 py-0.5 text-center font-mono-tabular text-[10px] font-semibold leading-none text-white">
+    <span className="inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-[#0099FF] px-1.5 font-mono-tabular text-[10px] font-semibold leading-none text-white shadow-[0_0_8px_rgba(0,153,255,0.45)]">
       {formatUnread(count)}
     </span>
   );
@@ -56,6 +92,7 @@ interface LeftRailProps {
   rooms: Room[];
   activeRoomId: string | null;
   activeRuns: ActiveRunInfo[];
+  pendingSecretRoomIds?: Set<string>;
   health: HealthResponse | null;
   usage: UsageResponse | null;
   currentUser: AuthUser | null;
@@ -79,6 +116,7 @@ function RailInner({
   rooms,
   activeRoomId,
   activeRuns,
+  pendingSecretRoomIds,
   health,
   usage,
   currentUser,
@@ -108,36 +146,41 @@ function RailInner({
   const groupRooms = rooms.filter((r) => r.type === 'group' && r.id !== 'room_hq');
   const otherBots = bots.filter((b) => b.id !== chiefBot?.id);
   const hqUnread = visibleUnread(hqRoom, activeRoomId);
+  const hqNeedsSecret = Boolean(hqRoom && pendingSecretRoomIds?.has(hqRoom.id));
 
   const conversations = [
     ...otherBots.map((bot) => {
       const room = rooms.find((r) => r.type === 'direct' && r.defaultBotId === bot.id) ?? null;
+      const sortRun = latestRunStartedAt(room?.id ?? null, activeRuns);
+      const sortMessage = room?.lastMessageAt ?? null;
       return {
         kind: 'dm' as const,
+        id: bot.id,
         bot,
         room,
-        sortRun: latestRunStartedAt(room?.id ?? null, activeRuns),
-        sortMessage: room?.lastMessageAt ?? null,
+        needsSecret: Boolean(room && pendingSecretRoomIds?.has(room.id)),
+        lastActivityAt: maxIso(sortMessage, sortRun),
         createdAt: room?.createdAt ?? bot.createdAt,
       };
     }),
-    ...groupRooms.map((room) => ({
-      kind: 'group' as const,
-      room,
-      sortRun: latestRunStartedAt(room.id, activeRuns),
-      sortMessage: room.lastMessageAt ?? null,
-      createdAt: room.createdAt,
-    })),
+    ...groupRooms.map((room) => {
+      const sortRun = latestRunStartedAt(room.id, activeRuns);
+      const sortMessage = room.lastMessageAt ?? null;
+      return {
+        kind: 'group' as const,
+        id: room.id,
+        room,
+        needsSecret: Boolean(pendingSecretRoomIds?.has(room.id)),
+        lastActivityAt: maxIso(sortMessage, sortRun),
+        createdAt: room.createdAt,
+      };
+    }),
   ].sort((a, b) => {
-    if (a.sortRun && !b.sortRun) return -1;
-    if (!a.sortRun && b.sortRun) return 1;
-    if (a.sortRun && b.sortRun && a.sortRun !== b.sortRun) {
-      return b.sortRun.localeCompare(a.sortRun);
-    }
-    if (a.sortMessage && !b.sortMessage) return -1;
-    if (!a.sortMessage && b.sortMessage) return 1;
-    if (a.sortMessage && b.sortMessage && a.sortMessage !== b.sortMessage) {
-      return b.sortMessage.localeCompare(a.sortMessage);
+    if (a.needsSecret !== b.needsSecret) return a.needsSecret ? -1 : 1;
+    if (a.lastActivityAt && !b.lastActivityAt) return -1;
+    if (!a.lastActivityAt && b.lastActivityAt) return 1;
+    if (a.lastActivityAt && b.lastActivityAt && a.lastActivityAt !== b.lastActivityAt) {
+      return b.lastActivityAt.localeCompare(a.lastActivityAt);
     }
     return a.createdAt.localeCompare(b.createdAt);
   });
@@ -244,7 +287,9 @@ function RailInner({
             className={`mx-auto flex w-[112px] flex-col items-center justify-center rounded-[18px] px-3 py-3.5 transition-all ${
               isHeroActive
                 ? 'bg-[#202020] ring-1 ring-[rgba(255,255,255,0.14)]'
-                : 'bg-[#181818] hover:bg-[#1E1E1E]'
+                : hqUnread > 0
+                  ? 'bg-[rgba(0,153,255,0.08)] ring-1 ring-[rgba(0,153,255,0.28)] hover:bg-[rgba(0,153,255,0.12)]'
+                  : 'bg-[#181818] hover:bg-[#1E1E1E]'
             }`}
           >
             <div className="relative">
@@ -252,6 +297,14 @@ function RailInner({
               {hqUnread > 0 && (
                 <span className="absolute -top-1 -right-2">
                   <UnreadBadge count={hqUnread} />
+                </span>
+              )}
+              {hqNeedsSecret && (
+                <span
+                  title="Menunggu input secret"
+                  className="absolute -top-1 -left-1.5 flex h-4 w-4 items-center justify-center rounded-full bg-[#D4A359] text-[#121212] ring-2 ring-[#181818]"
+                >
+                  <KeyRound className="h-2.5 w-2.5" strokeWidth={2.2} />
                 </span>
               )}
               {runningBotIds.has(chiefBot.id) && (
@@ -287,29 +340,134 @@ function RailInner({
             </button>
           </div>
         ) : (
-        <div className="flex flex-col gap-0.5">
-          {conversations.map((item) => {
-            if (item.kind === 'dm') {
-              const { bot, room: dmRoom } = item;
-              const active = Boolean(dmRoom && dmRoom.id === activeRoomId);
-              const isRunning = runningBotIds.has(bot.id);
-              const unread = visibleUnread(dmRoom, activeRoomId);
-              const preview = dmRoom?.lastMessagePreview || bot.tagline || `Chat dengan ${bot.handle}`;
+          <div className="flex flex-col gap-0.5">
+            {conversations.map((item) => {
+              if (item.kind === 'dm') {
+                const { bot, room: dmRoom, needsSecret } = item;
+                const active = Boolean(dmRoom && dmRoom.id === activeRoomId);
+                const isRunning = runningBotIds.has(bot.id);
+                const unread = visibleUnread(dmRoom, activeRoomId);
+                const rawPreview =
+                  dmRoom?.lastMessagePreview || bot.tagline || `Chat dengan ${bot.handle}`;
+                const preview = stripMarkdownPreview(rawPreview);
+                const relTime = formatRelativeTime(dmRoom?.lastMessageAt);
+
+                return (
+                  <motion.button
+                    key={bot.id}
+                    layout="position"
+                    transition={{ type: 'spring', stiffness: 480, damping: 38 }}
+                    type="button"
+                    onClick={() => {
+                      onOpenBotDm(bot);
+                      onCloseMobile?.();
+                    }}
+                    className={`group relative flex w-full items-center gap-3 rounded-[14px] px-2.5 py-2 text-left transition-colors ${
+                      active
+                        ? 'bg-[#202020]'
+                        : unread > 0
+                          ? 'bg-[rgba(0,153,255,0.07)] hover:bg-[rgba(0,153,255,0.12)]'
+                          : 'hover:bg-[#191919]'
+                    }`}
+                  >
+                    {unread > 0 && !active && (
+                      <span className="absolute top-1/2 left-0.5 h-5 w-[3px] -translate-y-1/2 rounded-full bg-[#0099FF]" />
+                    )}
+                    <div className="relative shrink-0">
+                      <BotAvatar id={bot.id} name={bot.name} color={bot.color} size={36} />
+                      {needsSecret && (
+                        <span
+                          title="Menunggu input secret"
+                          className="absolute -top-1 -right-1 flex h-4 w-4 items-center justify-center rounded-full bg-[#D4A359] text-[#121212] ring-2 ring-[#121212]"
+                        >
+                          <KeyRound className="h-2.5 w-2.5" strokeWidth={2.2} />
+                        </span>
+                      )}
+                      {isRunning && (
+                        <span className="absolute -right-0.5 -bottom-0.5 h-2.5 w-2.5 rounded-full bg-[#0099FF] ring-2 ring-[#121212] animate-takt-pulse" />
+                      )}
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center justify-between gap-2">
+                        <span
+                          className={`truncate text-[13.5px] ${
+                            unread > 0 ? 'font-bold text-white' : 'font-semibold text-[#F4F4F4]'
+                          }`}
+                        >
+                          {bot.name}
+                        </span>
+                        <span className="flex shrink-0 items-center gap-1.5">
+                          {isRunning ? (
+                            <span className="font-mono-tabular text-[10px] text-[#0099FF]">aktif</span>
+                          ) : (
+                            relTime && (
+                              <span
+                                className={`font-mono-tabular text-[10px] ${
+                                  unread > 0 ? 'text-[#5BC0FF]' : 'text-[#666666]'
+                                }`}
+                              >
+                                {relTime}
+                              </span>
+                            )
+                          )}
+                        </span>
+                      </div>
+                      <div className="mt-0.5 flex items-center justify-between gap-2">
+                        <p
+                          className={`min-w-0 flex-1 truncate text-[12px] ${
+                            unread > 0 ? 'font-medium text-[#D6D6D6]' : 'text-[#8A8A8A]'
+                          }`}
+                        >
+                          {preview}
+                        </p>
+                        <UnreadBadge count={unread} />
+                      </div>
+                    </div>
+                  </motion.button>
+                );
+              }
+
+              const { room, needsSecret } = item;
+              const active = room.id === activeRoomId;
+              const isRunning = runningRoomIds.has(room.id);
+              const unread = visibleUnread(room, activeRoomId);
+              const leadBot = room.defaultBotId ? botsById.get(room.defaultBotId) : null;
+              const rawPreview =
+                room.lastMessagePreview || `${room.participantBotIds.length} bot siap kolaborasi`;
+              const preview = stripMarkdownPreview(rawPreview);
+              const relTime = formatRelativeTime(room.lastMessageAt);
 
               return (
-                <button
-                  key={bot.id}
+                <motion.button
+                  key={room.id}
+                  layout="position"
+                  transition={{ type: 'spring', stiffness: 480, damping: 38 }}
                   type="button"
                   onClick={() => {
-                    onOpenBotDm(bot);
+                    onSelectRoom(room.id);
                     onCloseMobile?.();
                   }}
-                  className={`group flex w-full items-center gap-3 rounded-[14px] px-2.5 py-2 text-left transition-colors ${
-                    active ? 'bg-[#202020]' : 'hover:bg-[#191919]'
+                  className={`group relative flex w-full items-center gap-3 rounded-[14px] px-2.5 py-2 text-left transition-colors ${
+                    active
+                      ? 'bg-[#202020]'
+                      : unread > 0
+                        ? 'bg-[rgba(0,153,255,0.07)] hover:bg-[rgba(0,153,255,0.12)]'
+                        : 'hover:bg-[#191919]'
                   }`}
                 >
+                  {unread > 0 && !active && (
+                    <span className="absolute top-1/2 left-0.5 h-5 w-[3px] -translate-y-1/2 rounded-full bg-[#0099FF]" />
+                  )}
                   <div className="relative shrink-0">
-                    <BotAvatar id={bot.id} name={bot.name} color={bot.color} size={36} />
+                    <BotAvatar id={room.id} color={leadBot?.color ?? '#5FA777'} isGroup size={36} />
+                    {needsSecret && (
+                      <span
+                        title="Menunggu input secret"
+                        className="absolute -top-1 -right-1 flex h-4 w-4 items-center justify-center rounded-full bg-[#D4A359] text-[#121212] ring-2 ring-[#121212]"
+                      >
+                        <KeyRound className="h-2.5 w-2.5" strokeWidth={2.2} />
+                      </span>
+                    )}
                     {isRunning && (
                       <span className="absolute -right-0.5 -bottom-0.5 h-2.5 w-2.5 rounded-full bg-[#0099FF] ring-2 ring-[#121212] animate-takt-pulse" />
                     )}
@@ -317,131 +475,110 @@ function RailInner({
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center justify-between gap-2">
                       <span
-                        className={`truncate text-[13.5px] font-semibold ${
-                          unread > 0 ? 'text-white' : 'text-[#F4F4F4]'
+                        className={`truncate text-[13.5px] ${
+                          unread > 0 ? 'font-bold text-white' : 'font-semibold text-[#F4F4F4]'
                         }`}
                       >
-                        {bot.name}
+                        {room.title}
                       </span>
                       <span className="flex shrink-0 items-center gap-1.5">
-                        {isRunning && (
+                        {isRunning ? (
                           <span className="font-mono-tabular text-[10px] text-[#0099FF]">aktif</span>
+                        ) : (
+                          relTime && (
+                            <span
+                              className={`font-mono-tabular text-[10px] ${
+                                unread > 0 ? 'text-[#5BC0FF]' : 'text-[#666666]'
+                              }`}
+                            >
+                              {relTime}
+                            </span>
+                          )
+                        )}
+                      </span>
+                    </div>
+                    <div className="mt-0.5 flex items-center justify-between gap-2">
+                      <p
+                        className={`min-w-0 flex-1 truncate text-[12px] ${
+                          unread > 0 ? 'font-medium text-[#D6D6D6]' : 'text-[#8A8A8A]'
+                        }`}
+                      >
+                        {preview}
+                      </p>
+                      <span className="flex shrink-0 items-center gap-1">
+                        {room.autoRelay && unread === 0 && (
+                          <span
+                            title="Bot bisa saling balas otomatis"
+                            className="rounded-full bg-[rgba(0,153,255,0.14)] px-1.5 py-0.5 text-[9.5px] font-medium text-[#7CC8FF]"
+                          >
+                            grup
+                          </span>
                         )}
                         <UnreadBadge count={unread} />
                       </span>
                     </div>
-                    <p
-                      className={`mt-0.5 truncate text-[12px] ${
-                        unread > 0 ? 'text-[#C8C8C8]' : 'text-[#8A8A8A]'
-                      }`}
-                    >
-                      {preview}
-                    </p>
                   </div>
-                </button>
+                </motion.button>
               );
-            }
-
-            const { room } = item;
-            const active = room.id === activeRoomId;
-            const isRunning = runningRoomIds.has(room.id);
-            const unread = visibleUnread(room, activeRoomId);
-            const leadBot = room.defaultBotId ? botsById.get(room.defaultBotId) : null;
-            const preview =
-              room.lastMessagePreview || `${room.participantBotIds.length} bot siap kolaborasi`;
-
-            return (
-              <button
-                key={room.id}
-                type="button"
-                onClick={() => {
-                  onSelectRoom(room.id);
-                  onCloseMobile?.();
-                }}
-                className={`group flex w-full items-center gap-3 rounded-[14px] px-2.5 py-2 text-left transition-colors ${
-                  active ? 'bg-[#202020]' : 'hover:bg-[#191919]'
-                }`}
-              >
-                <div className="relative shrink-0">
-                  <BotAvatar id={room.id} color={leadBot?.color ?? '#5FA777'} isGroup size={36} />
-                  {isRunning && (
-                    <span className="absolute -right-0.5 -bottom-0.5 h-2.5 w-2.5 rounded-full bg-[#0099FF] ring-2 ring-[#121212] animate-takt-pulse" />
-                  )}
-                </div>
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-center justify-between gap-2">
-                    <span
-                      className={`truncate text-[13.5px] font-semibold ${
-                        unread > 0 ? 'text-white' : 'text-[#F4F4F4]'
-                      }`}
-                    >
-                      {room.title}
-                    </span>
-                    <span className="flex shrink-0 items-center gap-1.5">
-                      {room.autoRelay && (
-                        <span
-                          title="Bot bisa saling balas otomatis"
-                          className="rounded-full bg-[rgba(0,153,255,0.14)] px-1.5 py-0.5 text-[9.5px] font-medium text-[#7CC8FF]"
-                        >
-                          grup
-                        </span>
-                      )}
-                      <UnreadBadge count={unread} />
-                    </span>
-                  </div>
-                  <p
-                    className={`mt-0.5 truncate text-[12px] ${
-                      unread > 0 ? 'text-[#C8C8C8]' : 'text-[#8A8A8A]'
-                    }`}
-                  >
-                    {preview}
-                  </p>
-                </div>
-              </button>
-            );
-          })}
-        </div>
+            })}
+          </div>
         )}
       </div>
 
-      {/* Bottom Profile + Usage + Extensions Grid Bar */}
-      <div className="flex items-center justify-between gap-2 border-t border-[rgba(255,255,255,0.06)] px-3 py-3 pb-safe">
-        <button
-          type="button"
-          onClick={() => {
-            onCloseMobile?.();
-            onOpenUsage();
-          }}
-          title="Lihat Usage & Kuota agy"
-          className="flex min-w-0 flex-1 items-center gap-2.5 rounded-[10px] px-1 py-0.5 text-left transition-colors hover:bg-[#1B1B1B]"
-        >
-          <div className="relative flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#1F1F1F] font-display text-[13px] font-semibold text-[#F4F4F4]">
-            {(currentUser?.name?.[0] || 'T').toUpperCase()}
-            <span
-              className={`absolute right-0 bottom-0 h-2.5 w-2.5 rounded-full ring-2 ring-[#121212] ${
-                health ? 'bg-[#34A853]' : 'bg-[#EA4335]'
-              }`}
-            />
-          </div>
-          <div className="min-w-0">
-            <div className="truncate text-[13px] font-medium text-[#F4F4F4]">
-              {currentUser?.name || 'Takt Workspace'}
+      {/* Bottom 2-Row Compact Profile + Action Dock (Opsi A) */}
+      <div className="shrink-0 space-y-2 border-t border-[rgba(255,255,255,0.06)] px-3 pt-2.5 pb-3 pb-safe">
+        {/* Row 1: Full-width User Profile & Live Quota + Sign Out */}
+        <div className="flex items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => {
+              onCloseMobile?.();
+              onOpenUsage();
+            }}
+            title="Lihat Usage & Kuota agy"
+            className="flex min-w-0 flex-1 items-center gap-2.5 rounded-[10px] px-1.5 py-1 text-left transition-colors hover:bg-[#1B1B1B]"
+          >
+            <div className="relative flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#1F1F1F] font-display text-[13px] font-semibold text-[#F4F4F4]">
+              {(currentUser?.name?.[0] || 'T').toUpperCase()}
+              <span
+                className={`absolute right-0 bottom-0 h-2.5 w-2.5 rounded-full ring-2 ring-[#121212] ${
+                  health ? 'bg-[#34A853]' : 'bg-[#EA4335]'
+                }`}
+              />
             </div>
-            <div className="truncate font-mono-tabular text-[10.5px] text-[#7A7A7A]">
-              {usage?.quotas[0]
-                ? `Gemini ${usage.quotas[0].remainingPercent}% · ${
-                    usage.quotas[1] ? `${usage.quotas[1].remainingPercent}% 5h` : 'live'
-                  }`
-                : health
-                  ? health.agyMode === 'cli'
-                    ? `${health.agyTransport === 'ssh' ? 'SSH' : 'Local'} CLI · ${installedPluginsCount} plugin`
-                    : `${health.agyTransport === 'ssh' ? 'SSH · ' : ''}Simulator mode`
-                  : 'Offline'}
+            <div className="min-w-0 flex-1">
+              <div className="truncate text-[13px] font-semibold text-[#F4F4F4]">
+                {currentUser?.name || 'Takt Workspace'}
+              </div>
+              <div className="truncate font-mono-tabular text-[10.5px] text-[#848484]">
+                {usage?.quotas[0]
+                  ? `Gemini ${usage.quotas[0].remainingPercent}% · ${
+                      usage.quotas[1] ? `${usage.quotas[1].remainingPercent}% 5h` : 'live'
+                    }`
+                  : health
+                    ? health.agyMode === 'cli'
+                      ? `${health.agyTransport === 'ssh' ? 'SSH' : 'Local'} CLI · ${installedPluginsCount} plugin`
+                      : `${health.agyTransport === 'ssh' ? 'SSH · ' : ''}Simulator mode`
+                    : 'Offline'}
+              </div>
             </div>
-          </div>
-        </button>
+          </button>
 
-        <div className="flex shrink-0 items-center gap-1">
+          {currentUser && onLogout && (
+            <button
+              type="button"
+              onClick={onLogout}
+              title={`Keluar (${currentUser.username})`}
+              aria-label="Sign out"
+              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[10px] text-[#7A7A7A] transition-colors hover:bg-[#1E1E1E] hover:text-[#E68A87]"
+            >
+              <LogOut className="h-3.5 w-3.5" strokeWidth={1.6} />
+            </button>
+          )}
+        </div>
+
+        {/* Row 2: Even 4-Button Utility Dock */}
+        <div className="grid grid-cols-4 gap-1 rounded-[12px] bg-[#181818] p-1">
           <button
             type="button"
             onClick={() => {
@@ -454,15 +591,19 @@ function RailInner({
                 : 'Pengaturan Koneksi agy CLI (Lokal / Remote SSH)'
             }
             aria-label="Pengaturan Koneksi agy CLI"
-            className={`flex h-8 w-8 items-center justify-center rounded-full bg-[#1C1C1C] transition-colors hover:bg-[#262626] hover:text-[#FFFFFF] ${
-              health?.agyTransport === 'ssh'
-                ? 'text-[#7CC8FF]'
-                : health?.agyAvailable
-                  ? 'text-[#8BE0A4]'
-                  : 'text-[#D4D4D4]'
-            }`}
+            className="flex flex-col items-center justify-center gap-0.5 rounded-[8px] py-1.5 text-[#A6A6A6] transition-colors hover:bg-[#232323] hover:text-[#F4F4F4]"
           >
-            <PlugZap className="h-3.5 w-3.5" strokeWidth={1.6} />
+            <PlugZap
+              className={`h-3.5 w-3.5 ${
+                health?.agyTransport === 'ssh'
+                  ? 'text-[#7CC8FF]'
+                  : health?.agyAvailable
+                    ? 'text-[#8BE0A4]'
+                    : 'text-[#BDBDBD]'
+              }`}
+              strokeWidth={1.7}
+            />
+            <span className="text-[10px] leading-none font-medium">Koneksi</span>
           </button>
 
           <button
@@ -473,9 +614,10 @@ function RailInner({
             }}
             title="Usage & Quota"
             aria-label="Open Usage and Quota"
-            className="flex h-8 w-8 items-center justify-center rounded-full bg-[#1C1C1C] text-[#D4D4D4] transition-colors hover:bg-[#262626] hover:text-[#FFFFFF]"
+            className="flex flex-col items-center justify-center gap-0.5 rounded-[8px] py-1.5 text-[#A6A6A6] transition-colors hover:bg-[#232323] hover:text-[#F4F4F4]"
           >
-            <Activity className="h-3.5 w-3.5" strokeWidth={1.6} />
+            <Activity className="h-3.5 w-3.5 text-[#BDBDBD]" strokeWidth={1.7} />
+            <span className="text-[10px] leading-none font-medium">Kuota</span>
           </button>
 
           <button
@@ -484,36 +626,34 @@ function RailInner({
               onCloseMobile?.();
               onOpenSecrets();
             }}
-            title="Secret vault"
+            title="Secret Vault (API Key & Token)"
             aria-label="Open secret vault"
-            className="flex h-8 w-8 items-center justify-center rounded-full bg-[#1C1C1C] text-[#D4D4D4] transition-colors hover:bg-[#262626] hover:text-[#FFFFFF]"
+            className="flex flex-col items-center justify-center gap-0.5 rounded-[8px] py-1.5 text-[#A6A6A6] transition-colors hover:bg-[#232323] hover:text-[#F4F4F4]"
           >
-            <KeyRound className="h-3.5 w-3.5" strokeWidth={1.6} />
+            <KeyRound className="h-3.5 w-3.5 text-[#BDBDBD]" strokeWidth={1.7} />
+            <span className="text-[10px] leading-none font-medium">Vault</span>
           </button>
 
           <button
+            type="button"
+            onClick={() => {
+              onCloseMobile?.();
+              onOpenExtensions();
+            }}
             title={
               installedPluginsCount > 0
                 ? `Extensions Studio (${installedPluginsCount} plugin terpasang)`
                 : 'Extensions Studio (Plugins, MCP & Skills)'
             }
             aria-label="Open Extensions Studio"
-            className="flex h-8 w-8 items-center justify-center rounded-full bg-[#1C1C1C] text-[#D4D4D4] transition-colors hover:bg-[#262626] hover:text-[#FFFFFF]"
+            className="relative flex flex-col items-center justify-center gap-0.5 rounded-[8px] py-1.5 text-[#A6A6A6] transition-colors hover:bg-[#232323] hover:text-[#F4F4F4]"
           >
-            <LayoutGrid className="h-3.5 w-3.5" strokeWidth={1.6} />
+            <LayoutGrid className="h-3.5 w-3.5 text-[#BDBDBD]" strokeWidth={1.7} />
+            <span className="text-[10px] leading-none font-medium">Studio</span>
+            {installedPluginsCount > 0 && (
+              <span className="absolute top-1 right-1.5 h-1.5 w-1.5 rounded-full bg-[#0099FF]" />
+            )}
           </button>
-
-          {currentUser && onLogout && (
-            <button
-              type="button"
-              onClick={onLogout}
-              title={`Keluar (${currentUser.username})`}
-              aria-label="Sign out"
-              className="flex h-8 w-8 items-center justify-center rounded-full bg-[#1C1C1C] text-[#8E8E8E] transition-colors hover:bg-[#262626] hover:text-[#E68A87]"
-            >
-              <LogOut className="h-3.5 w-3.5" strokeWidth={1.6} />
-            </button>
-          )}
         </div>
       </div>
     </div>

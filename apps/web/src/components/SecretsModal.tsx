@@ -119,7 +119,7 @@ export function SecretsModal({ bots, onClose }: SecretsModalProps) {
           <div>
             <h2 className="font-display text-[16px] font-semibold text-[#F4F4F4]">Secret vault</h2>
             <p className="mt-0.5 text-[12px] text-[#7A7A7A]">
-              Nilai masuk sebagai env saat bot jalan. Tidak ditulis ke chat, dan tidak ditampilkan lagi setelah disimpan.
+              Disimpan terenkripsi di luar workspace & masuk sebagai env/file vault saat bot jalan. Bot juga bisa memunculkan kartu input rahasia langsung di chat lewat <span className="font-mono-tabular text-[#BDBDBD]">takt_request_secret</span>.
             </p>
           </div>
           <button

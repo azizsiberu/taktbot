@@ -1,28 +1,35 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { Bot, Message, Room } from '@takt/shared';
+import type { Bot, Message, Room, SecretRequest, SecretScope } from '@takt/shared';
 import { BotAvatar } from './BotAvatar';
 import { MessageBlock } from './MessageBlock';
+import { SecretRequestCard } from './SecretRequestCard';
 
 interface MessageStreamProps {
   room: Room | null;
   messages: Message[];
+  secretRequests?: SecretRequest[];
   botsById: Map<string, Bot>;
   onSelectBot: (botId: string) => void;
   onCancelRun: (runId: string) => void;
   onQuickPrompt: (prompt: string) => void;
   onOpenFile: (botId: string, fileRef: string, label?: string) => void;
   onReplyMessage: (message: Message) => void;
+  onSubmitSecretRequest?: (requestId: string, value: string, scope: SecretScope) => Promise<void>;
+  onSkipSecretRequest?: (requestId: string) => Promise<void>;
 }
 
 export function MessageStream({
   room,
   messages,
+  secretRequests = [],
   botsById,
   onSelectBot,
   onCancelRun,
   onQuickPrompt,
   onOpenFile,
   onReplyMessage,
+  onSubmitSecretRequest,
+  onSkipSecretRequest,
 }: MessageStreamProps) {
   const bottomRef = useRef<HTMLDivElement | null>(null);
   const highlightTimerRef = useRef<number | null>(null);
@@ -39,6 +46,7 @@ export function MessageStream({
     messages.length,
     messages[messages.length - 1]?.contentMd,
     messages[messages.length - 1]?.traces.length,
+    secretRequests.length,
   ]);
 
   useEffect(() => {
@@ -152,6 +160,19 @@ export function MessageStream({
               />
             );
           })
+        )}
+        {secretRequests.length > 0 && onSubmitSecretRequest && onSkipSecretRequest && (
+          <div className="flex flex-col gap-2.5 pt-1">
+            {secretRequests.map((req) => (
+              <SecretRequestCard
+                key={req.id}
+                request={req}
+                bot={req.botId ? botsById.get(req.botId) : undefined}
+                onSubmit={onSubmitSecretRequest}
+                onSkip={onSkipSecretRequest}
+              />
+            ))}
+          </div>
         )}
         <div ref={bottomRef} />
       </div>

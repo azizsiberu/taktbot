@@ -1,6 +1,6 @@
 import crypto from 'node:crypto';
 import { and, desc, eq, inArray } from 'drizzle-orm';
-import type { Bot, Message, Room, SendMessageResponse } from '@takt/shared';
+import type { Bot, Message, Room, SendMessageResponse, TaktSseEvent } from '@takt/shared';
 import type { TaktDb } from '../db/index.js';
 import { mapBotRow, mapMessageRow, mapRoomRow } from '../db/index.js';
 import { bots, messages, roomBotSessions, rooms } from '../db/schema.js';
@@ -8,7 +8,8 @@ import type { AgyRunner } from '../runner/agy-runner.js';
 import type { SessionQueue } from '../runner/queue.js';
 import type { StreamHub } from '../runner/stream-hub.js';
 import { getPluginRuntimeEnv } from './plugin-connections.js';
-import { resolveSecretsForBot } from './secrets.js';
+import { listSecrets, resolveSecretsForBot } from './secrets.js';
+import { inspectBotWorkspace } from './workspace.js';
 
 export function stripMarkdownCode(text: string): string {
   // Remove fenced code blocks and inline code spans so code examples don't trigger accidental bot relays
@@ -249,6 +250,30 @@ export class MessageDispatcher {
     const replyFirstHabit =
       '[Takt Habit — Reply-First: For simple questions about your role or casual chat, answer directly without running unnecessary tools. Whenever a task DOES require running tools/commands/edits/installs, ALWAYS write a brief, friendly 1–2 sentence opening reply FIRST explaining the steps you are about to do, then immediately execute the tools and close with a clear summary. Prefer built-in file tools (list_dir, view_file, grep_search) over shell commands for reading workspace files.]';
 
+    const secretVaultHabit =
+      '[Takt Habit — Secret Vault: NEVER ask the user to paste API keys, tokens, or passwords directly in chat. Check `takt_list_secrets` first; if missing, call `takt_request_secret` (with env variable name, short title, and placeholder like `sk-...`) to open a masked secret card in chat. Takt saves it outside your workspace and returns only `{ status, name, filePath }` — read it from `filePath` directly in commands without ever printing, logging, writing it to workspace files, or putting it in chat. If `skipped`, do not insist.]';
+
+    const workspaceToolsLine = (() => {
+      const ws = inspectBotWorkspace(opts.targetBot.id, opts.targetBot.cwd);
+      const activeMcps = ws.mcpServers.filter((m) => !m.disabled).map((m) => m.name);
+      const skillNames = ws.skills.map((s) => s.slug);
+      const availableSecretNames = listSecrets(this.db)
+        .filter((s) => s.scope === 'all' || s.botIds.includes(opts.targetBot.id))
+        .map((s) => s.name);
+
+      const segments = [
+        `Permission mode: ${opts.targetBot.permissionMode}`,
+        activeMcps.length > 0 ? `MCP servers: ${activeMcps.join(', ')}` : 'MCP servers: none',
+        skillNames.length > 0 ? `Skills: ${skillNames.join(', ')}` : '',
+        availableSecretNames.length > 0
+          ? `Vault env keys already injected: ${availableSecretNames.join(', ')}`
+          : '',
+        'Deliverables saved under `./workspace/` can be linked as `[file.md](workspace/file.md)` for Takt Document Viewer.',
+      ].filter(Boolean);
+
+      return `[Takt Tools Available: ${segments.join(' | ')}]`;
+    })();
+
     const replyContextLine = (() => {
       if (!opts.replyToMessage) return '';
       const replySender =
@@ -261,7 +286,15 @@ export class MessageDispatcher {
     })();
 
     if (opts.room.type !== 'group') {
-      return [identityLine, replyFirstHabit, '', replyContextLine, opts.promptText]
+      return [
+        identityLine,
+        workspaceToolsLine,
+        replyFirstHabit,
+        secretVaultHabit,
+        '',
+        replyContextLine,
+        opts.promptText,
+      ]
         .filter((line, idx, arr) => !(line === '' && idx > 0 && arr[idx - 1] === ''))
         .join('\n');
     }
@@ -286,7 +319,9 @@ export class MessageDispatcher {
     const parts: string[] = [
       `[Takt Group Room: #${opts.room.title} | You are ${opts.targetBot.handle}]`,
       identityLine,
+      workspaceToolsLine,
       replyFirstHabit,
+      secretVaultHabit,
     ];
 
     if (opts.room.autoRelay && peerHandles) {
@@ -492,6 +527,7 @@ export class MessageDispatcher {
           return;
         }
 
+        let terminalEvent: TaktSseEvent | null = null;
         const result = await this.runner.run({
           runId,
           roomId: opts.room.id,
@@ -500,10 +536,19 @@ export class MessageDispatcher {
           prompt: promptForBot,
           conversationId: sessionRow?.agyConversationId ?? null,
           printTimeout: this.printTimeout,
-          extraEnv: { ...secretEnv, ...pluginRuntimeEnv },
+          extraEnv: {
+            ...secretEnv,
+            ...pluginRuntimeEnv,
+            TAKT_BOT_ID: opts.bot.id,
+            TAKT_ROOM_ID: opts.room.id,
+          },
           onEvent: (event) => {
             if (event.type === 'run.init' && event.conversationId) {
               this.upsertSession(opts.room.id, opts.bot.id, event.conversationId);
+            }
+            if (event.type === 'run.done' || event.type === 'run.error') {
+              terminalEvent = event;
+              return;
             }
             this.streamHub.publish(runId, event);
           },
@@ -526,6 +571,7 @@ export class MessageDispatcher {
               result.durationSeconds !== null ? String(result.durationSeconds) : null,
             status: result.status,
             errorMessage: result.errorMessage,
+            completedAt: result.status === 'canceled' ? null : finishedAt,
           })
           .where(eq(messages.id, botMsgId))
           .run();
@@ -535,6 +581,13 @@ export class MessageDispatcher {
           .set({ updatedAt: finishedAt })
           .where(eq(rooms.id, opts.room.id))
           .run();
+
+        if (terminalEvent) {
+          this.streamHub.publish(runId, {
+            ...(terminalEvent as TaktSseEvent),
+            timestamp: finishedAt,
+          });
+        }
 
         // Bot-to-Bot Auto-Relay: check if this bot explicitly @mentioned another bot in a group room
         if (result.status === 'done' && result.contentMd.trim().length > 0) {
@@ -548,13 +601,21 @@ export class MessageDispatcher {
         }
       } catch (err) {
         const errorMsg = err instanceof Error ? err.message : 'Unexpected execution error';
+        const errorAt = new Date().toISOString();
         this.db
           .update(messages)
           .set({
             status: 'error',
             errorMessage: errorMsg,
+            completedAt: errorAt,
           })
           .where(eq(messages.id, botMsgId))
+          .run();
+
+        this.db
+          .update(rooms)
+          .set({ updatedAt: errorAt })
+          .where(eq(rooms.id, opts.room.id))
           .run();
 
         this.streamHub.publish(runId, {
@@ -564,7 +625,7 @@ export class MessageDispatcher {
           botId: opts.bot.id,
           messageId: botMsgId,
           error: errorMsg,
-          timestamp: new Date().toISOString(),
+          timestamp: errorAt,
         });
       } finally {
         this.trackedRuns.delete(runId);
