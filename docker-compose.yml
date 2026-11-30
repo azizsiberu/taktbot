@@ -6,23 +6,26 @@ services:
     container_name: takt-workspace
     restart: unless-stopped
     ports:
-      - "127.0.0.1:3001:3001"
+      - "${TAKT_BIND_ADDR:-127.0.0.1}:${PORT:-3001}:3001"
     environment:
       NODE_ENV: production
       PORT: 3001
       TAKT_DATA_DIR: /srv/takt/data
       TAKT_BOTS_DIR: /srv/takt/bots
       TAKT_AGY_MODE: ${TAKT_AGY_MODE:-cli}
-      TAKT_AGY_BIN: ${TAKT_AGY_BIN:-agy}
+      TAKT_AGY_BIN: ${TAKT_AGY_BIN:-/home/takt/.local/bin/agy}
       TAKT_PRINT_TIMEOUT: ${TAKT_PRINT_TIMEOUT:-300s}
       TAKT_SESSION_SECRET: ${TAKT_SESSION_SECRET:-}
+      # Optional: if using Gemini API Key auth instead of Google OAuth
+      # GEMINI_API_KEY: ${GEMINI_API_KEY:-}
       # First visitor creates the single Owner account in the UI, then registration locks permanently.
     volumes:
-      - ./srv/data:/srv/takt/data
-      - ./srv/bots:/srv/takt/bots
-      # Mount cached agy CLI credentials/settings or host binary as needed:
+      # Named volumes automatically preserve non-root (uid 1001) ownership across restarts/rebuilds:
+      - takt_data:/srv/takt/data
+      - takt_bots:/srv/takt/bots
+      - takt_gemini:/home/takt/.gemini
+      # Alternative: mount existing host credentials instead of signing in inside the container:
       # - ~/.gemini:/home/takt/.gemini
-      # - /usr/local/bin/agy:/usr/local/bin/agy:ro
     deploy:
       resources:
         limits:
@@ -30,3 +33,8 @@ services:
           memory: 2G
     security_opt:
       - no-new-privileges:true
+
+volumes:
+  takt_data:
+  takt_bots:
+  takt_gemini:

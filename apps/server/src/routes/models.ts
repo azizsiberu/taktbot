@@ -1,4 +1,3 @@
-import { spawn } from 'node:child_process';
 import { Hono } from 'hono';
 import { SUGGESTED_MODELS, type AgyModelOption, type ModelsResponse } from '@takt/shared';
 import type { AgyRunner } from '../runner/agy-runner.js';
@@ -33,14 +32,10 @@ export function parseAgyModelsOutput(stdout: string): AgyModelOption[] {
   return models;
 }
 
-function fetchAgyModels(agyBin: string): Promise<AgyModelOption[]> {
+function fetchAgyModels(runner: AgyRunner): Promise<AgyModelOption[]> {
   return new Promise((resolve) => {
     let stdout = '';
-    const child = spawn(agyBin, ['models'], {
-      shell: false,
-      stdio: ['ignore', 'pipe', 'pipe'],
-      env: process.env,
-    });
+    const child = runner.spawnAgyCommand(['models']);
 
     const timer = setTimeout(() => {
       try {
@@ -73,12 +68,13 @@ function fetchAgyModels(agyBin: string): Promise<AgyModelOption[]> {
 
 export function createModelsRoutes(deps: { runner: AgyRunner }): Hono {
   const app = new Hono();
-  let cached: { models: AgyModelOption[]; fetchedAt: number } | null = null;
+  let cached: { models: AgyModelOption[]; fetchedAt: number; targetKey: string } | null = null;
   const CACHE_TTL_MS = 5 * 60_000;
 
   app.get('/', async (c) => {
     const force = c.req.query('refresh') === '1';
     const status = deps.runner.detectStatus();
+    const targetKey = `${status.transport}:${status.targetLabel}`;
 
     const fallback: AgyModelOption[] = SUGGESTED_MODELS.filter((m) => m.id).map((m) => ({
       id: m.id,
@@ -91,13 +87,18 @@ export function createModelsRoutes(deps: { runner: AgyRunner }): Hono {
       return c.json(payload);
     }
 
-    if (!force && cached && Date.now() - cached.fetchedAt < CACHE_TTL_MS) {
+    if (
+      !force &&
+      cached &&
+      cached.targetKey === targetKey &&
+      Date.now() - cached.fetchedAt < CACHE_TTL_MS
+    ) {
       return c.json<ModelsResponse>({ agyAvailable: true, models: cached.models });
     }
 
-    const live = await fetchAgyModels(deps.runner.getResolvedBinary());
+    const live = await fetchAgyModels(deps.runner);
     const models = live.length > 0 ? live : fallback;
-    cached = { models, fetchedAt: Date.now() };
+    cached = { models, fetchedAt: Date.now(), targetKey };
     return c.json<ModelsResponse>({ agyAvailable: true, models });
   });
 

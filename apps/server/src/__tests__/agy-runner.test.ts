@@ -11,7 +11,14 @@ import type { ServerConfig } from '../config.js';
 import { createDatabase } from '../db/index.js';
 import { seedDefaultData } from '../db/seed.js';
 import { parseAgyStreamLine } from '../runner/agy-parser.js';
-import { AgyRunner, buildAgyArgs } from '../runner/agy-runner.js';
+import {
+  AgyRunner,
+  buildAgyArgs,
+  buildSshExecSpec,
+  computeRemoteBotDir,
+  quotePosix,
+  quotePosixPath,
+} from '../runner/agy-runner.js';
 import { SessionQueue } from '../runner/queue.js';
 import { extractMentionedHandles } from '../services/dispatcher.js';
 
@@ -270,8 +277,59 @@ describe('AgyRunner & Takt API integration', () => {
       assert.equal(health.status, 'ok');
       assert.equal(health.agyMode, 'mock');
 
+      // Fresh workspace starts cleanly with ONLY @chief (no pre-made default bots)
+      const initialBotsRes = await app.request('/api/bots');
+      assert.equal(initialBotsRes.status, 200);
+      const initialBots = (await initialBotsRes.json()) as { bots: Array<{ id: string; handle: string }> };
+      assert.equal(initialBots.bots.length, 1);
+      assert.equal(initialBots.bots[0].id, 'bot_chief');
+      assert.equal(initialBots.bots[0].handle, '@chief');
+
+      // Recruit @coder and @ops via API (auto-enrolls them into #hq)
+      const createCoder = await app.request('/api/bots', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          handle: '@coder',
+          name: 'Coder',
+          tagline: 'Systems engineer',
+          permissionMode: 'workspace',
+        }),
+      });
+      assert.equal(createCoder.status, 201);
+      const coderBot = ((await createCoder.json()) as { bot: { id: string } }).bot;
+
+      const createOps = await app.request('/api/bots', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          handle: '@ops',
+          name: 'Ops',
+          tagline: 'Infrastructure SRE',
+          permissionMode: 'sandbox',
+        }),
+      });
+      assert.equal(createOps.status, 201);
+      const opsBot = ((await createOps.json()) as { bot: { id: string } }).bot;
+
+      // Create a multi-bot group room for @coder + @ops
+      const createRoomRes = await app.request('/api/rooms', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          title: 'backend-refactor',
+          type: 'group',
+          defaultBotId: coderBot.id,
+          participantBotIds: [coderBot.id, opsBot.id],
+          autoRelay: true,
+          maxRelayHops: 3,
+        }),
+      });
+      assert.equal(createRoomRes.status, 201);
+      const studioRoom = ((await createRoomRes.json()) as { room: { id: string } }).room;
+
       // Dispatch to two bots in parallel via @mention
-      const sendRes = await app.request('/api/rooms/room_studio/messages', {
+      const sendRes = await app.request(`/api/rooms/${studioRoom.id}/messages`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ content: '@coder and @ops audit this deploy' }),
@@ -283,15 +341,15 @@ describe('AgyRunner & Takt API integration', () => {
       // Wait for simulated runs to finish
       await waitForIdle();
 
-      const exportRes = await app.request('/api/rooms/room_studio/export');
+      const exportRes = await app.request(`/api/rooms/${studioRoom.id}/export`);
       assert.equal(exportRes.status, 200);
       const md = await exportRes.text();
       assert.ok(md.includes('# #backend-refactor'));
       assert.ok(md.includes('@coder'));
       assert.ok(md.includes('@ops'));
 
-      // Verify Skills & MCP CRUD writes directly to .gemini workspace files
-      const skillRes = await app.request('/api/bots/bot_coder/skills', {
+      // Verify Skills & MCP CRUD writes directly to .agents workspace files
+      const skillRes = await app.request(`/api/bots/${coderBot.id}/skills`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -304,7 +362,7 @@ describe('AgyRunner & Takt API integration', () => {
       const skillBody = (await skillRes.json()) as { workspace: { skills: Array<{ slug: string }> } };
       assert.ok(skillBody.workspace.skills.some((s) => s.slug === 'sql-check'));
 
-      const mcpRes = await app.request('/api/bots/bot_coder/mcp', {
+      const mcpRes = await app.request(`/api/bots/${coderBot.id}/mcp`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -318,7 +376,7 @@ describe('AgyRunner & Takt API integration', () => {
       assert.ok(mcpBody.workspace.mcpServers.some((m) => m.name === 'custom-http'));
 
       // Verify bot-to-bot automatic relay (@coder hands off to @ops in group room)
-      const relaySend = await app.request('/api/rooms/room_studio/messages', {
+      const relaySend = await app.request(`/api/rooms/${studioRoom.id}/messages`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ content: '@coder kolaborasi dan handoff review deploy' }),
@@ -330,13 +388,13 @@ describe('AgyRunner & Takt API integration', () => {
       await waitForIdle();
       await new Promise((r) => setTimeout(r, 250));
 
-      const msgRes = await app.request('/api/rooms/room_studio/messages');
+      const msgRes = await app.request(`/api/rooms/${studioRoom.id}/messages`);
       assert.equal(msgRes.status, 200);
       const msgData = (await msgRes.json()) as {
         messages: Array<{ botId: string | null; triggeredByBotId: string | null; relayHop: number; status: string }>;
       };
       const relayedMsg = msgData.messages.find(
-        (m) => m.botId === 'bot_ops' && m.triggeredByBotId === 'bot_coder' && m.relayHop === 1
+        (m) => m.botId === opsBot.id && m.triggeredByBotId === coderBot.id && m.relayHop === 1
       );
       assert.ok(relayedMsg, 'Expected @coder to automatically relay to @ops with relayHop=1');
       assert.equal(relayedMsg.status, 'done');
@@ -481,6 +539,127 @@ describe('AgyRunner & Takt API integration', () => {
         headers: { Cookie: loginCookie },
       });
       assert.equal(authedBots.status, 200);
+
+      sqlite.close();
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+});
+
+describe('Remote SSH agy CLI connection', () => {
+  it('safely quotes POSIX arguments and builds SSH exec spec with tilde expansion', () => {
+    assert.equal(quotePosix("it's a test"), "'it'\\''s a test'");
+    assert.equal(quotePosixPath('~/.local/bin/agy'), '"$HOME/"\'.local/bin/agy\'');
+    assert.equal(computeRemoteBotDir('~/takt-bots/', '@Chief'), '~/takt-bots/chief');
+
+    const spec = buildSshExecSpec(
+      {
+        host: 'vps.example.com',
+        port: 2222,
+        username: 'ubuntu',
+        identityFile: '~/.ssh/id_ed25519',
+        remoteAgyBin: '~/.local/bin/agy',
+        remoteBotsDir: '~/takt-bots',
+      },
+      ['-p', "hello 'world'", '--output-format', 'stream-json'],
+      '~/takt-bots/coder'
+    );
+
+    assert.equal(spec.command, 'ssh');
+    assert.ok(spec.args.includes('-p'));
+    assert.ok(spec.args.includes('2222'));
+    assert.ok(spec.args.includes('-i'));
+    assert.ok(spec.args.includes('~/.ssh/id_ed25519'));
+    assert.ok(spec.args.includes('ubuntu@vps.example.com'));
+
+    const remoteCmd = spec.args[spec.args.length - 1];
+    assert.ok(remoteCmd.includes('mkdir -p "$HOME/"\'takt-bots/coder\''));
+    assert.ok(remoteCmd.includes('cd "$HOME/"\'takt-bots/coder\''));
+    assert.ok(remoteCmd.includes('"$HOME/"\'.local/bin/agy\' \'-p\' \'hello \'\\\'\'world\'\\\'\'\''));
+  });
+
+  it('persists local/SSH connection settings via /api/connection and validates input', async () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'takt-conn-'));
+    try {
+      const dbPath = path.join(tmpDir, 'takt.db');
+      const botsDir = path.join(tmpDir, 'bots');
+      const { db, sqlite } = createDatabase(dbPath);
+      seedDefaultData(db, botsDir);
+
+      const config: ServerConfig = {
+        port: 3001,
+        host: '127.0.0.1',
+        nodeEnv: 'test',
+        dataDir: tmpDir,
+        dbPath,
+        botsDir,
+        agyBin: 'agy',
+        agyMode: 'mock',
+        printTimeout: '60s',
+        authPassword: '',
+        authToken: '',
+        disableAuth: true,
+        sessionSecret: 'test-secret-0123456789',
+        internalToken: 'internal-secret',
+        webDistDir: path.join(tmpDir, 'no-dist'),
+      };
+
+      const { app } = createTaktApp({ config, db });
+
+      // Invalid SSH config without host rejected
+      const badRes = await app.request('/api/connection', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ transport: 'ssh', ssh: { host: '' } }),
+      });
+      assert.equal(badRes.status, 400);
+
+      // Valid SSH config saved (requestedMode: 'mock' avoids real network probe in unit test)
+      const saveRes = await app.request('/api/connection', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          transport: 'ssh',
+          requestedMode: 'mock',
+          ssh: {
+            host: '10.0.0.42',
+            port: 2222,
+            username: 'deploy',
+            remoteAgyBin: '~/.local/bin/agy',
+            remoteBotsDir: '~/takt-bots',
+          },
+        }),
+      });
+      assert.equal(saveRes.status, 200);
+      const savedBody = (await saveRes.json()) as {
+        settings: { transport: string; ssh: { host: string; port: number; username: string } };
+        status: { transport: string; targetLabel: string };
+      };
+      assert.equal(savedBody.settings.transport, 'ssh');
+      assert.equal(savedBody.settings.ssh.host, '10.0.0.42');
+      assert.equal(savedBody.status.targetLabel, 'SSH (deploy@10.0.0.42:2222)');
+
+      // Re-creating app loads persisted SSH settings from SQLite
+      const { app: app2 } = createTaktApp({ config, db });
+      const loadedRes = await app2.request('/api/connection');
+      assert.equal(loadedRes.status, 200);
+      const loadedBody = (await loadedRes.json()) as {
+        settings: { transport: string; ssh: { host: string; port: number } };
+      };
+      assert.equal(loadedBody.settings.transport, 'ssh');
+      assert.equal(loadedBody.settings.ssh.host, '10.0.0.42');
+      assert.equal(loadedBody.settings.ssh.port, 2222);
+
+      // Health endpoint reflects transport & target label
+      const healthRes = await app2.request('/api/health');
+      assert.equal(healthRes.status, 200);
+      const healthBody = (await healthRes.json()) as {
+        agyTransport: string;
+        agyTargetLabel: string;
+      };
+      assert.equal(healthBody.agyTransport, 'ssh');
+      assert.equal(healthBody.agyTargetLabel, 'SSH (deploy@10.0.0.42:2222)');
 
       sqlite.close();
     } finally {

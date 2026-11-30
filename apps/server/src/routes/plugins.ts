@@ -1,10 +1,9 @@
-import { spawn } from 'node:child_process';
 import { Hono } from 'hono';
 import { PLUGIN_CATALOG, type AgyPlugin, type PluginsResponse } from '@takt/shared';
 import type { AgyRunner } from '../runner/agy-runner.js';
 
 function runAgyPluginCmd(
-  agyBin: string,
+  runner: AgyRunner,
   args: string[],
   timeoutMs = 90_000
 ): Promise<{ code: number; stdout: string; stderr: string }> {
@@ -13,11 +12,7 @@ function runAgyPluginCmd(
     let stderr = '';
     let finished = false;
 
-    const child = spawn(agyBin, ['plugin', ...args], {
-      shell: false,
-      stdio: ['ignore', 'pipe', 'pipe'],
-      env: process.env,
-    });
+    const child = runner.spawnAgyCommand(['plugin', ...args]);
 
     const timer = setTimeout(() => {
       if (!finished) {
@@ -65,8 +60,8 @@ function isSafePluginName(value: string): boolean {
   return /^[a-zA-Z0-9._-]+$/.test(value);
 }
 
-async function listInstalledPlugins(agyBin: string): Promise<AgyPlugin[]> {
-  const res = await runAgyPluginCmd(agyBin, ['list', '--json'], 15_000);
+async function listInstalledPlugins(runner: AgyRunner): Promise<AgyPlugin[]> {
+  const res = await runAgyPluginCmd(runner, ['list', '--json'], 15_000);
   if (res.code !== 0) return [];
   try {
     const parsed = JSON.parse(res.stdout) as Array<Partial<AgyPlugin>>;
@@ -92,9 +87,7 @@ export function createPluginsRoutes(deps: { runner: AgyRunner }): Hono {
 
   app.get('/', async (c) => {
     const status = deps.runner.detectStatus();
-    const plugins = status.available
-      ? await listInstalledPlugins(deps.runner.getResolvedBinary())
-      : [];
+    const plugins = status.available ? await listInstalledPlugins(deps.runner) : [];
 
     const payload: PluginsResponse = {
       agyAvailable: status.available,
@@ -107,7 +100,7 @@ export function createPluginsRoutes(deps: { runner: AgyRunner }): Hono {
   app.post('/install', async (c) => {
     const status = deps.runner.detectStatus();
     if (!status.available) {
-      return c.json({ error: 'agy CLI binary is not installed on this server' }, 400);
+      return c.json({ error: 'agy CLI binary is not available on the configured target' }, 400);
     }
 
     const body = (await c.req.json().catch(() => ({}))) as { target?: string };
@@ -116,9 +109,8 @@ export function createPluginsRoutes(deps: { runner: AgyRunner }): Hono {
       return c.json({ error: 'Invalid plugin target' }, 400);
     }
 
-    const agyBin = deps.runner.getResolvedBinary();
-    const res = await runAgyPluginCmd(agyBin, ['install', target], 120_000);
-    const plugins = await listInstalledPlugins(agyBin);
+    const res = await runAgyPluginCmd(deps.runner, ['install', target], 120_000);
+    const plugins = await listInstalledPlugins(deps.runner);
 
     if (res.code !== 0) {
       return c.json(
@@ -144,7 +136,7 @@ export function createPluginsRoutes(deps: { runner: AgyRunner }): Hono {
   app.post('/:name/enable', async (c) => {
     const status = deps.runner.detectStatus();
     if (!status.available) {
-      return c.json({ error: 'agy CLI binary is not installed on this server' }, 400);
+      return c.json({ error: 'agy CLI binary is not available on the configured target' }, 400);
     }
 
     const name = c.req.param('name');
@@ -152,9 +144,8 @@ export function createPluginsRoutes(deps: { runner: AgyRunner }): Hono {
       return c.json({ error: 'Invalid plugin name' }, 400);
     }
 
-    const agyBin = deps.runner.getResolvedBinary();
-    const res = await runAgyPluginCmd(agyBin, ['enable', name], 30_000);
-    const plugins = await listInstalledPlugins(agyBin);
+    const res = await runAgyPluginCmd(deps.runner, ['enable', name], 30_000);
+    const plugins = await listInstalledPlugins(deps.runner);
 
     if (res.code !== 0) {
       return c.json({ error: (res.stderr || res.stdout || 'Failed to enable plugin').trim(), plugins }, 400);
@@ -165,7 +156,7 @@ export function createPluginsRoutes(deps: { runner: AgyRunner }): Hono {
   app.post('/:name/disable', async (c) => {
     const status = deps.runner.detectStatus();
     if (!status.available) {
-      return c.json({ error: 'agy CLI binary is not installed on this server' }, 400);
+      return c.json({ error: 'agy CLI binary is not available on the configured target' }, 400);
     }
 
     const name = c.req.param('name');
@@ -173,9 +164,8 @@ export function createPluginsRoutes(deps: { runner: AgyRunner }): Hono {
       return c.json({ error: 'Invalid plugin name' }, 400);
     }
 
-    const agyBin = deps.runner.getResolvedBinary();
-    const res = await runAgyPluginCmd(agyBin, ['disable', name], 30_000);
-    const plugins = await listInstalledPlugins(agyBin);
+    const res = await runAgyPluginCmd(deps.runner, ['disable', name], 30_000);
+    const plugins = await listInstalledPlugins(deps.runner);
 
     if (res.code !== 0) {
       return c.json({ error: (res.stderr || res.stdout || 'Failed to disable plugin').trim(), plugins }, 400);
@@ -186,7 +176,7 @@ export function createPluginsRoutes(deps: { runner: AgyRunner }): Hono {
   app.delete('/:name', async (c) => {
     const status = deps.runner.detectStatus();
     if (!status.available) {
-      return c.json({ error: 'agy CLI binary is not installed on this server' }, 400);
+      return c.json({ error: 'agy CLI binary is not available on the configured target' }, 400);
     }
 
     const name = c.req.param('name');
@@ -194,9 +184,8 @@ export function createPluginsRoutes(deps: { runner: AgyRunner }): Hono {
       return c.json({ error: 'Invalid plugin name' }, 400);
     }
 
-    const agyBin = deps.runner.getResolvedBinary();
-    const res = await runAgyPluginCmd(agyBin, ['uninstall', name], 30_000);
-    const plugins = await listInstalledPlugins(agyBin);
+    const res = await runAgyPluginCmd(deps.runner, ['uninstall', name], 30_000);
+    const plugins = await listInstalledPlugins(deps.runner);
 
     if (res.code !== 0) {
       return c.json({ error: (res.stderr || res.stdout || 'Failed to uninstall plugin').trim(), plugins }, 400);

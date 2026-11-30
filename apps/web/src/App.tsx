@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence } from 'motion/react';
+import { RefreshCw, ServerCrash } from 'lucide-react';
 import type {
   ActiveRunInfo,
   AgyModelOption,
@@ -29,9 +30,13 @@ import { BotModal } from './components/BotModal';
 import { RoomModal } from './components/RoomModal';
 import { ExtensionsModal, type ExtensionsTab } from './components/ExtensionsModal';
 import { UsageModal } from './components/UsageModal';
+import { ConnectionModal } from './components/ConnectionModal';
+import { ConnectionWarningBanner } from './components/ConnectionWarningBanner';
 
 export function App() {
-  const [authState, setAuthState] = useState<'checking' | 'setup' | 'locked' | 'ready'>('checking');
+  const [authState, setAuthState] = useState<'checking' | 'offline' | 'setup' | 'locked' | 'ready'>('checking');
+  const [serverOffline, setServerOffline] = useState(false);
+  const [recheckingConnection, setRecheckingConnection] = useState(false);
   const [currentUser, setCurrentUser] = useState<AuthUser | null>(null);
   const [health, setHealth] = useState<HealthResponse | null>(null);
   const [bots, setBots] = useState<Bot[]>([]);
@@ -61,6 +66,7 @@ export function App() {
   const [models, setModels] = useState<AgyModelOption[]>([]);
   const [usage, setUsage] = useState<UsageResponse | null>(null);
   const [usageModalOpen, setUsageModalOpen] = useState(false);
+  const [connectionModalOpen, setConnectionModalOpen] = useState(false);
   const [roomModalOpen, setRoomModalOpen] = useState(false);
   const [externalDraft, setExternalDraft] = useState<string | null>(null);
 
@@ -91,37 +97,43 @@ export function App() {
   );
 
   const loadWorkspace = useCallback(async () => {
-    const [healthRes, botsRes, roomsRes, pluginsRes, modelsRes] = await Promise.all([
-      api.getHealth(),
-      api.getBots(),
-      api.getRooms(),
-      api.getPlugins().catch(() => null),
-      api.getModels().catch(() => null),
-    ]);
-    setHealth(healthRes);
-    setActiveRuns(healthRes.activeRuns);
-    setBots(botsRes.bots);
-    setRooms(roomsRes.rooms);
-    if (pluginsRes) {
-      setGlobalPlugins(pluginsRes.plugins);
-      setPluginCatalog(pluginsRes.catalog);
-      setPluginsAgyAvailable(pluginsRes.agyAvailable);
-    }
-    if (modelsRes) {
-      setModels(modelsRes.models);
-    }
+    try {
+      const [healthRes, botsRes, roomsRes, pluginsRes, modelsRes] = await Promise.all([
+        api.getHealth(),
+        api.getBots(),
+        api.getRooms(),
+        api.getPlugins().catch(() => null),
+        api.getModels().catch(() => null),
+      ]);
+      setServerOffline(false);
+      setHealth(healthRes);
+      setActiveRuns(healthRes.activeRuns);
+      setBots(botsRes.bots);
+      setRooms(roomsRes.rooms);
+      if (pluginsRes) {
+        setGlobalPlugins(pluginsRes.plugins);
+        setPluginCatalog(pluginsRes.catalog);
+        setPluginsAgyAvailable(pluginsRes.agyAvailable);
+      }
+      if (modelsRes) {
+        setModels(modelsRes.models);
+      }
 
-    // Fetch usage asynchronously so initial paint stays instant
-    void api
-      .getUsage()
-      .then((u) => setUsage(u))
-      .catch(() => {});
+      // Fetch usage asynchronously so initial paint stays instant
+      void api
+        .getUsage()
+        .then((u) => setUsage(u))
+        .catch(() => {});
 
-    setActiveRoomId((prev) => {
-      if (prev && roomsRes.rooms.some((r) => r.id === prev)) return prev;
-      const hq = roomsRes.rooms.find((r) => r.id === 'room_hq');
-      return hq?.id ?? roomsRes.rooms[0]?.id ?? null;
-    });
+      setActiveRoomId((prev) => {
+        if (prev && roomsRes.rooms.some((r) => r.id === prev)) return prev;
+        const hq = roomsRes.rooms.find((r) => r.id === 'room_hq');
+        return hq?.id ?? roomsRes.rooms[0]?.id ?? null;
+      });
+    } catch {
+      setServerOffline(true);
+      setHealth(null);
+    }
   }, []);
 
   // Load Skills & MCP workspace metadata for the selected bot
@@ -144,24 +156,31 @@ export function App() {
     };
   }, [authState, selectedBot?.id, selectedBot?.updatedAt]);
 
+  const checkBootAuth = useCallback(async () => {
+    setRecheckingConnection(true);
+    try {
+      const res = await api.getAuthStatus();
+      setServerOffline(false);
+      setCurrentUser(res.user);
+      if (res.needsSetup) {
+        setAuthState('setup');
+      } else if (res.authRequired && !res.authenticated) {
+        setAuthState('locked');
+      } else {
+        setAuthState('ready');
+      }
+    } catch {
+      setServerOffline(true);
+      setAuthState('offline');
+    } finally {
+      setRecheckingConnection(false);
+    }
+  }, []);
+
   // Auth boot check (First-User Setup -> Locked Sign-In)
   useEffect(() => {
-    void api
-      .getAuthStatus()
-      .then((res) => {
-        setCurrentUser(res.user);
-        if (res.needsSetup) {
-          setAuthState('setup');
-        } else if (res.authRequired && !res.authenticated) {
-          setAuthState('locked');
-        } else {
-          setAuthState('ready');
-        }
-      })
-      .catch(() => {
-        setAuthState('ready');
-      });
-  }, []);
+    void checkBootAuth();
+  }, [checkBootAuth]);
 
   // Load workspace + poll health
   useEffect(() => {
@@ -172,10 +191,17 @@ export function App() {
       void api
         .getHealth()
         .then((h) => {
+          setServerOffline((wasOffline) => {
+            if (wasOffline) {
+              void loadWorkspace();
+            }
+            return false;
+          });
           setHealth(h);
           setActiveRuns(h.activeRuns);
         })
         .catch(() => {
+          setServerOffline(true);
           setHealth(null);
         });
     }, 4000);
@@ -542,10 +568,55 @@ export function App() {
     setAuthState('locked');
   };
 
+  const handleRecheckConnection = async () => {
+    setRecheckingConnection(true);
+    try {
+      await api.getConnection(true).catch(() => null);
+      await loadWorkspace();
+    } finally {
+      setRecheckingConnection(false);
+    }
+  };
+
   if (authState === 'checking') {
     return (
       <div className="flex h-full w-full items-center justify-center bg-[#0A0A0A]">
         <span className="font-mono-tabular text-[12px] text-[#5C5C5C]">Connecting to Takt…</span>
+      </div>
+    );
+  }
+
+  if (authState === 'offline') {
+    return (
+      <div className="flex h-full w-full items-center justify-center bg-[#0A0A0A] px-4">
+        <div className="w-full max-w-[440px] rounded-[16px] border border-[rgba(234,67,53,0.32)] bg-[#121212] p-6 text-center shadow-2xl">
+          <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full border border-[rgba(234,67,53,0.35)] bg-[rgba(234,67,53,0.12)] text-[#F28B82]">
+            <ServerCrash className="h-6 w-6" strokeWidth={1.6} />
+          </div>
+          <h1 className="mt-4 font-display text-[19px] font-semibold text-[#F4F4F4]">
+            Server Takt Belum Aktif
+          </h1>
+          <p className="mt-1.5 text-[13px] leading-[1.55] text-[#9A9A9A]">
+            Aplikasi web tidak bisa menghubungi backend API Takt. Pastikan server sudah dijalankan
+            di mesin ini (port <code className="text-[#E0E0E0]">3001</code>).
+          </p>
+          <div className="mt-4 rounded-[10px] border border-[rgba(255,255,255,0.08)] bg-[#0A0A0A] p-3 text-left font-mono-tabular text-[11.5px] text-[#CFCFCF]">
+            <div className="text-[#7A7A7A]"># Jalankan server Takt</div>
+            <div className="mt-1">npm run build &amp;&amp; npm run start</div>
+          </div>
+          <button
+            type="button"
+            disabled={recheckingConnection}
+            onClick={() => void checkBootAuth()}
+            className="mt-5 inline-flex w-full items-center justify-center gap-2 rounded-[8px] bg-[#4285F4] py-2.5 text-[13.5px] font-medium text-white transition-colors hover:bg-[#5390F5] disabled:opacity-50"
+          >
+            <RefreshCw
+              className={`h-4 w-4 ${recheckingConnection ? 'animate-spin' : ''}`}
+              strokeWidth={1.7}
+            />
+            <span>{recheckingConnection ? 'Menghubungkan…' : 'Coba Sambungkan Ulang'}</span>
+          </button>
+        </div>
       </div>
     );
   }
@@ -587,6 +658,7 @@ export function App() {
         onOpenNewRoom={() => setRoomModalOpen(true)}
         onOpenExtensions={() => setExtensionsModal({ open: true, tab: 'plugins-mcp' })}
         onOpenUsage={() => setUsageModalOpen(true)}
+        onOpenConnection={() => setConnectionModalOpen(true)}
         onLogout={() => void handleLogout()}
         onOpenCommandPalette={() => setPaletteOpen(true)}
       />
@@ -600,6 +672,14 @@ export function App() {
           onOpenMobileMenu={() => setMobileMenuOpen(true)}
           onToggleInspector={() => setInspectorOpen((v) => !v)}
           onToggleAutoRelay={(room) => void handleToggleAutoRelay(room)}
+        />
+
+        <ConnectionWarningBanner
+          health={health}
+          serverOffline={serverOffline}
+          rechecking={recheckingConnection}
+          onRecheck={() => void handleRecheckConnection()}
+          onOpenConnection={() => setConnectionModalOpen(true)}
         />
 
         <MessageStream
@@ -663,6 +743,7 @@ export function App() {
             onOpenNewRoom={() => setRoomModalOpen(true)}
             onOpenPlugins={() => setExtensionsModal({ open: true, tab: 'plugins-mcp' })}
             onOpenUsage={() => setUsageModalOpen(true)}
+            onOpenConnection={() => setConnectionModalOpen(true)}
             onToggleInspector={() => setInspectorOpen((v) => !v)}
             onCancelRun={(runId) => void handleCancelRun(runId)}
           />
@@ -684,6 +765,15 @@ export function App() {
             usage={usage}
             onClose={() => setUsageModalOpen(false)}
             onUsageChange={(next) => setUsage(next)}
+          />
+        )}
+
+        {connectionModalOpen && (
+          <ConnectionModal
+            onClose={() => setConnectionModalOpen(false)}
+            onSaved={async () => {
+              await loadWorkspace();
+            }}
           />
         )}
 

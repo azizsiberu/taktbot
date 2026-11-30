@@ -5,23 +5,93 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type {
   ActiveRunInfo,
+  AgyConnectionSettings,
+  AgyConnectionStatus,
+  AgyRequestedMode,
+  AgySshConfig,
   Bot,
   MessageSegment,
   TaktSseEvent,
   TokenUsage,
   ToolTraceItem,
 } from '@takt/shared';
-import type { AgyRequestedMode } from '../config.js';
 import { parseAgyStreamLine, upsertToolTrace } from './agy-parser.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const MOCK_AGY_SCRIPT = path.resolve(__dirname, 'mock-agy.mjs');
 
-export interface AgyBinaryStatus {
-  available: boolean;
-  version: string | null;
-  effectiveMode: 'cli' | 'mock';
-  requestedMode: AgyRequestedMode;
+export type AgyBinaryStatus = AgyConnectionStatus;
+
+export function quotePosix(arg: string): string {
+  return `'${arg.replace(/'/g, `'\\''`)}'`;
+}
+
+export function quotePosixPath(p: string): string {
+  const trimmed = p.trim();
+  if (trimmed === '~') return '"$HOME"';
+  if (trimmed.startsWith('~/')) {
+    return `"$HOME/"${quotePosix(trimmed.slice(2))}`;
+  }
+  return quotePosix(trimmed);
+}
+
+export function computeRemoteBotDir(remoteBotsDir: string, botHandle: string): string | null {
+  const base = remoteBotsDir.trim().replace(/\/+$/, '');
+  if (!base) return null;
+  const slug = botHandle
+    .replace(/^@/, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9._-]/g, '-');
+  if (!slug) return base;
+  return `${base}/${slug}`;
+}
+
+export function formatTargetLabel(settings: AgyConnectionSettings): string {
+  if (settings.transport === 'ssh') {
+    const host = settings.ssh.host.trim();
+    if (!host) return 'SSH (belum diatur)';
+    const userPart = settings.ssh.username.trim() ? `${settings.ssh.username.trim()}@` : '';
+    const portPart = settings.ssh.port && settings.ssh.port !== 22 ? `:${settings.ssh.port}` : '';
+    return `SSH (${userPart}${host}${portPart})`;
+  }
+  return `Local (${settings.localAgyBin || 'agy'})`;
+}
+
+export function buildSshExecSpec(
+  ssh: AgySshConfig,
+  agyArgs: string[],
+  remoteCwd?: string | null
+): { command: string; args: string[] } {
+  const sshArgs: string[] = [
+    '-o',
+    'BatchMode=yes',
+    '-o',
+    'ConnectTimeout=8',
+    '-o',
+    'StrictHostKeyChecking=accept-new',
+  ];
+
+  if (ssh.port && ssh.port !== 22) {
+    sshArgs.push('-p', String(ssh.port));
+  }
+  if (ssh.identityFile.trim()) {
+    sshArgs.push('-i', ssh.identityFile.trim());
+  }
+
+  const target = ssh.username.trim()
+    ? `${ssh.username.trim()}@${ssh.host.trim()}`
+    : ssh.host.trim();
+  sshArgs.push(target);
+
+  const remoteBin = ssh.remoteAgyBin.trim() || 'agy';
+  const agyCmd = [quotePosixPath(remoteBin), ...agyArgs.map(quotePosix)].join(' ');
+  const pathPrefix = 'export PATH="$HOME/.local/bin:/usr/local/bin:$PATH";';
+  const remoteCmd = remoteCwd
+    ? `${pathPrefix} mkdir -p ${quotePosixPath(remoteCwd)} && cd ${quotePosixPath(remoteCwd)} && ${agyCmd}`
+    : `${pathPrefix} ${agyCmd}`;
+
+  sshArgs.push(remoteCmd);
+  return { command: 'ssh', args: sshArgs };
 }
 
 export interface RunExecutionParams {
@@ -99,21 +169,59 @@ export function buildAgyArgs(opts: {
 }
 
 export class AgyRunner {
-  private readonly agyBin: string;
+  private settings: AgyConnectionSettings;
   private resolvedAgyBin: string;
-  private readonly requestedMode: AgyRequestedMode;
   private activeRuns = new Map<string, ActiveRunEntry>();
   private cachedStatus: AgyBinaryStatus | null = null;
 
-  constructor(opts: { agyBin: string; requestedMode: AgyRequestedMode }) {
-    this.agyBin = opts.agyBin;
-    this.resolvedAgyBin = opts.agyBin;
-    this.requestedMode = opts.requestedMode;
+  constructor(opts: {
+    agyBin?: string;
+    requestedMode?: AgyRequestedMode;
+    connection?: AgyConnectionSettings;
+  }) {
+    if (opts.connection) {
+      this.settings = {
+        ...opts.connection,
+        ssh: { ...opts.connection.ssh },
+      };
+    } else {
+      const localBin = opts.agyBin ?? 'agy';
+      this.settings = {
+        transport: 'local',
+        requestedMode: opts.requestedMode ?? 'auto',
+        localAgyBin: localBin,
+        ssh: {
+          host: '',
+          port: 22,
+          username: '',
+          identityFile: '',
+          remoteAgyBin: 'agy',
+          remoteBotsDir: '~/takt-bots',
+        },
+      };
+    }
+    this.resolvedAgyBin = this.settings.localAgyBin;
   }
 
-  private getCandidateBinaries(): string[] {
-    const candidates = [this.agyBin];
-    if (this.agyBin === 'agy' || this.agyBin === 'agy.exe') {
+  getSettings(): AgyConnectionSettings {
+    return {
+      ...this.settings,
+      ssh: { ...this.settings.ssh },
+    };
+  }
+
+  updateSettings(next: AgyConnectionSettings): void {
+    this.settings = {
+      ...next,
+      ssh: { ...next.ssh },
+    };
+    this.resolvedAgyBin = next.localAgyBin || 'agy';
+    this.cachedStatus = null;
+  }
+
+  private getCandidateBinaries(localAgyBin: string): string[] {
+    const candidates = [localAgyBin];
+    if (localAgyBin === 'agy' || localAgyBin === 'agy.exe') {
       if (process.platform === 'win32') {
         const localAppData = process.env.LOCALAPPDATA ?? path.join(os.homedir(), 'AppData', 'Local');
         candidates.push(path.join(localAppData, 'agy', 'bin', 'agy.exe'));
@@ -125,53 +233,255 @@ export class AgyRunner {
     return Array.from(new Set(candidates));
   }
 
+  private buildStatusFromProbe(
+    settings: AgyConnectionSettings,
+    probeResult: { available: boolean; version: string | null; error: string | null }
+  ): AgyConnectionStatus {
+    const effectiveMode: 'cli' | 'mock' =
+      settings.requestedMode === 'mock'
+        ? 'mock'
+        : settings.requestedMode === 'cli'
+          ? 'cli'
+          : probeResult.available
+            ? 'cli'
+            : 'mock';
+
+    return {
+      transport: settings.transport,
+      effectiveMode,
+      requestedMode: settings.requestedMode,
+      available: probeResult.available,
+      version: probeResult.version,
+      targetLabel: formatTargetLabel(settings),
+      error: probeResult.error,
+    };
+  }
+
   detectStatus(force = false): AgyBinaryStatus {
     if (this.cachedStatus && !force) {
       return this.cachedStatus;
     }
 
+    const settings = this.settings;
     let available = false;
     let version: string | null = null;
+    let error: string | null = null;
 
-    if (this.requestedMode !== 'mock') {
-      for (const candidate of this.getCandidateBinaries()) {
-        try {
-          if (path.isAbsolute(candidate) && !fs.existsSync(candidate)) {
-            continue;
+    if (settings.requestedMode !== 'mock') {
+      if (settings.transport === 'ssh') {
+        if (!settings.ssh.host.trim()) {
+          error = 'Host SSH belum diisi';
+        } else {
+          try {
+            const spec = buildSshExecSpec(settings.ssh, ['--version'], null);
+            const probe = spawnSync(spec.command, spec.args, {
+              encoding: 'utf8',
+              timeout: 5000,
+              shell: false,
+            });
+            if (!probe.error && probe.status === 0) {
+              available = true;
+              version = (probe.stdout || probe.stderr || '').trim().split('\n')[0] || 'installed';
+            } else {
+              error =
+                probe.error?.message ||
+                (probe.stderr || probe.stdout || '').trim().split('\n')[0] ||
+                `SSH exit code ${probe.status ?? 'unknown'}`;
+            }
+          } catch (err) {
+            error = err instanceof Error ? err.message : 'Gagal menjalankan SSH';
           }
-          const probe = spawnSync(candidate, ['--version'], {
-            encoding: 'utf8',
-            timeout: 3000,
-            shell: false,
-          });
-          if (!probe.error && probe.status === 0) {
-            available = true;
-            this.resolvedAgyBin = candidate;
-            version = (probe.stdout || probe.stderr || '').trim().split('\n')[0] || 'installed';
-            break;
+        }
+      } else {
+        for (const candidate of this.getCandidateBinaries(settings.localAgyBin)) {
+          try {
+            if (path.isAbsolute(candidate) && !fs.existsSync(candidate)) {
+              continue;
+            }
+            const probe = spawnSync(candidate, ['--version'], {
+              encoding: 'utf8',
+              timeout: 3000,
+              shell: false,
+            });
+            if (!probe.error && probe.status === 0) {
+              available = true;
+              this.resolvedAgyBin = candidate;
+              version = (probe.stdout || probe.stderr || '').trim().split('\n')[0] || 'installed';
+              break;
+            }
+          } catch {
+            // try next candidate
           }
-        } catch {
-          // try next candidate
+        }
+        if (!available) {
+          error = `Binary "${settings.localAgyBin}" tidak ditemukan di komputer ini`;
         }
       }
     }
 
-    const effectiveMode: 'cli' | 'mock' =
-      this.requestedMode === 'mock'
-        ? 'mock'
-        : this.requestedMode === 'cli'
-          ? 'cli'
-          : available
-            ? 'cli'
-            : 'mock';
-
-    this.cachedStatus = {
-      available,
-      version,
-      effectiveMode,
-      requestedMode: this.requestedMode,
-    };
+    this.cachedStatus = this.buildStatusFromProbe(settings, { available, version, error });
     return this.cachedStatus;
+  }
+
+  async probeConnection(candidateSettings?: AgyConnectionSettings): Promise<AgyConnectionStatus> {
+    const settings = candidateSettings ?? this.settings;
+    const isCurrent = !candidateSettings;
+
+    if (settings.requestedMode === 'mock') {
+      const status = this.buildStatusFromProbe(settings, {
+        available: false,
+        version: null,
+        error: null,
+      });
+      if (isCurrent) this.cachedStatus = status;
+      return status;
+    }
+
+    const runProbe = (command: string, args: string[], timeoutMs: number) =>
+      new Promise<{ ok: boolean; stdout: string; stderr: string; error: string | null }>(
+        (resolve) => {
+          let stdout = '';
+          let stderr = '';
+          let done = false;
+
+          let child: ChildProcess;
+          try {
+            child = spawn(command, args, {
+              shell: false,
+              stdio: ['ignore', 'pipe', 'pipe'],
+              env: process.env,
+            });
+          } catch (err) {
+            resolve({
+              ok: false,
+              stdout: '',
+              stderr: '',
+              error: err instanceof Error ? err.message : String(err),
+            });
+            return;
+          }
+
+          const timer = setTimeout(() => {
+            if (!done) {
+              done = true;
+              try {
+                child.kill('SIGTERM');
+              } catch {
+                // ignore
+              }
+              resolve({ ok: false, stdout, stderr, error: 'Koneksi timeout' });
+            }
+          }, timeoutMs);
+
+          child.stdout?.on('data', (c: Buffer) => {
+            stdout += c.toString('utf8');
+          });
+          child.stderr?.on('data', (c: Buffer) => {
+            stderr += c.toString('utf8');
+          });
+          child.on('error', (err) => {
+            if (done) return;
+            done = true;
+            clearTimeout(timer);
+            resolve({ ok: false, stdout, stderr, error: err.message });
+          });
+          child.on('close', (code) => {
+            if (done) return;
+            done = true;
+            clearTimeout(timer);
+            resolve({
+              ok: code === 0,
+              stdout,
+              stderr,
+              error:
+                code === 0
+                  ? null
+                  : (stderr || stdout).trim().split('\n')[0] || `Exit code ${code ?? 'unknown'}`,
+            });
+          });
+        }
+      );
+
+    if (settings.transport === 'ssh') {
+      if (!settings.ssh.host.trim()) {
+        const status = this.buildStatusFromProbe(settings, {
+          available: false,
+          version: null,
+          error: 'Host / IP server remote belum diisi',
+        });
+        if (isCurrent) this.cachedStatus = status;
+        return status;
+      }
+      const spec = buildSshExecSpec(settings.ssh, ['--version'], null);
+      const res = await runProbe(spec.command, spec.args, 10_000);
+      const version = res.ok
+        ? (res.stdout || res.stderr).trim().split('\n')[0] || 'installed'
+        : null;
+      const status = this.buildStatusFromProbe(settings, {
+        available: res.ok,
+        version,
+        error: res.ok ? null : res.error,
+      });
+      if (isCurrent) this.cachedStatus = status;
+      return status;
+    }
+
+    for (const candidate of this.getCandidateBinaries(settings.localAgyBin)) {
+      if (path.isAbsolute(candidate) && !fs.existsSync(candidate)) {
+        continue;
+      }
+      const res = await runProbe(candidate, ['--version'], 4_000);
+      if (res.ok) {
+        if (isCurrent) {
+          this.resolvedAgyBin = candidate;
+        }
+        const version = (res.stdout || res.stderr).trim().split('\n')[0] || 'installed';
+        const status = this.buildStatusFromProbe(settings, {
+          available: true,
+          version,
+          error: null,
+        });
+        if (isCurrent) this.cachedStatus = status;
+        return status;
+      }
+    }
+
+    const status = this.buildStatusFromProbe(settings, {
+      available: false,
+      version: null,
+      error: `Binary "${settings.localAgyBin}" tidak ditemukan di komputer ini`,
+    });
+    if (isCurrent) this.cachedStatus = status;
+    return status;
+  }
+
+  buildCliSpawnSpec(
+    agyArgs: string[],
+    opts?: { cwd?: string; botHandle?: string }
+  ): { command: string; args: string[]; cwd?: string } {
+    if (this.settings.transport === 'ssh') {
+      const remoteCwd = opts?.botHandle
+        ? computeRemoteBotDir(this.settings.ssh.remoteBotsDir, opts.botHandle)
+        : null;
+      const spec = buildSshExecSpec(this.settings.ssh, agyArgs, remoteCwd);
+      return { command: spec.command, args: spec.args };
+    }
+    return {
+      command: this.resolvedAgyBin,
+      args: agyArgs,
+      cwd: opts?.cwd,
+    };
+  }
+
+  spawnAgyCommand(agyArgs: string[], opts?: { cwd?: string; botHandle?: string }): ChildProcess {
+    this.detectStatus();
+    const spec = this.buildCliSpawnSpec(agyArgs, opts);
+    return spawn(spec.command, spec.args, {
+      cwd: spec.cwd,
+      shell: false,
+      stdio: ['ignore', 'pipe', 'pipe'],
+      env: process.env,
+    });
   }
 
   listActiveRuns(): ActiveRunInfo[] {
@@ -180,7 +490,7 @@ export class AgyRunner {
 
   getResolvedBinary(): string {
     this.detectStatus();
-    return this.resolvedAgyBin;
+    return this.settings.transport === 'ssh' ? this.settings.ssh.remoteAgyBin : this.resolvedAgyBin;
   }
 
   cancel(runId: string): boolean {
@@ -224,8 +534,19 @@ export class AgyRunner {
       fs.mkdirSync(cwd, { recursive: true });
     }
 
-    const command = status.effectiveMode === 'mock' ? process.execPath : this.resolvedAgyBin;
-    const spawnArgs = status.effectiveMode === 'mock' ? [MOCK_AGY_SCRIPT, ...cliArgs] : cliArgs;
+    let command: string;
+    let spawnArgs: string[];
+    let spawnCwd: string | undefined = cwd;
+
+    if (status.effectiveMode === 'mock') {
+      command = process.execPath;
+      spawnArgs = [MOCK_AGY_SCRIPT, ...cliArgs];
+    } else {
+      const spec = this.buildCliSpawnSpec(cliArgs, { cwd, botHandle: params.bot.handle });
+      command = spec.command;
+      spawnArgs = spec.args;
+      spawnCwd = spec.cwd;
+    }
 
     const startedAt = Date.now();
     const startedAtIso = new Date(startedAt).toISOString();
@@ -235,7 +556,7 @@ export class AgyRunner {
       try {
         // Never use shell: true to prevent command injection
         child = spawn(command, spawnArgs, {
-          cwd,
+          cwd: spawnCwd,
           shell: false,
           stdio: ['ignore', 'pipe', 'pipe'],
           env: process.env,
@@ -481,7 +802,9 @@ export class AgyRunner {
         if (spawnErr) {
           const friendly =
             (spawnErr as NodeJS.ErrnoException).code === 'ENOENT'
-              ? `Binary "${this.agyBin}" was not found on PATH. Install Antigravity CLI or set TAKT_AGY_MODE=auto for local simulation.`
+              ? this.settings.transport === 'ssh'
+                ? `Binary "ssh" tidak ditemukan di PATH. Pastikan OpenSSH Client terpasang di komputer ini.`
+                : `Binary "${this.settings.localAgyBin}" tidak ditemukan di PATH. Install Antigravity CLI, atur koneksi ke Server Remote (SSH), atau pilih mode Auto/Simulator.`
               : spawnErr.message;
           params.onEvent({
             type: 'run.error',

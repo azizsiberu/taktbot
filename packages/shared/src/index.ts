@@ -227,11 +227,54 @@ export interface AuthStatusResponse {
   user: AuthUser | null;
 }
 
+export type AgyTransportMode = 'local' | 'ssh';
+export type AgyRequestedMode = 'cli' | 'auto' | 'mock';
+
+export interface AgySshConfig {
+  host: string;
+  port: number;
+  username: string;
+  identityFile: string;
+  remoteAgyBin: string;
+  remoteBotsDir: string;
+}
+
+export interface AgyConnectionSettings {
+  transport: AgyTransportMode;
+  requestedMode: AgyRequestedMode;
+  localAgyBin: string;
+  ssh: AgySshConfig;
+}
+
+export interface AgyConnectionStatus {
+  transport: AgyTransportMode;
+  effectiveMode: 'cli' | 'mock';
+  requestedMode: AgyRequestedMode;
+  available: boolean;
+  version: string | null;
+  targetLabel: string;
+  error: string | null;
+}
+
+export interface AgyConnectionResponse {
+  settings: AgyConnectionSettings;
+  status: AgyConnectionStatus;
+}
+
+export interface UpdateAgyConnectionInput {
+  transport?: AgyTransportMode;
+  requestedMode?: AgyRequestedMode;
+  localAgyBin?: string;
+  ssh?: Partial<AgySshConfig>;
+}
+
 export interface HealthResponse {
   status: 'ok';
   uptimeSeconds: number;
   agyMode: 'cli' | 'mock';
-  agyRequestedMode: 'cli' | 'auto' | 'mock';
+  agyRequestedMode: AgyRequestedMode;
+  agyTransport: AgyTransportMode;
+  agyTargetLabel: string;
   agyAvailable: boolean;
   agyVersion: string | null;
   activeRuns: ActiveRunInfo[];

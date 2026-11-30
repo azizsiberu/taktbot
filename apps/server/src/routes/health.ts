@@ -18,6 +18,8 @@ export function createHealthRoutes(deps: {
       uptimeSeconds: Math.floor((Date.now() - deps.startedAtMs) / 1000),
       agyMode: status.effectiveMode,
       agyRequestedMode: status.requestedMode,
+      agyTransport: status.transport,
+      agyTargetLabel: status.targetLabel,
       agyAvailable: status.available,
       agyVersion: status.version,
       activeRuns: deps.runner.listActiveRuns(),

@@ -1,4 +1,3 @@
-import { spawn } from 'node:child_process';
 import { asc, eq } from 'drizzle-orm';
 import { Hono } from 'hono';
 import type { BotUsageSummary, QuotaBucket, TokenUsage, UsageResponse } from '@takt/shared';
@@ -7,14 +6,10 @@ import { mapBotRow } from '../db/index.js';
 import { bots, messages } from '../db/schema.js';
 import type { AgyRunner } from '../runner/agy-runner.js';
 
-function runAgyPrintCmd(agyBin: string, prompt: string, timeoutMs = 12_000): Promise<string> {
+function runAgyPrintCmd(runner: AgyRunner, prompt: string, timeoutMs = 12_000): Promise<string> {
   return new Promise((resolve) => {
     let stdout = '';
-    const child = spawn(agyBin, ['-p', prompt, '--print-timeout', '12s'], {
-      shell: false,
-      stdio: ['ignore', 'pipe', 'pipe'],
-      env: process.env,
-    });
+    const child = runner.spawnAgyCommand(['-p', prompt, '--print-timeout', '12s']);
 
     const timer = setTimeout(() => {
       try {
@@ -79,12 +74,14 @@ export function createUsageRoutes(deps: { db: TaktDb; runner: AgyRunner }): Hono
     quotas: QuotaBucket[];
     remainingCredits: number | null;
     fetchedAt: number;
+    targetKey: string;
   } | null = null;
   const QUOTA_TTL_MS = 60_000;
 
   app.get('/', async (c) => {
     const force = c.req.query('refresh') === '1';
     const status = deps.runner.detectStatus();
+    const targetKey = `${status.transport}:${status.targetLabel}`;
 
     // 1. Aggregate local SQLite token usage across all bots
     const allBots = deps.db.select().from(bots).orderBy(asc(bots.createdAt)).all().map(mapBotRow);
@@ -169,18 +166,22 @@ export function createUsageRoutes(deps: { db: TaktDb; runner: AgyRunner }): Hono
     let remainingCredits: number | null = null;
 
     if (status.available) {
-      if (!force && quotaCache && Date.now() - quotaCache.fetchedAt < QUOTA_TTL_MS) {
+      if (
+        !force &&
+        quotaCache &&
+        quotaCache.targetKey === targetKey &&
+        Date.now() - quotaCache.fetchedAt < QUOTA_TTL_MS
+      ) {
         quotas = quotaCache.quotas;
         remainingCredits = quotaCache.remainingCredits;
       } else {
-        const agyBin = deps.runner.getResolvedBinary();
         const [usageOut, creditsOut] = await Promise.all([
-          runAgyPrintCmd(agyBin, '/usage'),
-          runAgyPrintCmd(agyBin, '/credits'),
+          runAgyPrintCmd(deps.runner, '/usage'),
+          runAgyPrintCmd(deps.runner, '/credits'),
         ]);
         quotas = parseAgyQuotaOutput(usageOut);
         remainingCredits = parseAgyCreditsOutput(creditsOut);
-        quotaCache = { quotas, remainingCredits, fetchedAt: Date.now() };
+        quotaCache = { quotas, remainingCredits, fetchedAt: Date.now(), targetKey };
       }
     }
 

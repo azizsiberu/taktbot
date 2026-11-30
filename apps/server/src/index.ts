@@ -22,8 +22,8 @@ serve(
   },
   (info) => {
     console.log(
-      `[takt] server listening on http://${info.address}:${info.port} (agy=${agyStatus.effectiveMode}${
-        agyStatus.version ? ` ${agyStatus.version}` : ''
+      `[takt] server listening on http://${info.address}:${info.port} (agy=${agyStatus.effectiveMode}, target=${agyStatus.targetLabel}${
+        agyStatus.version ? `, version=${agyStatus.version}` : ''
       })`
     );
   }

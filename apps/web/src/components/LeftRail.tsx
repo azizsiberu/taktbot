@@ -1,5 +1,15 @@
 import { useState } from 'react';
-import { Activity, LayoutGrid, LogOut, Plus, Search, Users, Bot as BotIcon, X } from 'lucide-react';
+import {
+  Activity,
+  LayoutGrid,
+  LogOut,
+  PlugZap,
+  Plus,
+  Search,
+  Users,
+  Bot as BotIcon,
+  X,
+} from 'lucide-react';
 import { motion } from 'motion/react';
 import type {
   ActiveRunInfo,
@@ -29,6 +39,7 @@ interface LeftRailProps {
   onOpenNewRoom: () => void;
   onOpenExtensions: () => void;
   onOpenUsage: () => void;
+  onOpenConnection: () => void;
   onLogout?: () => void;
   onOpenCommandPalette: () => void;
 }
@@ -49,6 +60,7 @@ function RailInner({
   onOpenNewRoom,
   onOpenExtensions,
   onOpenUsage,
+  onOpenConnection,
   onLogout,
   onOpenCommandPalette,
 }: Omit<LeftRailProps, 'mobileOpen'>) {
@@ -185,6 +197,26 @@ function RailInner({
 
       {/* Unified Friendly Chat List (Bots + Group Rooms with 1-line previews) */}
       <div className="flex-1 overflow-y-auto px-2.5 pb-3">
+        {otherBots.length === 0 && groupRooms.length === 0 ? (
+          <div className="mx-1.5 mt-2 rounded-[14px] border border-dashed border-[rgba(255,255,255,0.1)] bg-[#161616] px-3.5 py-4 text-center">
+            <p className="text-[12.5px] font-medium text-[#D4D4D4]">Belum ada bot spesialis</p>
+            <p className="mt-1 text-[11.5px] leading-[1.5] text-[#7A7A7A]">
+              Ceritakan ke <span className="text-[#C8BFF4]">Chief of Staff</span> bot apa yang kamu
+              butuhkan, atau buat manual.
+            </p>
+            <button
+              type="button"
+              onClick={() => {
+                onCloseMobile?.();
+                onOpenNewBot();
+              }}
+              className="mt-3 inline-flex items-center gap-1.5 rounded-full border border-[rgba(255,255,255,0.12)] bg-[#1E1E1E] px-3 py-1.5 text-[11.5px] font-medium text-[#E8E8E8] transition-colors hover:border-[rgba(255,255,255,0.24)] hover:bg-[#262626]"
+            >
+              <Plus className="h-3.5 w-3.5" strokeWidth={1.7} />
+              <span>Rekrut Bot Baru</span>
+            </button>
+          </div>
+        ) : (
         <div className="flex flex-col gap-0.5">
           {/* Individual Specialist Bots */}
           {otherBots.map((bot) => {
@@ -282,6 +314,7 @@ function RailInner({
             );
           })}
         </div>
+        )}
       </div>
 
       {/* Bottom Profile + Usage + Extensions Grid Bar */}
@@ -314,14 +347,37 @@ function RailInner({
                   }`
                 : health
                   ? health.agyMode === 'cli'
-                    ? `agy CLI · ${installedPluginsCount} plugin`
-                    : 'Simulator mode'
+                    ? `${health.agyTransport === 'ssh' ? 'SSH' : 'Local'} CLI · ${installedPluginsCount} plugin`
+                    : `${health.agyTransport === 'ssh' ? 'SSH · ' : ''}Simulator mode`
                   : 'Offline'}
             </div>
           </div>
         </button>
 
         <div className="flex shrink-0 items-center gap-1">
+          <button
+            type="button"
+            onClick={() => {
+              onCloseMobile?.();
+              onOpenConnection();
+            }}
+            title={
+              health
+                ? `Koneksi agy CLI: ${health.agyTargetLabel} (${health.agyMode})`
+                : 'Pengaturan Koneksi agy CLI (Lokal / Remote SSH)'
+            }
+            aria-label="Pengaturan Koneksi agy CLI"
+            className={`flex h-8 w-8 items-center justify-center rounded-full bg-[#1C1C1C] transition-colors hover:bg-[#262626] hover:text-[#FFFFFF] ${
+              health?.agyTransport === 'ssh'
+                ? 'text-[#7CC8FF]'
+                : health?.agyAvailable
+                  ? 'text-[#8BE0A4]'
+                  : 'text-[#D4D4D4]'
+            }`}
+          >
+            <PlugZap className="h-3.5 w-3.5" strokeWidth={1.6} />
+          </button>
+
           <button
             type="button"
             onClick={() => {

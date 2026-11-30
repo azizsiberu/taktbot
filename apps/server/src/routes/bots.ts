@@ -214,6 +214,28 @@ export function createBotsRoutes(deps: { db: TaktDb; botsDir: string }): Hono {
       })
       .run();
 
+    // Auto-enroll newly recruited bot into #hq so @chief & the owner can mention it right away
+    const hqRoom = deps.db.select().from(rooms).where(eq(rooms.id, 'room_hq')).get();
+    if (hqRoom) {
+      let participants: string[] = [];
+      try {
+        const parsed = JSON.parse(hqRoom.participantBotIdsJson) as unknown;
+        if (Array.isArray(parsed)) {
+          participants = parsed.filter((x): x is string => typeof x === 'string');
+        }
+      } catch {
+        participants = ['bot_chief'];
+      }
+      if (!participants.includes(id)) {
+        participants.push(id);
+        deps.db
+          .update(rooms)
+          .set({ participantBotIdsJson: JSON.stringify(participants), updatedAt: now })
+          .where(eq(rooms.id, 'room_hq'))
+          .run();
+      }
+    }
+
     const created = deps.db.select().from(bots).where(eq(bots.id, id)).get();
     return c.json({ bot: created ? mapBotRow(created) : null }, 201);
   });
@@ -278,6 +300,24 @@ export function createBotsRoutes(deps: { db: TaktDb; botsDir: string }): Hono {
     }
 
     deps.db.delete(bots).where(eq(bots.id, id)).run();
+
+    const hqRoom = deps.db.select().from(rooms).where(eq(rooms.id, 'room_hq')).get();
+    if (hqRoom) {
+      try {
+        const parsed = JSON.parse(hqRoom.participantBotIdsJson) as unknown;
+        if (Array.isArray(parsed)) {
+          const filtered = parsed.filter((x): x is string => typeof x === 'string' && x !== id);
+          deps.db
+            .update(rooms)
+            .set({ participantBotIdsJson: JSON.stringify(filtered) })
+            .where(eq(rooms.id, 'room_hq'))
+            .run();
+        }
+      } catch {
+        // ignore
+      }
+    }
+
     return c.json({ deleted: true, id });
   });
 

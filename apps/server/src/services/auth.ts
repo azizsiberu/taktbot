@@ -188,6 +188,14 @@ export function createAuthMiddleware(
       return next();
     }
 
+    // Allow live connection test during first-run onboarding before an Owner exists
+    if (pathname === '/api/connection/test' && c.req.method === 'POST') {
+      const hasEnvSecret = Boolean(config.authPassword.trim() || config.authToken.trim());
+      if (getOwnerCount(db) === 0 && !hasEnvSecret) {
+        return next();
+      }
+    }
+
     const { authenticated } = resolveAuthenticatedUser(c, db, config, sessionSecret);
     if (!authenticated) {
       return c.json({ error: 'Authentication required' }, 401);

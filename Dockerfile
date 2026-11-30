@@ -1,34 +1,42 @@
-# Multi-stage production Dockerfile for Takt (non-root runtime)
+# Multi-stage production Dockerfile for Takt + built-in Antigravity CLI (agy)
 FROM node:22-bookworm-slim AS builder
 
 WORKDIR /app
 
+# Build tools for native modules (e.g. better-sqlite3 on x64 & ARM64)
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    python3 \
+    make \
+    g++ \
+  && rm -rf /var/lib/apt/lists/*
+
 # Copy workspace manifests first for layer caching
-COPY package.json pnpm-workspace.yaml tsconfig.base.json ./
+COPY package.json package-lock.json pnpm-workspace.yaml tsconfig.base.json ./
 COPY packages/shared/package.json ./packages/shared/
 COPY apps/server/package.json ./apps/server/
 COPY apps/web/package.json ./apps/web/
 
-RUN npm install
+RUN npm ci
 
 COPY packages ./packages
 COPY apps ./apps
 
 RUN npm run build
 
-# Production runtime image
+# Production runtime image (non-root with agy CLI pre-installed)
 FROM node:22-bookworm-slim AS runtime
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
     ca-certificates \
     curl \
     git \
+    openssh-client \
   && rm -rf /var/lib/apt/lists/*
 
 # Dedicated non-root user for bot workspaces & agy runs
 RUN useradd -m -s /bin/bash -u 1001 takt \
-  && mkdir -p /srv/takt/data /srv/takt/bots \
-  && chown -R takt:takt /srv/takt
+  && mkdir -p /srv/takt/data /srv/takt/bots /home/takt/.gemini /home/takt/.local/bin \
+  && chown -R takt:takt /srv/takt /home/takt
 
 WORKDIR /app
 
@@ -40,6 +48,14 @@ COPY --from=builder --chown=takt:takt /app/apps/server/package.json ./apps/serve
 COPY --from=builder --chown=takt:takt /app/apps/server/dist ./apps/server/dist
 COPY --from=builder --chown=takt:takt /app/apps/web/dist ./apps/web/dist
 
+USER takt
+
+# Install official Antigravity CLI (agy) directly inside the container
+RUN curl -fsSL https://antigravity.google/cli/install.sh | bash \
+  && /home/takt/.local/bin/agy --version
+
+ENV PATH="/home/takt/.local/bin:${PATH}"
+ENV HOME=/home/takt
 ENV NODE_ENV=production
 ENV PORT=3001
 ENV HOST=0.0.0.0
@@ -47,9 +63,8 @@ ENV TAKT_DATA_DIR=/srv/takt/data
 ENV TAKT_BOTS_DIR=/srv/takt/bots
 ENV TAKT_WEB_DIST=/app/apps/web/dist
 ENV TAKT_AGY_MODE=cli
+ENV TAKT_AGY_BIN=/home/takt/.local/bin/agy
 ENV TAKT_PRINT_TIMEOUT=300s
-
-USER takt
 
 EXPOSE 3001
 

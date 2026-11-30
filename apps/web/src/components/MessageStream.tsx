@@ -44,14 +44,14 @@ export function MessageStream({
 
   const starterPrompts = isChief
     ? [
-        'Bikinin bot @designer khusus UI/UX yang rapi dan santai',
-        'Pasangin skill security-audit ke @coder',
-        'Minta @coder audit arsitektur repo lalu oper ke @ops cek kesiapan Docker',
+        'Aku butuh bot @coder buat ngoding & review kode, dan @ops buat urus server/Docker',
+        'Bikinin tim konten: @research buat riset topik dan @writer buat nulis dokumen',
+        'Bantu aku rancang susunan tim bot AI yang pas buat kerjaan harianku',
       ]
     : isGroup
       ? [
-          '@coder cek kondisi project lalu minta @ops verifikasi container',
-          '@research bandingkan strategi caching terbaik untuk aplikasi ini',
+          'Bantu bagi tugas ke anggota grup ini dan rangkum langkah eksekusinya',
+          'Diskusikan pendekatan terbaik lalu tentukan rencana kerja paling efisien',
         ]
       : [
           `Halo ${defaultBot?.name ?? ''}, kamu bisa bantu apa aja di workspace ini?`,

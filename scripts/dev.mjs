@@ -11,6 +11,7 @@ function launch(name, args) {
     cwd: root,
     stdio: 'inherit',
     env: process.env,
+    shell: isWin,
   });
   child.on('exit', (code) => {
     if (code !== 0 && code !== null) {

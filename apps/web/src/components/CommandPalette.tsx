@@ -23,6 +23,7 @@ interface CommandPaletteProps {
   onOpenNewRoom: () => void;
   onOpenPlugins: () => void;
   onOpenUsage: () => void;
+  onOpenConnection: () => void;
   onToggleInspector: () => void;
   onCancelRun: (runId: string) => void;
 }
@@ -38,6 +39,7 @@ export function CommandPalette({
   onOpenNewRoom,
   onOpenPlugins,
   onOpenUsage,
+  onOpenConnection,
   onToggleInspector,
   onCancelRun,
 }: CommandPaletteProps) {
@@ -135,6 +137,16 @@ export function CommandPalette({
         },
       },
       {
+        id: 'action-connection',
+        group: 'Actions',
+        label: 'Koneksi agy CLI (Komputer Lokal / Server Remote SSH)',
+        hint: 'SSH / Local',
+        onSelect: () => {
+          onClose();
+          onOpenConnection();
+        },
+      },
+      {
         id: 'action-toggle-inspector',
         group: 'Actions',
         label: 'Toggle right inspector',
@@ -166,6 +178,7 @@ export function CommandPalette({
     onOpenNewRoom,
     onOpenPlugins,
     onOpenUsage,
+    onOpenConnection,
     onSelectRoom,
     onToggleInspector,
   ]);

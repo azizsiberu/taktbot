@@ -25,6 +25,13 @@ import { createRunsRoutes } from './routes/runs.js';
 import { createPluginsRoutes } from './routes/plugins.js';
 import { createModelsRoutes } from './routes/models.js';
 import { createUsageRoutes } from './routes/usage.js';
+import { createConnectionRoutes } from './routes/connection.js';
+import {
+  loadConnectionSettings,
+  mergeAndValidateConnectionSettings,
+  saveConnectionSettings,
+} from './services/connection.js';
+import type { UpdateAgyConnectionInput } from '@takt/shared';
 
 export interface TaktAppContext {
   app: Hono;
@@ -38,9 +45,9 @@ export function createTaktApp(opts: { config: ServerConfig; db: TaktDb }): TaktA
   const startedAtMs = Date.now();
   const app = new Hono();
 
+  const initialConnection = loadConnectionSettings(opts.db, opts.config);
   const runner = new AgyRunner({
-    agyBin: opts.config.agyBin,
-    requestedMode: opts.config.agyMode,
+    connection: initialConnection,
   });
   const queue = new SessionQueue();
   const streamHub = new StreamHub();
@@ -74,13 +81,28 @@ export function createTaktApp(opts: { config: ServerConfig; db: TaktDb }): TaktA
       name?: string;
       username?: string;
       password?: string;
+      connection?: UpdateAgyConnectionInput;
     };
     try {
+      let nextConnection = null;
+      if (body.connection) {
+        nextConnection = mergeAndValidateConnectionSettings(
+          runner.getSettings(),
+          body.connection
+        );
+      }
+
       const user = registerFirstOwner(opts.db, {
         name: body.name ?? '',
         username: body.username ?? '',
         password: body.password ?? '',
       });
+
+      if (nextConnection) {
+        saveConnectionSettings(opts.db, nextConnection);
+        runner.updateSettings(nextConnection);
+      }
+
       setAuthCookie(c, user.id, sessionSecret);
       return c.json({ authenticated: true, user }, 201);
     } catch (err) {
@@ -115,6 +137,7 @@ export function createTaktApp(opts: { config: ServerConfig; db: TaktDb }): TaktA
   });
 
   app.route('/api/health', createHealthRoutes({ config: opts.config, runner, startedAtMs }));
+  app.route('/api/connection', createConnectionRoutes({ db: opts.db, runner }));
   app.route('/api/bots', createBotsRoutes({ db: opts.db, botsDir: opts.config.botsDir }));
   app.route('/api/rooms', createRoomsRoutes({ db: opts.db, dispatcher, streamHub }));
   app.route('/api/runs', createRunsRoutes({ runner, streamHub }));

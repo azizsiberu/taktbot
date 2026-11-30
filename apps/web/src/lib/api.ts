@@ -1,5 +1,6 @@
 import type {
   ActiveRunInfo,
+  AgyConnectionResponse,
   AgyModelOption,
   AgyPlugin,
   AuthStatusResponse,
@@ -18,6 +19,7 @@ import type {
   SendMessageInput,
   SendMessageResponse,
   TaktSseEvent,
+  UpdateAgyConnectionInput,
   UpdateBotInput,
   UpdateRoomInput,
   UpsertSkillInput,
@@ -51,7 +53,12 @@ async function request<T>(url: string, init?: RequestInit): Promise<T> {
 export const api = {
   getAuthStatus: () => request<AuthStatusResponse>('/api/auth/status'),
 
-  setupOwner: (input: { name: string; username: string; password: string }) =>
+  setupOwner: (input: {
+    name: string;
+    username: string;
+    password: string;
+    connection?: UpdateAgyConnectionInput;
+  }) =>
     request<{ authenticated: boolean; user: AuthUser }>('/api/auth/setup', {
       method: 'POST',
       body: JSON.stringify(input),
@@ -69,6 +76,21 @@ export const api = {
     }),
 
   getHealth: () => request<HealthResponse>('/api/health'),
+
+  getConnection: (refresh = false) =>
+    request<AgyConnectionResponse>(`/api/connection${refresh ? '?refresh=1' : ''}`),
+
+  updateConnection: (input: UpdateAgyConnectionInput) =>
+    request<AgyConnectionResponse>('/api/connection', {
+      method: 'PATCH',
+      body: JSON.stringify(input),
+    }),
+
+  testConnection: (input?: UpdateAgyConnectionInput) =>
+    request<AgyConnectionResponse>('/api/connection/test', {
+      method: 'POST',
+      body: JSON.stringify(input ?? {}),
+    }),
 
   getBots: () => request<{ bots: Bot[] }>('/api/bots'),
 
