@@ -8,6 +8,22 @@
   Self-hosted, mobile-friendly multi-bot workspace where every AI specialist has its own isolated directory, persona rules, skills, MCP servers, model selection, and persistent <code>agy</code> conversation memory — led by a built-in <strong>Chief of Staff</strong> bot.
 </p>
 
+<p align="center">
+  <img src="docs/screenshots/workspace-hq.png" alt="Takt Multi-Bot Workspace (#hq)" width="100%" />
+</p>
+
+---
+
+## Screenshots
+
+| Built-in Document Viewer (`.md`, Code, Image & PDF) | Unified Extensions Studio (Plugins, MCP & Skills) |
+| :---: | :---: |
+| ![Takt Document Viewer](docs/screenshots/document-viewer.png) | ![Takt Extensions Studio](docs/screenshots/extensions-studio.png) |
+
+| 4-Step Single-Owner Onboarding Wizard |
+| :---: |
+| ![Takt Onboarding Wizard](docs/screenshots/onboarding.png) |
+
 ---
 
 ## Highlights
