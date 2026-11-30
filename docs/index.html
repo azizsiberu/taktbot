@@ -1,0 +1,929 @@
+<!DOCTYPE html>
+<html lang="en" class="dark scroll-smooth">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Takt | Open-Source, Self-Hosted Grok Bot Alternative for Antigravity CLI</title>
+  <meta
+    name="description"
+    content="Open-source, self-hosted Grok Bot alternative powered by Google Antigravity CLI (agy). Multi-bot AI workspace with a Chief of Staff orchestrator, isolated .agents/ workspaces, MCP & skills studio, inline document viewer, and single-owner auth."
+  />
+  <meta property="og:title" content="Takt | Open-Source Grok Bot Alternative" />
+  <meta
+    property="og:description"
+    content="Self-hosted multi-bot AI workspace powered by Google Antigravity CLI (agy). Led by Chief of Staff with isolated bot workspaces, MCP/skills, and built-in document viewer."
+  />
+  <meta property="og:image" content="https://azizsiberu.github.io/taktbot/screenshots/workspace-hq.png" />
+  <meta property="og:type" content="website" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&family=Space+Grotesk:wght@600;700&display=swap"
+    rel="stylesheet"
+  />
+  <style>
+    :root {
+      --bg: #0a0a0a;
+      --surface: #121212;
+      --surface-2: #171717;
+      --surface-3: #1f1f1f;
+      --border: rgba(255, 255, 255, 0.09);
+      --border-strong: rgba(255, 255, 255, 0.16);
+      --text: #f4f4f4;
+      --muted: #9a9a9a;
+      --dim: #6e6e6e;
+      --accent: #4285f4;
+      --accent-hover: #5a97f7;
+      --green: #34a853;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      line-height: 1.6;
+      -webkit-font-smoothing: antialiased;
+      overflow-x: hidden;
+    }
+
+    .font-display {
+      font-family: 'Space Grotesk', 'Inter', sans-serif;
+      letter-spacing: -0.025em;
+    }
+
+    .font-mono {
+      font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+    }
+
+    a {
+      color: inherit;
+      text-decoration: none;
+    }
+
+    .container {
+      width: 100%;
+      max-width: 1100px;
+      margin: 0 auto;
+      padding: 0 20px;
+    }
+
+    /* Subtle top radial glow */
+    .hero-glow {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 0;
+      background:
+        radial-gradient(640px 360px at 50% -60px, rgba(66, 133, 244, 0.14), transparent 70%),
+        radial-gradient(480px 300px at 85% 18%, rgba(139, 126, 200, 0.08), transparent 70%);
+    }
+
+    /* Header */
+    header {
+      position: sticky;
+      top: 0;
+      z-index: 40;
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      background: rgba(10, 10, 10, 0.78);
+      border-bottom: 1px solid var(--border);
+    }
+
+    .nav {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      height: 62px;
+      gap: 16px;
+    }
+
+    .brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      font-weight: 700;
+      font-size: 17px;
+    }
+
+    .brand img {
+      width: 24px;
+      height: 24px;
+      border-radius: 6px;
+    }
+
+    .nav-links {
+      display: flex;
+      align-items: center;
+      gap: 24px;
+      font-size: 13.5px;
+      color: var(--muted);
+    }
+
+    .nav-links a:hover {
+      color: var(--text);
+    }
+
+    .nav-actions {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      padding: 9px 16px;
+      border-radius: 999px;
+      font-size: 13.5px;
+      font-weight: 500;
+      border: 1px solid transparent;
+      cursor: pointer;
+      transition: all 0.16s ease;
+    }
+
+    .btn-primary {
+      background: var(--accent);
+      color: #fff;
+    }
+
+    .btn-primary:hover {
+      background: var(--accent-hover);
+      transform: translateY(-1px);
+    }
+
+    .btn-ghost {
+      background: var(--surface-2);
+      border-color: var(--border);
+      color: var(--text);
+    }
+
+    .btn-ghost:hover {
+      border-color: var(--border-strong);
+      background: var(--surface-3);
+    }
+
+    /* Main content */
+    main {
+      position: relative;
+      z-index: 1;
+    }
+
+    /* Hero */
+    .hero {
+      padding: 72px 0 56px;
+      text-align: center;
+    }
+
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 14px;
+      border-radius: 999px;
+      border: 1px solid rgba(66, 133, 244, 0.34);
+      background: rgba(66, 133, 244, 0.1);
+      color: #8ac4ff;
+      font-size: 12px;
+      font-weight: 500;
+    }
+
+    .pill-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--green);
+      box-shadow: 0 0 10px rgba(52, 168, 83, 0.8);
+    }
+
+    .hero h1 {
+      margin: 22px auto 0;
+      max-width: 820px;
+      font-size: clamp(34px, 5.4vw, 58px);
+      line-height: 1.08;
+      font-weight: 700;
+      background: linear-gradient(180deg, #ffffff 35%, #a8b3c4 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+
+    .hero-sub {
+      margin: 18px auto 0;
+      max-width: 660px;
+      font-size: clamp(15px, 1.8vw, 17.5px);
+      color: var(--muted);
+    }
+
+    .hero-ctas {
+      margin-top: 28px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: center;
+      gap: 12px;
+    }
+
+    .hero-ctas .btn {
+      padding: 11px 22px;
+      font-size: 14px;
+    }
+
+    /* Hero quick-install bar */
+    .install-bar {
+      margin: 28px auto 0;
+      max-width: 680px;
+      border-radius: 14px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      overflow: hidden;
+      text-align: left;
+    }
+
+    .install-tabs {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      border-bottom: 1px solid var(--border);
+      padding: 6px 10px;
+      background: #101010;
+      gap: 8px;
+    }
+
+    .install-tab-group {
+      display: flex;
+      gap: 4px;
+    }
+
+    .tab-btn {
+      background: transparent;
+      border: 0;
+      color: var(--muted);
+      font-size: 12px;
+      font-weight: 500;
+      padding: 5px 11px;
+      border-radius: 7px;
+      cursor: pointer;
+      transition: all 0.14s ease;
+    }
+
+    .tab-btn:hover {
+      color: var(--text);
+    }
+
+    .tab-btn.active {
+      background: var(--surface-3);
+      color: var(--text);
+    }
+
+    .copy-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      color: #d4d4d4;
+      border-radius: 7px;
+      padding: 4px 10px;
+      font-size: 11.5px;
+      cursor: pointer;
+      transition: all 0.14s ease;
+    }
+
+    .copy-btn:hover {
+      border-color: var(--border-strong);
+      color: #fff;
+    }
+
+    .install-code {
+      padding: 14px 16px;
+      font-size: 12.5px;
+      color: #d8e8ff;
+      overflow-x: auto;
+      white-space: nowrap;
+    }
+
+    /* Framed screenshot */
+    .frame {
+      margin-top: 40px;
+      border-radius: 16px;
+      border: 1px solid var(--border-strong);
+      background: var(--surface);
+      overflow: hidden;
+      box-shadow:
+        0 28px 80px rgba(0, 0, 0, 0.65),
+        0 0 0 1px rgba(255, 255, 255, 0.04) inset;
+    }
+
+    .frame-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 10px 14px;
+      background: #141414;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .frame-dots {
+      display: flex;
+      gap: 7px;
+    }
+
+    .frame-dots span {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: #2b2b2b;
+    }
+
+    .frame-url {
+      font-size: 11.5px;
+      color: var(--dim);
+    }
+
+    .frame img {
+      display: block;
+      width: 100%;
+      height: auto;
+    }
+
+    /* Section shared */
+    section {
+      padding: 64px 0;
+    }
+
+    .section-head {
+      text-align: center;
+      max-width: 680px;
+      margin: 0 auto 36px;
+    }
+
+    .eyebrow {
+      font-size: 11.5px;
+      text-transform: uppercase;
+      letter-spacing: 0.1em;
+      color: #7cc8ff;
+      margin-bottom: 10px;
+    }
+
+    .section-head h2 {
+      font-size: clamp(26px, 3.4vw, 36px);
+      line-height: 1.15;
+    }
+
+    .section-head p {
+      margin-top: 10px;
+      color: var(--muted);
+      font-size: 15px;
+    }
+
+    /* Interactive Gallery */
+    .gallery-tabs {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 8px;
+      margin-bottom: 20px;
+    }
+
+    .gallery-tab {
+      padding: 8px 15px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--muted);
+      font-size: 13px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+
+    .gallery-tab:hover {
+      border-color: var(--border-strong);
+      color: var(--text);
+    }
+
+    .gallery-tab.active {
+      border-color: rgba(66, 133, 244, 0.65);
+      background: rgba(66, 133, 244, 0.14);
+      color: #fff;
+    }
+
+    .gallery-caption {
+      margin-top: 14px;
+      text-align: center;
+      font-size: 13.5px;
+      color: var(--muted);
+    }
+
+    /* Features Grid */
+    .grid-3 {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 16px;
+    }
+
+    .card {
+      border-radius: 14px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      padding: 22px;
+      transition: border-color 0.16s ease, transform 0.16s ease;
+    }
+
+    .card:hover {
+      border-color: var(--border-strong);
+      transform: translateY(-2px);
+    }
+
+    .card-icon {
+      width: 36px;
+      height: 36px;
+      border-radius: 10px;
+      background: rgba(66, 133, 244, 0.12);
+      border: 1px solid rgba(66, 133, 244, 0.25);
+      color: #8ac4ff;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      margin-bottom: 14px;
+      font-size: 16px;
+    }
+
+    .card h3 {
+      font-size: 16px;
+      font-weight: 600;
+      margin-bottom: 8px;
+    }
+
+    .card p {
+      font-size: 13.5px;
+      color: var(--muted);
+      line-height: 1.55;
+    }
+
+    /* Deploy Grid */
+    .deploy-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 16px;
+    }
+
+    .deploy-card {
+      border-radius: 14px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .deploy-card h3 {
+      font-size: 15.5px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .badge {
+      font-size: 10.5px;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: rgba(52, 168, 83, 0.14);
+      color: #8be0a4;
+      font-weight: 500;
+    }
+
+    .code-box {
+      background: #0b0b0b;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px;
+      font-size: 11.5px;
+      color: #d8e8ff;
+      overflow-x: auto;
+      line-height: 1.6;
+      flex: 1;
+    }
+
+    /* Footer */
+    footer {
+      border-top: 1px solid var(--border);
+      padding: 36px 0 48px;
+      color: var(--dim);
+      font-size: 13px;
+    }
+
+    .footer-inner {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+    }
+
+    .disclaimer {
+      margin-top: 18px;
+      font-size: 12px;
+      line-height: 1.6;
+      color: #666;
+      max-width: 820px;
+    }
+
+    @media (max-width: 900px) {
+      .grid-3,
+      .deploy-grid {
+        grid-template-columns: 1fr;
+      }
+      .nav-links {
+        display: none;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="hero-glow" aria-hidden="true"></div>
+
+  <header>
+    <div class="container nav">
+      <a href="#" class="brand font-display">
+        <img src="./favicon.svg" alt="Takt logo" />
+        <span>Takt</span>
+      </a>
+
+      <nav class="nav-links">
+        <a href="#tour">Screenshots</a>
+        <a href="#features">Features</a>
+        <a href="#quickstart">Quick Start</a>
+        <a href="https://github.com/azizsiberu/taktbot#api--sse-reference" target="_blank" rel="noopener">API Docs</a>
+      </nav>
+
+      <div class="nav-actions">
+        <a
+          href="https://github.com/azizsiberu/taktbot"
+          target="_blank"
+          rel="noopener"
+          class="btn btn-ghost"
+        >
+          GitHub
+        </a>
+        <a href="#quickstart" class="btn btn-primary">Deploy Now</a>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <!-- Hero -->
+    <section class="hero">
+      <div class="container">
+        <div class="pill">
+          <span class="pill-dot"></span>
+          <span>Open-Source, Self-Hosted Grok Bot Alternative</span>
+        </div>
+
+        <h1 class="font-display">
+          Your personal multi-bot AI workspace, powered by Antigravity CLI.
+        </h1>
+
+        <p class="hero-sub">
+          Takt gives every AI specialist its own isolated workspace, rules, skills, MCP servers,
+          model picker, and persistent memory. Led by a built-in Chief of Staff bot that recruits
+          your team on demand.
+        </p>
+
+        <div class="hero-ctas">
+          <a href="#quickstart" class="btn btn-primary">Get Started in 2 Minutes</a>
+          <a
+            href="https://github.com/azizsiberu/taktbot"
+            target="_blank"
+            rel="noopener"
+            class="btn btn-ghost"
+          >
+            Star on GitHub
+          </a>
+        </div>
+
+        <!-- Quick Copy Install Bar -->
+        <div class="install-bar">
+          <div class="install-tabs">
+            <div class="install-tab-group" role="tablist">
+              <button type="button" class="tab-btn active" data-install="docker">Docker (All-in-One)</button>
+              <button type="button" class="tab-btn" data-install="windows">Windows PC</button>
+              <button type="button" class="tab-btn" data-install="vps">Linux VPS</button>
+            </div>
+            <button type="button" class="copy-btn font-mono" id="heroCopyBtn">Copy</button>
+          </div>
+          <div class="install-code font-mono" id="heroInstallCmd">
+            docker compose up -d --build &amp;&amp; docker compose exec -it takt agy
+          </div>
+        </div>
+
+        <!-- Hero Screenshot -->
+        <div class="frame">
+          <div class="frame-bar">
+            <div class="frame-dots"><span></span><span></span><span></span></div>
+            <div class="frame-url font-mono">takt · #hq (Chief of Staff)</div>
+            <div style="width: 44px"></div>
+          </div>
+          <img
+            src="./screenshots/workspace-hq.png"
+            alt="Takt multi-bot workspace showing Chief of Staff, specialist bots, tool traces, document chip, and inline model picker"
+          />
+        </div>
+      </div>
+    </section>
+
+    <!-- Interactive Screenshots Tour -->
+    <section id="tour">
+      <div class="container">
+        <div class="section-head">
+          <div class="eyebrow font-mono">Interface Tour</div>
+          <h2 class="font-display">Built for daily agent workflows</h2>
+          <p>
+            Clean dark UI inspired by modern chat workspaces, with native previews, one-click
+            extensions, and zero clutter from day one.
+          </p>
+        </div>
+
+        <div class="gallery-tabs" role="tablist">
+          <button type="button" class="gallery-tab active" data-shot="viewer">
+            Built-in Document Viewer
+          </button>
+          <button type="button" class="gallery-tab" data-shot="extensions">
+            Extensions Studio (MCP &amp; Skills)
+          </button>
+          <button type="button" class="gallery-tab" data-shot="onboarding">
+            4-Step Onboarding Wizard
+          </button>
+          <button type="button" class="gallery-tab" data-shot="hq">
+            Chief of Staff &amp; #hq
+          </button>
+        </div>
+
+        <div class="frame" style="margin-top: 0">
+          <div class="frame-bar">
+            <div class="frame-dots"><span></span><span></span><span></span></div>
+            <div class="frame-url font-mono" id="galleryUrl">takt · Document Viewer</div>
+            <div style="width: 44px"></div>
+          </div>
+          <img
+            id="galleryImg"
+            src="./screenshots/document-viewer.png"
+            alt="Takt Document Viewer previewing a rendered Markdown report"
+          />
+        </div>
+        <p class="gallery-caption" id="galleryCaption">
+          Click any workspace file link in chat or the right inspector to preview Markdown, code,
+          images, and PDFs inline with Raw toggle, Copy, and Download buttons.
+        </p>
+      </div>
+    </section>
+
+    <!-- Core Features -->
+    <section id="features">
+      <div class="container">
+        <div class="section-head">
+          <div class="eyebrow font-mono">Why Takt</div>
+          <h2 class="font-display">Everything you need in one self-hosted stack</h2>
+          <p>
+            No external database server required. Runs on Node.js + SQLite WAL and streams directly
+            from the official Antigravity CLI.
+          </p>
+        </div>
+
+        <div class="grid-3">
+          <article class="card">
+            <div class="card-icon">★</div>
+            <h3>Chief-First Onboarding</h3>
+            <p>
+              Fresh workspaces start cleanly with only <code>@chief</code>. Tell Chief of Staff
+              what bots you need in plain chat and it recruits them via <code>takt-control</code>
+              MCP automatically.
+            </p>
+          </article>
+
+          <article class="card">
+            <div class="card-icon">⇄</div>
+            <h3>Multi-Bot Auto-Relay</h3>
+            <p>
+              Mention peer bots in group rooms to trigger automatic handoffs with configurable hop
+              limits, code-block filtering, and bounce protection streamed live over SSE.
+            </p>
+          </article>
+
+          <article class="card">
+            <div class="card-icon">📄</div>
+            <h3>Inline Document Viewer</h3>
+            <p>
+              Read generated Markdown briefs, code files, images, and PDFs directly inside Takt
+              with Preview/Raw switching, Copy, and on-demand Download.
+            </p>
+          </article>
+
+          <article class="card">
+            <div class="card-icon">⚡</div>
+            <h3>Inline Model Picker &amp; Quotas</h3>
+            <p>
+              Switch between Gemini 4, Flash, Claude, and GPT models directly from the chat
+              composer, and track live <code>agy /usage</code> limits alongside per-bot token logs.
+            </p>
+          </article>
+
+          <article class="card">
+            <div class="card-icon">🧩</div>
+            <h3>Unified Extensions Studio</h3>
+            <p>
+              Install global <code>agy</code> plugins (Google Workspace, Cloudflare, Chrome
+              DevTools) and configure per-bot MCP servers and <code>SKILL.md</code> files from one
+              modal.
+            </p>
+          </article>
+
+          <article class="card">
+            <div class="card-icon">🔒</div>
+            <h3>Single-Owner Security</h3>
+            <p>
+              The first visitor completes a guided 4-step wizard to register the Owner account
+              (<code>scrypt</code> hashed), permanently locking signup afterwards.
+            </p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- Quick Start -->
+    <section id="quickstart">
+      <div class="container">
+        <div class="section-head">
+          <div class="eyebrow font-mono">Quick Start</div>
+          <h2 class="font-display">Run on Docker, Windows PC, or Linux VPS</h2>
+          <p>
+            Install Takt on the same machine as <code>agy</code> CLI for zero-SSH local execution,
+            or spin up the all-in-one Docker container with <code>agy</code> pre-installed.
+          </p>
+        </div>
+
+        <div class="deploy-grid">
+          <div class="deploy-card">
+            <h3>
+              <span>Docker Compose</span>
+              <span class="badge">All-in-One</span>
+            </h3>
+            <pre class="code-box font-mono">git clone https://github.com/azizsiberu/taktbot.git
+cd taktbot
+docker compose up -d --build
+docker compose exec -it takt agy</pre>
+            <p style="font-size: 12.5px; color: var(--muted)">
+              Includes Node 22, Takt, and <code>agy</code> CLI with persistent volumes for SQLite,
+              bot workspaces, and Google OAuth credentials.
+            </p>
+          </div>
+
+          <div class="deploy-card">
+            <h3>
+              <span>Windows PC</span>
+              <span class="badge">PowerShell</span>
+            </h3>
+            <pre class="code-box font-mono">irm https://antigravity.google/cli/install.ps1 | iex
+agy
+git clone https://github.com/azizsiberu/taktbot.git
+cd taktbot
+npm.cmd install &amp;&amp; npm.cmd run build
+npm.cmd run start</pre>
+            <p style="font-size: 12.5px; color: var(--muted)">
+              Open <code>http://localhost:3001</code> to complete the 4-step onboarding wizard.
+            </p>
+          </div>
+
+          <div class="deploy-card">
+            <h3>
+              <span>Linux VPS</span>
+              <span class="badge">Node + PM2</span>
+            </h3>
+            <pre class="code-box font-mono">curl -fsSL https://antigravity.google/cli/install.sh | bash
+export PATH="$HOME/.local/bin:$PATH"
+agy
+git clone https://github.com/azizsiberu/taktbot.git
+cd taktbot &amp;&amp; npm install &amp;&amp; npm run build
+pm2 start apps/server/dist/index.js --name takt</pre>
+            <p style="font-size: 12.5px; color: var(--muted)">
+              Place behind Caddy, Nginx HTTPS, or Tailscale for private access from desktop and
+              mobile.
+            </p>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="container">
+      <div class="footer-inner">
+        <div class="brand font-display" style="font-size: 15px">
+          <img src="./favicon.svg" alt="Takt logo" style="width: 20px; height: 20px" />
+          <span>Takt</span>
+        </div>
+        <div style="display: flex; gap: 18px; font-size: 13px">
+          <a href="https://github.com/azizsiberu/taktbot" target="_blank" rel="noopener">GitHub Repository</a>
+          <a href="https://github.com/azizsiberu/taktbot/issues" target="_blank" rel="noopener">Issues</a>
+          <a href="https://antigravity.google/docs" target="_blank" rel="noopener">Antigravity CLI Docs</a>
+        </div>
+      </div>
+      <p class="disclaimer">
+        Disclaimer: Takt is an independent, unofficial, single-owner self-hosted UI built around
+        the official Google Antigravity CLI (<code>agy -p --output-format stream-json</code>). It
+        is not affiliated with or endorsed by Google. Do not redistribute personal account quotas
+        as a shared multi-user service, and always comply with the Google Antigravity Terms of
+        Service.
+      </p>
+    </div>
+  </footer>
+
+  <script>
+    const INSTALL_CMDS = {
+      docker: 'docker compose up -d --build && docker compose exec -it takt agy',
+      windows: 'irm https://antigravity.google/cli/install.ps1 | iex && agy',
+      vps: 'curl -fsSL https://antigravity.google/cli/install.sh | bash && agy'
+    };
+
+    const heroCmdEl = document.getElementById('heroInstallCmd');
+    const heroCopyBtn = document.getElementById('heroCopyBtn');
+    let currentInstallKey = 'docker';
+
+    document.querySelectorAll('.tab-btn[data-install]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        currentInstallKey = btn.dataset.install;
+        document.querySelectorAll('.tab-btn[data-install]').forEach((b) => b.classList.remove('active'));
+        btn.classList.add('active');
+        heroCmdEl.textContent = INSTALL_CMDS[currentInstallKey];
+      });
+    });
+
+    heroCopyBtn.addEventListener('click', async () => {
+      try {
+        await navigator.clipboard.writeText(INSTALL_CMDS[currentInstallKey]);
+        heroCopyBtn.textContent = 'Copied!';
+        setTimeout(() => {
+          heroCopyBtn.textContent = 'Copy';
+        }, 1600);
+      } catch {
+        // ignore clipboard failure
+      }
+    });
+
+    const SHOTS = {
+      viewer: {
+        src: './screenshots/document-viewer.png',
+        url: 'takt · Document Viewer',
+        alt: 'Takt Document Viewer rendering a Markdown brief with Preview, Raw, Copy, and Download actions',
+        caption: 'Click any workspace file link in chat or the right inspector to preview Markdown, code, images, and PDFs inline with Raw toggle, Copy, and Download buttons.'
+      },
+      extensions: {
+        src: './screenshots/extensions-studio.png',
+        url: 'takt · Extensions Studio',
+        alt: 'Takt Extensions Studio showing Google Workspace plugins, MCP servers, and Skills',
+        caption: 'Install official agy plugins (Gmail, Drive, Docs, Sheets, Calendar, Cloudflare, Chrome DevTools) and manage per-bot MCP servers and skills in one place.'
+      },
+      onboarding: {
+        src: './screenshots/onboarding.png',
+        url: 'takt · 4-Step Onboarding Wizard',
+        alt: 'Takt 4-step single-owner onboarding wizard',
+        caption: 'Guided first-run setup: claim your single-owner account, pick Windows/Linux/Docker/SSH, copy install commands, and test live agy CLI status.'
+      },
+      hq: {
+        src: './screenshots/workspace-hq.png',
+        url: 'takt · #hq (Chief of Staff)',
+        alt: 'Takt main #hq workspace with Chief of Staff, specialist bots, tool traces, and inline model picker',
+        caption: 'Chat-first multi-bot workspace with Reply-First streaming, collapsible tool traces, clickable document chips, and an inline composer model picker.'
+      }
+    };
+
+    const galleryImg = document.getElementById('galleryImg');
+    const galleryUrl = document.getElementById('galleryUrl');
+    const galleryCaption = document.getElementById('galleryCaption');
+
+    document.querySelectorAll('.gallery-tab[data-shot]').forEach((tab) => {
+      tab.addEventListener('click', () => {
+        const shot = SHOTS[tab.dataset.shot];
+        if (!shot) return;
+        document.querySelectorAll('.gallery-tab[data-shot]').forEach((t) => t.classList.remove('active'));
+        tab.classList.add('active');
+        galleryImg.src = shot.src;
+        galleryImg.alt = shot.alt;
+        galleryUrl.textContent = shot.url;
+        galleryCaption.textContent = shot.caption;
+      });
+    });
+  </script>
+</body>
+</html>

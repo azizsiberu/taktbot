@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <rect width="64" height="64" rx="14" fill="#0A0A0A"/>
+  <rect x="3" y="3" width="58" height="58" rx="11.5" stroke="#FFFFFF" stroke-opacity="0.14" stroke-width="2"/>
+  <!-- Three precision tempo bars -->
+  <rect x="17" y="24" width="4" height="22" rx="2" fill="#F4F4F4" fill-opacity="0.45"/>
+  <rect x="30" y="16" width="4" height="32" rx="2" fill="#F4F4F4"/>
+  <rect x="43" y="22" width="4" height="24" rx="2" fill="#F4F4F4" fill-opacity="0.45"/>
+  <!-- Signal beat dot (Framer Blue) -->
+  <circle cx="32" cy="24" r="5" fill="#0099FF"/>
+</svg>
