@@ -6,9 +6,11 @@ import {
   Code2,
   Copy,
   Download,
+  ExternalLink,
   Eye,
   FileCode2,
   FileText,
+  Globe,
   Image as ImageIcon,
   Loader2,
   X,
@@ -90,8 +92,20 @@ export function FileViewerModal({
   };
 
   const displayName = file?.name || label || filePath;
-  const HeaderIcon =
-    file?.kind === 'image' ? ImageIcon : file?.kind === 'code' ? FileCode2 : FileText;
+  const isHtmlFile = Boolean(
+    file && (file.language === 'html' || /\.html?$/i.test(file.name)) && file.content !== null
+  );
+  const isSvgFile = Boolean(file && /\.svg$/i.test(file.name));
+  const supportsPreviewToggle = Boolean(file && (file.kind === 'markdown' || isHtmlFile));
+  const isFullBleedHtmlPreview = isHtmlFile && viewMode === 'preview';
+
+  const HeaderIcon = isHtmlFile
+    ? Globe
+    : file?.kind === 'image' || isSvgFile
+      ? ImageIcon
+      : file?.kind === 'code'
+        ? FileCode2
+        : FileText;
 
   return (
     <div
@@ -108,7 +122,9 @@ export function FileViewerModal({
         animate={{ opacity: 1, scale: 1, y: 0 }}
         exit={{ opacity: 0, scale: 0.97, y: 8 }}
         transition={{ type: 'spring', stiffness: 450, damping: 36 }}
-        className="flex h-[88dvh] w-full max-w-[880px] flex-col overflow-hidden rounded-[14px] border border-[rgba(255,255,255,0.14)] bg-[#121212] shadow-2xl"
+        className={`flex h-[88dvh] w-full flex-col overflow-hidden rounded-[14px] border border-[rgba(255,255,255,0.14)] bg-[#121212] shadow-2xl ${
+          isHtmlFile ? 'max-w-[1080px]' : 'max-w-[880px]'
+        }`}
       >
         {/* Header */}
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[rgba(255,255,255,0.08)] bg-[#141414] px-4 py-3 sm:px-5">
@@ -128,7 +144,7 @@ export function FileViewerModal({
           </div>
 
           <div className="flex shrink-0 items-center gap-1.5">
-            {file?.kind === 'markdown' && (
+            {supportsPreviewToggle && (
               <div className="flex items-center rounded-[7px] border border-[rgba(255,255,255,0.1)] bg-[#0E0E0E] p-0.5 font-mono-tabular text-[11px]">
                 <button
                   type="button"
@@ -152,9 +168,22 @@ export function FileViewerModal({
                   }`}
                 >
                   <Code2 className="h-3 w-3" strokeWidth={1.6} />
-                  <span>Raw</span>
+                  <span>{isHtmlFile ? 'Code' : 'Raw'}</span>
                 </button>
               </div>
+            )}
+
+            {isHtmlFile && file && (
+              <a
+                href={file.rawUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                title="Buka HTML di tab baru"
+                className="inline-flex items-center gap-1.5 rounded-[7px] border border-[rgba(255,255,255,0.1)] bg-[#181818] px-2.5 py-1.5 font-mono-tabular text-[11.5px] text-[#D4D4D4] transition-colors hover:border-[rgba(255,255,255,0.22)] hover:text-white"
+              >
+                <ExternalLink className="h-3.5 w-3.5" strokeWidth={1.6} />
+                <span className="hidden sm:inline">Open</span>
+              </a>
             )}
 
             {file?.content !== null && file?.content !== undefined && (
@@ -202,7 +231,13 @@ export function FileViewerModal({
         </div>
 
         {/* Body */}
-        <div className="flex-1 overflow-y-auto bg-[#0D0D0D] p-4 sm:p-6">
+        <div
+          className={`flex-1 bg-[#0D0D0D] ${
+            isFullBleedHtmlPreview
+              ? 'flex flex-col overflow-hidden p-0'
+              : 'overflow-y-auto p-4 sm:p-6'
+          }`}
+        >
           {loading && (
             <div className="flex h-full items-center justify-center gap-2 text-[13px] text-[#8A8A8A]">
               <Loader2 className="h-4 w-4 animate-spin text-[#4285F4]" />
@@ -223,8 +258,14 @@ export function FileViewerModal({
           {!loading && file && (
             <>
               {file.truncated && (
-                <div className="mb-4 flex items-center justify-between gap-2 rounded-[8px] border border-[rgba(251,188,4,0.3)] bg-[rgba(251,188,4,0.08)] px-3 py-2 text-[12px] text-[#FDE69E]">
-                  <span>File lebih besar dari 1 MB — preview dipotong. Gunakan tombol Download untuk melihat file utuh.</span>
+                <div
+                  className={`flex items-center justify-between gap-2 border border-[rgba(251,188,4,0.3)] bg-[rgba(251,188,4,0.08)] px-3 py-2 text-[12px] text-[#FDE69E] ${
+                    isFullBleedHtmlPreview ? 'border-x-0 border-t-0' : 'mb-4 rounded-[8px]'
+                  }`}
+                >
+                  <span>
+                    File lebih besar dari 1 MB — preview dipotong. Gunakan tombol Download untuk melihat file utuh.
+                  </span>
                 </div>
               )}
 
@@ -243,10 +284,29 @@ export function FileViewerModal({
                 )
               )}
 
-              {(file.kind === 'code' || file.kind === 'text') && file.content !== null && (
+              {isHtmlFile && file.content !== null && (
+                viewMode === 'preview' ? (
+                  <iframe
+                    srcDoc={file.content}
+                    title={file.name}
+                    sandbox="allow-scripts allow-forms allow-popups allow-modals"
+                    className="h-full w-full flex-1 border-0 bg-white"
+                  />
+                ) : (
+                  <div className="mx-auto max-w-[920px]">
+                    <MarkdownRenderer
+                      content={`\`\`\`html\n${file.content}\n\`\`\``}
+                      defaultCodeOnly
+                    />
+                  </div>
+                )
+              )}
+
+              {!isHtmlFile && (file.kind === 'code' || file.kind === 'text') && file.content !== null && (
                 <div className="mx-auto max-w-[820px]">
                   <MarkdownRenderer
                     content={`\`\`\`${file.language || 'text'}\n${file.content}\n\`\`\``}
+                    defaultCodeOnly
                   />
                 </div>
               )}
