@@ -6,6 +6,7 @@ import * as schema from './schema.js';
 import type {
   Bot,
   Message,
+  MessageAttachment,
   MessageSegment,
   PermissionMode,
   Room,
@@ -90,6 +91,7 @@ export function createDatabase(dbPath: string): { db: TaktDb; sqlite: Database.D
       reply_to_message_id TEXT,
       relay_hop INTEGER NOT NULL DEFAULT 0,
       content_md TEXT NOT NULL DEFAULT '',
+      attachments_json TEXT NOT NULL DEFAULT '[]',
       thoughts TEXT,
       traces_json TEXT NOT NULL DEFAULT '[]',
       segments_json TEXT NOT NULL DEFAULT '[]',
@@ -120,6 +122,17 @@ export function createDatabase(dbPath: string): { db: TaktDb; sqlite: Database.D
       room_id TEXT PRIMARY KEY REFERENCES rooms(id) ON DELETE CASCADE,
       last_read_at TEXT NOT NULL
     );
+
+    CREATE TABLE IF NOT EXISTS room_attachments (
+      id TEXT PRIMARY KEY,
+      room_id TEXT NOT NULL REFERENCES rooms(id) ON DELETE CASCADE,
+      name TEXT NOT NULL,
+      mime_type TEXT NOT NULL,
+      size_bytes INTEGER NOT NULL,
+      kind TEXT NOT NULL,
+      disk_path TEXT NOT NULL,
+      created_at TEXT NOT NULL
+    );
   `);
 
   const readCursor = new Date().toISOString();
@@ -144,6 +157,7 @@ export function createDatabase(dbPath: string): { db: TaktDb; sqlite: Database.D
   ensureColumn(sqlite, 'messages', 'segments_json', "TEXT NOT NULL DEFAULT '[]'");
   ensureColumn(sqlite, 'messages', 'reply_to_message_id', 'TEXT');
   ensureColumn(sqlite, 'messages', 'completed_at', 'TEXT');
+  ensureColumn(sqlite, 'messages', 'attachments_json', "TEXT NOT NULL DEFAULT '[]'");
 
   const db = drizzle(sqlite, { schema });
   return { db, sqlite };
@@ -206,6 +220,14 @@ export function mapMessageRow(row: schema.MessageRow): Message {
     segments = [];
   }
 
+  let attachments: MessageAttachment[] = [];
+  try {
+    const parsed = JSON.parse(row.attachmentsJson ?? '[]');
+    if (Array.isArray(parsed)) attachments = parsed;
+  } catch {
+    attachments = [];
+  }
+
   let usage: TokenUsage | null = null;
   if (row.usageJson) {
     try {
@@ -230,6 +252,7 @@ export function mapMessageRow(row: schema.MessageRow): Message {
     replyToMessageId: row.replyToMessageId ?? null,
     relayHop: Number(row.relayHop ?? 0),
     contentMd: row.contentMd,
+    attachments,
     thoughts: row.thoughts,
     traces,
     segments,

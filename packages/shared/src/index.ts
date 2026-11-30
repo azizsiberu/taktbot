@@ -283,6 +283,17 @@ export interface CreateSecretRequestInput {
   wait?: boolean;
 }
 
+export type AttachmentKind = 'image' | 'video' | 'audio' | 'pdf' | 'file';
+
+export interface MessageAttachment {
+  id: string;
+  name: string;
+  mimeType: string;
+  sizeBytes: number;
+  kind: AttachmentKind;
+  url: string;
+}
+
 export interface Message {
   id: string;
   roomId: string;
@@ -293,6 +304,7 @@ export interface Message {
   replyToMessageId?: string | null;
   relayHop: number;
   contentMd: string;
+  attachments?: MessageAttachment[];
   thoughts: string | null;
   traces: ToolTraceItem[];
   segments: MessageSegment[];
@@ -432,6 +444,7 @@ export interface SendMessageInput {
   content: string;
   targetBotIds?: string[];
   replyToMessageId?: string | null;
+  attachmentIds?: string[];
 }
 
 export interface SendMessageResponse {

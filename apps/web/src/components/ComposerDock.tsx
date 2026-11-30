@@ -1,10 +1,16 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowRight,
   AtSign,
   Check,
   ChevronDown,
+  File as FileIcon,
+  FileText,
+  Film,
+  Loader2,
+  Music,
   Package,
+  Paperclip,
   Plus,
   Reply,
   Shield,
@@ -17,10 +23,40 @@ import type {
   AgyModelOption,
   Bot,
   Message,
+  MessageAttachment,
   PermissionMode,
   Room,
 } from '@takt/shared';
 import { BotAvatar } from './BotAvatar';
+
+function formatBytes(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  const kb = bytes / 1024;
+  if (kb < 1024) return `${kb < 10 ? kb.toFixed(1) : Math.round(kb)} KB`;
+  const mb = kb / 1024;
+  return `${mb.toFixed(1)} MB`;
+}
+
+function buildPastedFileName(file: File, index: number): string {
+  if (file.name && file.name !== 'image.png' && file.name !== 'blob') {
+    return file.name;
+  }
+  const extByMime: Record<string, string> = {
+    'image/png': 'png',
+    'image/jpeg': 'jpg',
+    'image/webp': 'webp',
+    'image/gif': 'gif',
+    'image/svg+xml': 'svg',
+    'application/pdf': 'pdf',
+    'video/mp4': 'mp4',
+    'video/webm': 'webm',
+    'audio/mpeg': 'mp3',
+    'audio/wav': 'wav',
+  };
+  const ext = extByMime[file.type] || 'bin';
+  const stamp = new Date().toISOString().replace(/[-:T.Z]/g, '').slice(0, 14);
+  return `paste-${stamp}${index > 0 ? `-${index + 1}` : ''}.${ext}`;
+}
 
 interface ComposerDockProps {
   room: Room | null;
@@ -33,13 +69,16 @@ interface ComposerDockProps {
   onCancelReply?: () => void;
   focusTrigger?: number;
   disableAutoFocus?: boolean;
-  onSend: (content: string) => void;
+  onSend: (content: string, attachmentIds?: string[]) => void;
+  onUploadFiles?: (files: File[]) => Promise<MessageAttachment[]>;
   onCancelRun: (runId: string) => void;
   onSelectModel: (botId: string, model: string | null) => Promise<void> | void;
   onOpenExtensions: () => void;
   onToggleInspector: () => void;
   externalDraft?: string | null;
   onClearExternalDraft?: () => void;
+  droppedFiles?: File[] | null;
+  onClearDroppedFiles?: () => void;
 }
 
 const PERMISSION_LABEL: Record<PermissionMode, string> = {
@@ -61,19 +100,65 @@ export function ComposerDock({
   focusTrigger = 0,
   disableAutoFocus = false,
   onSend,
+  onUploadFiles,
   onCancelRun,
   onSelectModel,
   onOpenExtensions,
   onToggleInspector,
   externalDraft,
   onClearExternalDraft,
+  droppedFiles,
+  onClearDroppedFiles,
 }: ComposerDockProps) {
   const [value, setValue] = useState('');
+  const [attachments, setAttachments] = useState<MessageAttachment[]>([]);
+  const [uploading, setUploading] = useState(false);
+  const [uploadError, setUploadError] = useState<string | null>(null);
+  const [dragActive, setDragActive] = useState(false);
   const [mentionIdx, setMentionIdx] = useState(0);
   const [actionsOpen, setActionsOpen] = useState(false);
   const [modelMenuOpen, setModelMenuOpen] = useState(false);
   const [updatingModel, setUpdatingModel] = useState(false);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  // Reset pending attachments when switching rooms
+  useEffect(() => {
+    setAttachments([]);
+    setUploadError(null);
+  }, [room?.id]);
+
+  const handleFilesSelected = useCallback(
+    async (rawFiles: File[]) => {
+      if (!room || !onUploadFiles || rawFiles.length === 0) return;
+      setUploadError(null);
+      setUploading(true);
+      try {
+        const normalized = rawFiles.map((file, idx) => {
+          const betterName = buildPastedFileName(file, idx);
+          if (betterName !== file.name) {
+            return new File([file], betterName, { type: file.type });
+          }
+          return file;
+        });
+        const uploaded = await onUploadFiles(normalized);
+        setAttachments((prev) => [...prev, ...uploaded].slice(0, 10));
+        requestAnimationFrame(() => textareaRef.current?.focus());
+      } catch (err) {
+        setUploadError(err instanceof Error ? err.message : 'Gagal mengunggah file');
+      } finally {
+        setUploading(false);
+      }
+    },
+    [room, onUploadFiles]
+  );
+
+  useEffect(() => {
+    if (droppedFiles && droppedFiles.length > 0) {
+      void handleFilesSelected(droppedFiles);
+      onClearDroppedFiles?.();
+    }
+  }, [droppedFiles, handleFilesSelected, onClearDroppedFiles]);
 
   // Instant autofocus whenever user selects a bot/room or closes a modal
   useEffect(() => {
@@ -164,10 +249,31 @@ export function ComposerDock({
 
   const submit = () => {
     const trimmed = value.trim();
-    if (!trimmed || !room || sending) return;
-    onSend(trimmed);
+    if ((!trimmed && attachments.length === 0) || !room || sending || uploading) return;
+    const ids = attachments.map((a) => a.id);
+    onSend(trimmed, ids.length > 0 ? ids : undefined);
     setValue('');
+    setAttachments([]);
+    setUploadError(null);
     requestAnimationFrame(() => textareaRef.current?.focus());
+  };
+
+  const handlePaste = (e: React.ClipboardEvent<HTMLTextAreaElement>) => {
+    if (!onUploadFiles || !room) return;
+    const items = Array.from(e.clipboardData?.items ?? []);
+    const pastedFiles: File[] = [];
+    for (const item of items) {
+      if (item.kind === 'file') {
+        const f = item.getAsFile();
+        if (f) pastedFiles.push(f);
+      }
+    }
+    if (pastedFiles.length === 0) return;
+    const plainText = e.clipboardData?.getData('text/plain') ?? '';
+    if (!plainText.trim()) {
+      e.preventDefault();
+    }
+    void handleFilesSelected(pastedFiles);
   };
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
@@ -206,8 +312,8 @@ export function ComposerDock({
     }
   };
 
-  const isDisabled = !room || sending;
-  const canSend = Boolean(value.trim()) && !isDisabled;
+  const isDisabled = !room || sending || uploading;
+  const canSend = (Boolean(value.trim()) || attachments.length > 0) && !isDisabled;
 
   const placeholderText =
     room?.id === 'room_hq'
@@ -264,6 +370,19 @@ export function ComposerDock({
           <>
             <div className="fixed inset-0 z-20" onClick={() => setActionsOpen(false)} />
             <div className="absolute bottom-full left-0 z-30 mb-2 w-56 overflow-hidden rounded-[14px] border border-[rgba(255,255,255,0.12)] bg-[#181818] p-1 shadow-2xl">
+              {onUploadFiles && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setActionsOpen(false);
+                    fileInputRef.current?.click();
+                  }}
+                  className="flex w-full items-center gap-2.5 rounded-[10px] px-3 py-2 text-left text-[13px] text-[#E8E8E8] transition-colors hover:bg-[#262626]"
+                >
+                  <Paperclip className="h-4 w-4 text-[#8BE0A4]" strokeWidth={1.6} />
+                  <span>Lampirkan File / Gambar</span>
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => {
@@ -358,8 +477,51 @@ export function ComposerDock({
           </>
         )}
 
+        {/* Hidden Multi-File Picker */}
+        <input
+          ref={fileInputRef}
+          type="file"
+          multiple
+          className="hidden"
+          onChange={(e) => {
+            const list = Array.from(e.target.files ?? []);
+            e.target.value = '';
+            if (list.length > 0) {
+              void handleFilesSelected(list);
+            }
+          }}
+        />
+
         {/* Antigravity-Desktop-Style Two-Row Composer Card */}
-        <div className="overflow-hidden rounded-[22px] border border-[rgba(255,255,255,0.1)] bg-[#171717] transition-colors focus-within:border-[rgba(255,255,255,0.22)]">
+        <div
+          onDragOver={(e) => {
+            if (!onUploadFiles || !room) return;
+            if (e.dataTransfer?.types?.includes('Files')) {
+              e.preventDefault();
+              setDragActive(true);
+            }
+          }}
+          onDragLeave={(e) => {
+            if (e.currentTarget === e.target || !e.currentTarget.contains(e.relatedTarget as Node)) {
+              setDragActive(false);
+            }
+          }}
+          onDrop={(e) => {
+            setDragActive(false);
+            if (!onUploadFiles || !room) return;
+            const list = Array.from(e.dataTransfer?.files ?? []);
+            if (list.length > 0) {
+              e.preventDefault();
+              e.stopPropagation();
+              void handleFilesSelected(list);
+            }
+          }}
+          className={`overflow-hidden rounded-[22px] border bg-[#171717] transition-colors ${
+            dragActive
+              ? 'border-[#0099FF] bg-[#141D26] ring-1 ring-[rgba(0,153,255,0.35)]'
+              : 'border-[rgba(255,255,255,0.1)] focus-within:border-[rgba(255,255,255,0.22)]'
+          }`}
+        >
           {/* Quoted Reply Preview Bar */}
           {replyTo && (
             <div className="flex items-center justify-between gap-2.5 border-b border-[rgba(255,255,255,0.07)] bg-[#131313] px-3.5 py-2">
@@ -403,6 +565,87 @@ export function ComposerDock({
             </div>
           )}
 
+          {/* Attachment Preview Strip */}
+          {(attachments.length > 0 || uploading || uploadError) && (
+            <div className="border-b border-[rgba(255,255,255,0.06)] bg-[#131313] px-3.5 py-2.5">
+              <div className="flex flex-wrap items-center gap-2">
+                {attachments.map((att) =>
+                  att.kind === 'image' ? (
+                    <div
+                      key={att.id}
+                      className="group relative h-14 w-14 shrink-0 overflow-hidden rounded-[10px] border border-[rgba(255,255,255,0.12)] bg-[#0D0D0D]"
+                      title={`${att.name} (${formatBytes(att.sizeBytes)})`}
+                    >
+                      <img
+                        src={att.url}
+                        alt={att.name}
+                        className="h-full w-full object-cover"
+                      />
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setAttachments((prev) => prev.filter((item) => item.id !== att.id))
+                        }
+                        title="Hapus lampiran"
+                        aria-label={`Remove ${att.name}`}
+                        className="absolute top-1 right-1 flex h-4.5 w-4.5 items-center justify-center rounded-full bg-black/75 text-white opacity-90 transition-opacity hover:bg-black"
+                      >
+                        <X className="h-3 w-3" strokeWidth={2} />
+                      </button>
+                    </div>
+                  ) : (
+                    <div
+                      key={att.id}
+                      className="flex max-w-[210px] items-center gap-2 rounded-[10px] border border-[rgba(255,255,255,0.1)] bg-[#1B1B1B] px-2.5 py-1.5"
+                    >
+                      <span className="shrink-0 text-[#8AC4FF]">
+                        {att.kind === 'video' ? (
+                          <Film className="h-4 w-4" strokeWidth={1.6} />
+                        ) : att.kind === 'audio' ? (
+                          <Music className="h-4 w-4" strokeWidth={1.6} />
+                        ) : att.kind === 'pdf' ? (
+                          <FileText className="h-4 w-4 text-[#E68A87]" strokeWidth={1.6} />
+                        ) : (
+                          <FileIcon className="h-4 w-4" strokeWidth={1.6} />
+                        )}
+                      </span>
+                      <div className="min-w-0 flex-1">
+                        <div className="truncate text-[12px] font-medium text-[#EAEAEA]">
+                          {att.name}
+                        </div>
+                        <div className="font-mono-tabular text-[10px] text-[#7A7A7A]">
+                          {formatBytes(att.sizeBytes)}
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setAttachments((prev) => prev.filter((item) => item.id !== att.id))
+                        }
+                        title="Hapus lampiran"
+                        aria-label={`Remove ${att.name}`}
+                        className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[#7A7A7A] transition-colors hover:bg-[#2A2A2A] hover:text-white"
+                      >
+                        <X className="h-3 w-3" strokeWidth={1.8} />
+                      </button>
+                    </div>
+                  )
+                )}
+
+                {uploading && (
+                  <div className="inline-flex items-center gap-1.5 rounded-[10px] border border-[rgba(255,255,255,0.08)] bg-[#1B1B1B] px-2.5 py-1.5 text-[12px] text-[#A6A6A6]">
+                    <Loader2 className="h-3.5 w-3.5 animate-spin text-[#0099FF]" />
+                    <span>Mengunggah…</span>
+                  </div>
+                )}
+              </div>
+
+              {uploadError && (
+                <p className="mt-1.5 text-[11.5px] text-[#E68A87]">{uploadError}</p>
+              )}
+            </div>
+          )}
+
           {/* Top Row: Text Input */}
           <div className="px-4 pt-3 pb-1">
             <textarea
@@ -411,13 +654,20 @@ export function ComposerDock({
               value={value}
               onChange={(e) => setValue(e.target.value)}
               onKeyDown={handleKeyDown}
+              onPaste={handlePaste}
               disabled={!room}
-              placeholder={placeholderText}
+              placeholder={
+                dragActive
+                  ? 'Lepas file atau gambar di sini…'
+                  : attachments.length > 0
+                    ? 'Tambah catatan atau langsung tekan Enter untuk kirim…'
+                    : placeholderText
+              }
               className="max-h-[160px] min-h-[28px] w-full resize-none bg-transparent text-[14.5px] leading-[1.5] text-[#F4F4F4] placeholder-[#6B6B6B] focus:outline-none"
             />
           </div>
 
-          {/* Bottom Toolbar: + | Model Picker ... Permission | Stop / Send */}
+          {/* Bottom Toolbar: + | Attach | Model Picker ... Permission | Stop / Send */}
           <div className="flex items-center justify-between gap-2 px-2.5 pt-1 pb-2.5">
             <div className="flex min-w-0 items-center gap-1.5">
               <button
@@ -432,6 +682,19 @@ export function ComposerDock({
               >
                 <Plus className="h-4 w-4" strokeWidth={1.75} />
               </button>
+
+              {onUploadFiles && (
+                <button
+                  type="button"
+                  disabled={!room || uploading}
+                  onClick={() => fileInputRef.current?.click()}
+                  title="Lampirkan file atau gambar (bisa juga Paste Ctrl+V / Drag & Drop)"
+                  aria-label="Attach file or image"
+                  className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#222222] text-[#BDBDBD] transition-colors hover:bg-[#2C2C2C] hover:text-[#F4F4F4] disabled:opacity-40"
+                >
+                  <Paperclip className="h-4 w-4" strokeWidth={1.7} />
+                </button>
+              )}
 
               {activeBot && (
                 <button

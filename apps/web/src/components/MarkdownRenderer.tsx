@@ -1,11 +1,169 @@
 import { useEffect, useState } from 'react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
-import { Check, Code2, Copy, ExternalLink, Eye, FileText } from 'lucide-react';
+import {
+  Check,
+  Code2,
+  Copy,
+  Download,
+  ExternalLink,
+  Eye,
+  FileText,
+  Film,
+  Music,
+  PlaySquare,
+} from 'lucide-react';
 import { highlightCode } from '../lib/shiki';
+import { ImageLightbox } from './ImageLightbox';
 
 const FILE_EXT_REGEX =
-  /\.(md|markdown|mdx|txt|log|json|jsonc|csv|tsv|yml|yaml|toml|xml|html|htm|css|scss|js|jsx|ts|tsx|mjs|cjs|py|go|rs|java|c|cpp|h|php|rb|sh|bash|ps1|sql|pdf|png|jpg|jpeg|webp|gif|svg|diff|ini)$/i;
+  /\.(md|markdown|mdx|txt|log|json|jsonc|csv|tsv|yml|yaml|toml|xml|html|htm|css|scss|js|jsx|ts|tsx|mjs|cjs|py|go|rs|java|c|cpp|h|php|rb|sh|bash|ps1|sql|pdf|png|jpg|jpeg|webp|gif|svg|avif|bmp|mp4|webm|mov|m4v|ogv|mp3|wav|ogg|m4a|aac|flac|opus|diff|ini)$/i;
+
+const VIDEO_EXT_REGEX = /\.(mp4|webm|mov|m4v|ogv)(\?.*)?$/i;
+const AUDIO_EXT_REGEX = /\.(mp3|wav|ogg|m4a|aac|flac|opus)(\?.*)?$/i;
+
+interface RichEmbedSpec {
+  provider: string;
+  embedUrl: string;
+  aspectClass: string;
+}
+
+export function resolveRichEmbedUrl(rawHref: string | undefined): RichEmbedSpec | null {
+  if (!rawHref) return null;
+  let parsed: URL;
+  try {
+    parsed = new URL(rawHref);
+  } catch {
+    return null;
+  }
+  if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return null;
+  const host = parsed.hostname.replace(/^www\./, '').toLowerCase();
+
+  // YouTube (watch, youtu.be, shorts, embed)
+  if (host === 'youtube.com' || host === 'm.youtube.com' || host === 'youtu.be') {
+    let videoId: string | null = null;
+    if (host === 'youtu.be') {
+      videoId = parsed.pathname.split('/').filter(Boolean)[0] ?? null;
+    } else if (parsed.pathname === '/watch') {
+      videoId = parsed.searchParams.get('v');
+    } else if (parsed.pathname.startsWith('/shorts/') || parsed.pathname.startsWith('/embed/')) {
+      videoId = parsed.pathname.split('/').filter(Boolean)[1] ?? null;
+    }
+    if (videoId && /^[A-Za-z0-9_-]{6,20}$/.test(videoId)) {
+      return {
+        provider: 'YouTube',
+        embedUrl: `https://www.youtube-nocookie.com/embed/${videoId}`,
+        aspectClass: 'aspect-video',
+      };
+    }
+  }
+
+  // Vimeo
+  if (host === 'vimeo.com') {
+    const id = parsed.pathname.split('/').filter(Boolean)[0];
+    if (id && /^\d+$/.test(id)) {
+      return {
+        provider: 'Vimeo',
+        embedUrl: `https://player.vimeo.com/video/${id}`,
+        aspectClass: 'aspect-video',
+      };
+    }
+  }
+
+  // Loom
+  if (host === 'loom.com' && parsed.pathname.startsWith('/share/')) {
+    const id = parsed.pathname.split('/').filter(Boolean)[1];
+    if (id && /^[A-Za-z0-9]+$/.test(id)) {
+      return {
+        provider: 'Loom',
+        embedUrl: `https://www.loom.com/embed/${id}`,
+        aspectClass: 'aspect-video',
+      };
+    }
+  }
+
+  // Figma
+  if (
+    host === 'figma.com' &&
+    /^\/(file|design|proto|board|deck)\//.test(parsed.pathname)
+  ) {
+    return {
+      provider: 'Figma',
+      embedUrl: `https://www.figma.com/embed?embed_host=takt&url=${encodeURIComponent(rawHref)}`,
+      aspectClass: 'h-[380px]',
+    };
+  }
+
+  // Spotify
+  if (host === 'open.spotify.com' && /^\/(track|album|playlist|episode)\//.test(parsed.pathname)) {
+    return {
+      provider: 'Spotify',
+      embedUrl: `https://open.spotify.com/embed${parsed.pathname}`,
+      aspectClass: 'h-[152px]',
+    };
+  }
+
+  return null;
+}
+
+function buildWorkspaceRawUrl(botId: string, fileRef: string, download = false): string {
+  return `/api/bots/${encodeURIComponent(botId)}/files/raw?path=${encodeURIComponent(fileRef)}${
+    download ? '&download=1' : ''
+  }`;
+}
+
+function EmbedCard({
+  spec,
+  href,
+  label,
+}: {
+  spec: RichEmbedSpec;
+  href: string;
+  label: string;
+}) {
+  const [expanded, setExpanded] = useState(true);
+  return (
+    <span className="my-2.5 block overflow-hidden rounded-[12px] border border-[rgba(255,255,255,0.1)] bg-[#101010]">
+      <span className="flex items-center justify-between gap-2 border-b border-[rgba(255,255,255,0.07)] bg-[#141414] px-3 py-1.5">
+        <span className="flex min-w-0 items-center gap-1.5 text-[11.5px] text-[#C8C8C8]">
+          <PlaySquare className="h-3.5 w-3.5 shrink-0 text-[#7CC8FF]" strokeWidth={1.6} />
+          <span className="font-medium text-[#F4F4F4]">{spec.provider}</span>
+          {label && label !== href && (
+            <span className="truncate text-[#8A8A8A]">· {label}</span>
+          )}
+        </span>
+        <span className="flex shrink-0 items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => setExpanded((v) => !v)}
+            className="rounded px-1.5 py-0.5 font-mono-tabular text-[10.5px] text-[#9A9A9A] transition-colors hover:bg-[#222222] hover:text-white"
+          >
+            {expanded ? 'Tutup' : 'Tampilkan'}
+          </button>
+          <a
+            href={href}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 font-mono-tabular text-[10.5px] text-[#7CC8FF] transition-colors hover:bg-[#222222]"
+          >
+            <span>Buka</span>
+            <ExternalLink className="h-3 w-3" strokeWidth={1.6} />
+          </a>
+        </span>
+      </span>
+      {expanded && (
+        <iframe
+          src={spec.embedUrl}
+          title={`${spec.provider} embed`}
+          allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+          allowFullScreen
+          sandbox="allow-scripts allow-same-origin allow-popups allow-presentation"
+          className={`block w-full border-0 bg-black ${spec.aspectClass}`}
+        />
+      )}
+    </span>
+  );
+}
 
 function extractTextFromChildren(node: React.ReactNode): string {
   if (typeof node === 'string' || typeof node === 'number') return String(node);
@@ -212,13 +370,19 @@ function CodeBlock({
 
 export function MarkdownRenderer({
   content,
+  botId = '_any',
   onOpenFile,
   defaultCodeOnly = false,
 }: {
   content: string;
+  botId?: string;
   onOpenFile?: (fileRef: string, label?: string) => void;
   defaultCodeOnly?: boolean;
 }) {
+  const [lightbox, setLightbox] = useState<{ src: string; alt?: string; downloadUrl?: string } | null>(
+    null
+  );
+
   return (
     <div className="takt-prose">
       <ReactMarkdown
@@ -227,6 +391,34 @@ export function MarkdownRenderer({
         components={{
           pre({ children }) {
             return <>{children}</>;
+          },
+          img({ src, alt }) {
+            const rawSrc = (src ?? '').trim();
+            if (!rawSrc) return null;
+            const isRemoteOrData = /^(https?:|data:image\/|\/api\/)/i.test(rawSrc);
+            const resolvedSrc = isRemoteOrData ? rawSrc : buildWorkspaceRawUrl(botId, rawSrc, false);
+            const downloadUrl = isRemoteOrData ? rawSrc : buildWorkspaceRawUrl(botId, rawSrc, true);
+
+            return (
+              <span className="my-2.5 inline-block max-w-full">
+                <button
+                  type="button"
+                  onClick={() => setLightbox({ src: resolvedSrc, alt: alt || rawSrc, downloadUrl })}
+                  title="Klik untuk memperbesar gambar"
+                  className="group relative block overflow-hidden rounded-[12px] border border-[rgba(255,255,255,0.1)] bg-[#0D0D0D] text-left transition-colors hover:border-[rgba(255,255,255,0.25)]"
+                >
+                  <img
+                    src={resolvedSrc}
+                    alt={alt || 'Embedded image'}
+                    loading="lazy"
+                    className="block max-h-[420px] max-w-full object-contain"
+                  />
+                </button>
+                {alt && (
+                  <span className="mt-1 block text-[11.5px] text-[#8A8A8A]">{alt}</span>
+                )}
+              </span>
+            );
           },
           code({ className, children }) {
             const match = /language-([\w-]+)/.exec(className || '');
@@ -241,18 +433,103 @@ export function MarkdownRenderer({
             const label = extractTextFromChildren(children);
             const fileRef = onOpenFile ? resolveWorkspaceLinkRef(href, label) : null;
 
-            if (fileRef && onOpenFile) {
+            // Workspace video / audio inline player
+            if (fileRef) {
+              if (VIDEO_EXT_REGEX.test(fileRef)) {
+                const rawUrl = buildWorkspaceRawUrl(botId, fileRef, false);
+                const dlUrl = buildWorkspaceRawUrl(botId, fileRef, true);
+                return (
+                  <span className="my-2.5 block overflow-hidden rounded-[12px] border border-[rgba(255,255,255,0.1)] bg-[#0E0E0E]">
+                    <span className="flex items-center justify-between gap-2 border-b border-[rgba(255,255,255,0.07)] bg-[#141414] px-3 py-1.5 text-[11.5px] text-[#D4D4D4]">
+                      <span className="flex min-w-0 items-center gap-1.5">
+                        <Film className="h-3.5 w-3.5 shrink-0 text-[#7CC8FF]" strokeWidth={1.6} />
+                        <span className="truncate font-mono-tabular">{label || fileRef}</span>
+                      </span>
+                      <a
+                        href={dlUrl}
+                        download
+                        className="inline-flex shrink-0 items-center gap-1 rounded px-1.5 py-0.5 text-[11px] text-[#8AC4FF] hover:bg-[#222222]"
+                      >
+                        <Download className="h-3 w-3" strokeWidth={1.6} />
+                        <span>Unduh</span>
+                      </a>
+                    </span>
+                    <video
+                      src={rawUrl}
+                      controls
+                      playsInline
+                      preload="metadata"
+                      className="block max-h-[420px] w-full bg-black"
+                    />
+                  </span>
+                );
+              }
+
+              if (AUDIO_EXT_REGEX.test(fileRef)) {
+                const rawUrl = buildWorkspaceRawUrl(botId, fileRef, false);
+                const dlUrl = buildWorkspaceRawUrl(botId, fileRef, true);
+                return (
+                  <span className="my-2 block rounded-[12px] border border-[rgba(255,255,255,0.1)] bg-[#111111] p-2.5">
+                    <span className="mb-1.5 flex items-center justify-between gap-2 text-[11.5px] text-[#D4D4D4]">
+                      <span className="flex min-w-0 items-center gap-1.5">
+                        <Music className="h-3.5 w-3.5 shrink-0 text-[#8BE0A4]" strokeWidth={1.6} />
+                        <span className="truncate font-mono-tabular">{label || fileRef}</span>
+                      </span>
+                      <a
+                        href={dlUrl}
+                        download
+                        className="inline-flex shrink-0 items-center gap-1 rounded px-1.5 py-0.5 text-[11px] text-[#8AC4FF] hover:bg-[#222222]"
+                      >
+                        <Download className="h-3 w-3" strokeWidth={1.6} />
+                      </a>
+                    </span>
+                    <audio src={rawUrl} controls preload="metadata" className="block w-full" />
+                  </span>
+                );
+              }
+
+              if (onOpenFile) {
+                return (
+                  <button
+                    type="button"
+                    onClick={() => onOpenFile(fileRef, label || fileRef)}
+                    title={`Buka "${label || fileRef}" di Document Viewer`}
+                    className="mx-0.5 inline-flex items-center gap-1.5 rounded-[7px] border border-[rgba(66,133,244,0.35)] bg-[rgba(66,133,244,0.12)] px-2 py-0.5 align-baseline font-mono-tabular text-[12.5px] font-medium text-[#8AC4FF] no-underline transition-colors hover:border-[rgba(66,133,244,0.65)] hover:bg-[rgba(66,133,244,0.22)] hover:text-white"
+                  >
+                    <FileText className="h-3.5 w-3.5 shrink-0" strokeWidth={1.7} />
+                    <span className="max-w-[320px] truncate">{children}</span>
+                  </button>
+                );
+              }
+            }
+
+            // Direct remote video / audio URLs
+            if (href && /^https?:\/\//i.test(href) && VIDEO_EXT_REGEX.test(href)) {
               return (
-                <button
-                  type="button"
-                  onClick={() => onOpenFile(fileRef, label || fileRef)}
-                  title={`Buka "${label || fileRef}" di Document Viewer`}
-                  className="mx-0.5 inline-flex items-center gap-1.5 rounded-[7px] border border-[rgba(66,133,244,0.35)] bg-[rgba(66,133,244,0.12)] px-2 py-0.5 align-baseline font-mono-tabular text-[12.5px] font-medium text-[#8AC4FF] no-underline transition-colors hover:border-[rgba(66,133,244,0.65)] hover:bg-[rgba(66,133,244,0.22)] hover:text-white"
-                >
-                  <FileText className="h-3.5 w-3.5 shrink-0" strokeWidth={1.7} />
-                  <span className="max-w-[320px] truncate">{children}</span>
-                </button>
+                <span className="my-2.5 block overflow-hidden rounded-[12px] border border-[rgba(255,255,255,0.1)] bg-black">
+                  <video
+                    src={href}
+                    controls
+                    playsInline
+                    preload="metadata"
+                    className="block max-h-[420px] w-full bg-black"
+                  />
+                </span>
               );
+            }
+
+            if (href && /^https?:\/\//i.test(href) && AUDIO_EXT_REGEX.test(href)) {
+              return (
+                <span className="my-2 block rounded-[12px] border border-[rgba(255,255,255,0.1)] bg-[#111111] p-2.5">
+                  <audio src={href} controls preload="metadata" className="block w-full" />
+                </span>
+              );
+            }
+
+            // Rich third-party embeds (YouTube, Vimeo, Loom, Figma, Spotify)
+            const embedSpec = resolveRichEmbedUrl(href);
+            if (embedSpec && href) {
+              return <EmbedCard spec={embedSpec} href={href} label={label} />;
             }
 
             return (
@@ -271,6 +548,15 @@ export function MarkdownRenderer({
       >
         {content}
       </ReactMarkdown>
+
+      {lightbox && (
+        <ImageLightbox
+          src={lightbox.src}
+          alt={lightbox.alt}
+          downloadUrl={lightbox.downloadUrl}
+          onClose={() => setLightbox(null)}
+        />
+      )}
     </div>
   );
 }

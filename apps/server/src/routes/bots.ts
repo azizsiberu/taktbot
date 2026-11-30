@@ -14,6 +14,7 @@ import type { TaktDb } from '../db/index.js';
 import { mapBotRow } from '../db/index.js';
 import { bots, rooms } from '../db/schema.js';
 import { ensureRoomRead } from '../services/room-reads.js';
+import { serveFileWithRange } from '../services/attachments.js';
 import {
   deleteBotMcpServer,
   deleteBotSkill,
@@ -113,16 +114,12 @@ export function createBotsRoutes(deps: {
 
     const fileName = path.basename(resolved.absolutePath).replace(/["\r\n]/g, '_');
     const mime = getMimeTypeForFile(resolved.absolutePath);
-    const data = fs.readFileSync(resolved.absolutePath);
-
-    return new Response(data, {
-      status: 200,
-      headers: {
-        'Content-Type': mime,
-        'Content-Length': String(data.byteLength),
-        'X-Content-Type-Options': 'nosniff',
-        'Content-Disposition': `${forceDownload ? 'attachment' : 'inline'}; filename="${fileName}"`,
-      },
+    return serveFileWithRange({
+      filePath: resolved.absolutePath,
+      fileName,
+      mimeType: mime,
+      rangeHeader: c.req.header('range'),
+      forceDownload,
     });
   });
 

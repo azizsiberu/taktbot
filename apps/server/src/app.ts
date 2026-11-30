@@ -214,7 +214,10 @@ export function createTaktApp(opts: { config: ServerConfig; db: TaktDb }): TaktA
       control: { port: opts.config.port, internalToken: opts.config.internalToken },
     })
   );
-  app.route('/api/rooms', createRoomsRoutes({ db: opts.db, dispatcher, streamHub }));
+  app.route(
+    '/api/rooms',
+    createRoomsRoutes({ db: opts.db, dispatcher, streamHub, dataDir: opts.config.dataDir })
+  );
   app.route('/api/runs', createRunsRoutes({ runner, streamHub, dispatcher }));
   app.route('/api/plugins', createPluginsRoutes({ db: opts.db, runner }));
   app.route('/api/models', createModelsRoutes({ runner }));

@@ -82,6 +82,8 @@ export function App() {
   const [composerFocusTick, setComposerFocusTick] = useState(0);
   const [replyToMessage, setReplyToMessage] = useState<Message | null>(null);
   const [externalDraft, setExternalDraft] = useState<string | null>(null);
+  const [droppedFiles, setDroppedFiles] = useState<File[] | null>(null);
+  const [canvasDragOver, setCanvasDragOver] = useState(false);
 
   const activeStreamsRef = useRef<Map<string, () => void>>(new Map());
   const activeRoomIdRef = useRef<string | null>(null);
@@ -720,7 +722,7 @@ export function App() {
     };
   }, []);
 
-  const handleSendMessage = async (content: string) => {
+  const handleSendMessage = async (content: string, attachmentIds?: string[]) => {
     if (!activeRoomId) return;
     const replyTargetId = replyToMessage?.id ?? null;
     setSending(true);
@@ -728,6 +730,7 @@ export function App() {
       const res = await api.sendMessage(activeRoomId, {
         content,
         replyToMessageId: replyTargetId,
+        attachmentIds,
       });
       setReplyToMessage(null);
 
@@ -948,7 +951,36 @@ export function App() {
         onOpenCommandPalette={() => setPaletteOpen(true)}
       />
 
-      <main className="flex min-w-0 flex-1 flex-col bg-[#0A0A0A]">
+      <main
+        onDragOver={(e) => {
+          if (activeRoomId && e.dataTransfer?.types?.includes('Files')) {
+            e.preventDefault();
+            setCanvasDragOver(true);
+          }
+        }}
+        onDragLeave={(e) => {
+          if (e.currentTarget === e.target || !e.currentTarget.contains(e.relatedTarget as Node)) {
+            setCanvasDragOver(false);
+          }
+        }}
+        onDrop={(e) => {
+          setCanvasDragOver(false);
+          if (!activeRoomId) return;
+          const files = Array.from(e.dataTransfer?.files ?? []);
+          if (files.length > 0) {
+            e.preventDefault();
+            setDroppedFiles(files);
+          }
+        }}
+        className="relative flex min-w-0 flex-1 flex-col bg-[#0A0A0A]"
+      >
+        {canvasDragOver && (
+          <div className="pointer-events-none absolute inset-3 z-30 flex items-center justify-center rounded-[20px] border-2 border-dashed border-[#0099FF] bg-[rgba(10,16,24,0.82)] backdrop-blur-[2px]">
+            <div className="rounded-full border border-[rgba(0,153,255,0.4)] bg-[#111D29] px-5 py-2.5 text-[13.5px] font-medium text-[#9FD4FF] shadow-2xl">
+              Lepas file atau gambar di sini untuk melampirkan ke chat
+            </div>
+          </div>
+        )}
         <CanvasHeader
           room={activeRoom}
           botsById={botsById}
@@ -1021,13 +1053,20 @@ export function App() {
             hasPendingRoomSecret ||
             Boolean(fileViewer)
           }
-          onSend={(content) => void handleSendMessage(content)}
+          onSend={(content, attachmentIds) => void handleSendMessage(content, attachmentIds)}
+          onUploadFiles={async (files) => {
+            if (!activeRoomId) return [];
+            const res = await api.uploadRoomAttachments(activeRoomId, files);
+            return res.attachments;
+          }}
           onCancelRun={(runId) => void handleCancelRun(runId)}
           onSelectModel={(botId, model) => handleUpdateBot(botId, { model })}
           onOpenExtensions={() => setExtensionsModal({ open: true, tab: 'plugins-mcp' })}
           onToggleInspector={() => setInspectorOpen((v) => !v)}
           externalDraft={externalDraft}
           onClearExternalDraft={() => setExternalDraft(null)}
+          droppedFiles={droppedFiles}
+          onClearDroppedFiles={() => setDroppedFiles(null)}
         />
       </main>
 

@@ -1,19 +1,27 @@
+import fs from 'node:fs';
 import crypto from 'node:crypto';
 import { and, asc, desc, eq, sql } from 'drizzle-orm';
 import { Hono } from 'hono';
 import { streamSSE } from 'hono/streaming';
-import type { CreateRoomInput, Room, SendMessageInput, UpdateRoomInput } from '@takt/shared';
+import type { CreateRoomInput, MessageAttachment, Room, SendMessageInput, UpdateRoomInput } from '@takt/shared';
 import type { TaktDb } from '../db/index.js';
 import { mapBotRow, mapMessageRow, mapRoomRow } from '../db/index.js';
 import { bots, messages, roomBotSessions, rooms } from '../db/schema.js';
 import type { StreamHub } from '../runner/stream-hub.js';
 import type { MessageDispatcher } from '../services/dispatcher.js';
 import { countRoomUnread, ensureRoomRead, markRoomRead, unreadCountsByRoom } from '../services/room-reads.js';
+import {
+  getRoomAttachment,
+  MAX_ATTACHMENTS_PER_MESSAGE,
+  saveRoomAttachment,
+  serveFileWithRange,
+} from '../services/attachments.js';
 
 export function createRoomsRoutes(deps: {
   db: TaktDb;
   dispatcher: MessageDispatcher;
   streamHub: StreamHub;
+  dataDir: string;
 }): Hono {
   const app = new Hono();
 
@@ -55,9 +63,24 @@ export function createRoomsRoutes(deps: {
               .limit(1)
               .get();
 
+      let preview: string | null = lastVisibleMsg ? lastVisibleMsg.contentMd.slice(0, 120) : null;
+      if (!preview && lastMsg?.attachmentsJson) {
+        try {
+          const parsed = JSON.parse(lastMsg.attachmentsJson) as MessageAttachment[];
+          if (Array.isArray(parsed) && parsed.length > 0) {
+            preview =
+              parsed.length === 1
+                ? `[Lampiran] ${parsed[0].name}`
+                : `[${parsed.length} lampiran] ${parsed[0].name}`;
+          }
+        } catch {
+          // ignore malformed attachmentsJson
+        }
+      }
+
       return {
         ...mapped,
-        lastMessagePreview: lastVisibleMsg ? lastVisibleMsg.contentMd.slice(0, 120) : null,
+        lastMessagePreview: preview,
         lastMessageAt: lastMsg ? (lastMsg.completedAt ?? lastMsg.createdAt) : null,
         unreadCount: unreadByRoom.get(row.id) ?? 0,
         sessions: sessionsByRoom.get(row.id) ?? [],
@@ -297,19 +320,92 @@ export function createRoomsRoutes(deps: {
     });
   });
 
+  app.post('/:id/attachments', async (c) => {
+    const id = c.req.param('id');
+    const existing = deps.db.select().from(rooms).where(eq(rooms.id, id)).get();
+    if (!existing) {
+      return c.json({ error: 'Room not found' }, 404);
+    }
+
+    try {
+      const formData = await c.req.parseBody({ all: true });
+      const rawFiles: File[] = [];
+      for (const value of Object.values(formData)) {
+        if (Array.isArray(value)) {
+          for (const item of value) {
+            if (item instanceof File) rawFiles.push(item);
+          }
+        } else if (value instanceof File) {
+          rawFiles.push(value);
+        }
+      }
+
+      if (rawFiles.length === 0) {
+        return c.json({ error: 'Tidak ada file yang diunggah' }, 400);
+      }
+      if (rawFiles.length > MAX_ATTACHMENTS_PER_MESSAGE) {
+        return c.json(
+          { error: `Maksimal ${MAX_ATTACHMENTS_PER_MESSAGE} lampiran per upload` },
+          400
+        );
+      }
+
+      const saved: MessageAttachment[] = [];
+      for (const file of rawFiles) {
+        const buffer = Buffer.from(await file.arrayBuffer());
+        const att = saveRoomAttachment(deps.db, deps.dataDir, id, {
+          name: file.name || 'attachment',
+          mimeType: file.type || undefined,
+          buffer,
+        });
+        saved.push(att);
+      }
+
+      return c.json({ attachments: saved }, 201);
+    } catch (err) {
+      return c.json(
+        { error: err instanceof Error ? err.message : 'Gagal mengunggah lampiran' },
+        400
+      );
+    }
+  });
+
+  app.get('/:id/attachments/:attachmentId', (c) => {
+    const roomId = c.req.param('id');
+    const attachmentId = c.req.param('attachmentId');
+    const forceDownload = c.req.query('download') === '1';
+
+    const row = getRoomAttachment(deps.db, roomId, attachmentId);
+    if (!row || !fs.existsSync(row.diskPath)) {
+      return c.json({ error: 'Lampiran tidak ditemukan' }, 404);
+    }
+
+    return serveFileWithRange({
+      filePath: row.diskPath,
+      fileName: row.name,
+      mimeType: row.mimeType,
+      rangeHeader: c.req.header('range'),
+      forceDownload,
+    });
+  });
+
   app.post('/:id/messages', async (c) => {
     const id = c.req.param('id');
     const body = (await c.req.json()) as Partial<SendMessageInput>;
-    if (!body.content?.trim()) {
-      return c.json({ error: 'Message content is required' }, 400);
+    const attachmentIds = Array.isArray(body.attachmentIds)
+      ? body.attachmentIds.filter((x): x is string => typeof x === 'string' && x.trim().length > 0)
+      : [];
+    if (!body.content?.trim() && attachmentIds.length === 0) {
+      return c.json({ error: 'Message content or attachment is required' }, 400);
     }
 
     try {
       const result = deps.dispatcher.dispatch(
         id,
-        body.content,
+        body.content ?? '',
         body.targetBotIds,
-        body.replyToMessageId
+        body.replyToMessageId,
+        attachmentIds
       );
       return c.json(result, 201);
     } catch (err) {

@@ -76,6 +76,19 @@ export const secrets = sqliteTable('secrets', {
   updatedAt: text('updated_at').notNull(),
 });
 
+export const roomAttachments = sqliteTable('room_attachments', {
+  id: text('id').primaryKey(),
+  roomId: text('room_id')
+    .notNull()
+    .references(() => rooms.id, { onDelete: 'cascade' }),
+  name: text('name').notNull(),
+  mimeType: text('mime_type').notNull(),
+  sizeBytes: integer('size_bytes').notNull(),
+  kind: text('kind').notNull(), // 'image' | 'video' | 'audio' | 'pdf' | 'file'
+  diskPath: text('disk_path').notNull(),
+  createdAt: text('created_at').notNull(),
+});
+
 export const messages = sqliteTable('messages', {
   id: text('id').primaryKey(),
   roomId: text('room_id')
@@ -88,6 +101,7 @@ export const messages = sqliteTable('messages', {
   replyToMessageId: text('reply_to_message_id'),
   relayHop: integer('relay_hop').notNull().default(0),
   contentMd: text('content_md').notNull().default(''),
+  attachmentsJson: text('attachments_json').notNull().default('[]'),
   thoughts: text('thoughts'),
   tracesJson: text('traces_json').notNull().default('[]'),
   segmentsJson: text('segments_json').notNull().default('[]'),
@@ -106,3 +120,4 @@ export type RoomBotSessionRow = typeof roomBotSessions.$inferSelect;
 export type MessageRow = typeof messages.$inferSelect;
 export type RoomReadRow = typeof roomReads.$inferSelect;
 export type SecretRow = typeof secrets.$inferSelect;
+export type RoomAttachmentRow = typeof roomAttachments.$inferSelect;

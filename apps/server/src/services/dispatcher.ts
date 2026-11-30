@@ -3,10 +3,15 @@ import { and, desc, eq, inArray } from 'drizzle-orm';
 import type { Bot, Message, Room, SendMessageResponse, TaktSseEvent } from '@takt/shared';
 import type { TaktDb } from '../db/index.js';
 import { mapBotRow, mapMessageRow, mapRoomRow } from '../db/index.js';
-import { bots, messages, roomBotSessions, rooms } from '../db/schema.js';
+import { bots, messages, roomBotSessions, rooms, type RoomAttachmentRow } from '../db/schema.js';
 import type { AgyRunner } from '../runner/agy-runner.js';
 import type { SessionQueue } from '../runner/queue.js';
 import type { StreamHub } from '../runner/stream-hub.js';
+import {
+  resolveRoomAttachments,
+  stageAttachmentsForBot,
+  type StagedBotAttachment,
+} from './attachments.js';
 import { getPluginRuntimeEnv } from './plugin-connections.js';
 import { listSecrets, resolveSecretsForBot } from './secrets.js';
 import { inspectBotWorkspace } from './workspace.js';
@@ -237,6 +242,7 @@ export class MessageDispatcher {
     botLookup: Map<string, Bot>;
     triggeredByBot?: Bot | null;
     replyToMessage?: Message | null;
+    stagedAttachments?: StagedBotAttachment[];
     relayHop: number;
   }): string {
     const identityParts = [
@@ -268,10 +274,22 @@ export class MessageDispatcher {
         availableSecretNames.length > 0
           ? `Vault env keys already injected: ${availableSecretNames.join(', ')}`
           : '',
-        'Deliverables saved under `./workspace/` can be linked as `[file.md](workspace/file.md)` for Takt Document Viewer.',
+        'Deliverables saved under `./workspace/` can be embedded inline via `![caption](workspace/image.png)` or linked as `[file](workspace/file.mp4)` / `[doc.md](workspace/doc.md)` for Takt inline media & Document Viewer.',
       ].filter(Boolean);
 
       return `[Takt Tools Available: ${segments.join(' | ')}]`;
+    })();
+
+    const attachmentsBlock = (() => {
+      const items = opts.stagedAttachments ?? [];
+      if (items.length === 0) return '';
+      const list = items
+        .map(
+          (item) =>
+            `- ${item.name} (${item.kind}, ${item.mimeType}, ${Math.max(1, Math.round(item.sizeBytes / 1024))} KB) -> \`${item.workspaceRelPath}\``
+        )
+        .join('\n');
+      return `[User Attachments staged in your workspace — inspect images, PDFs, audio/video, or code files directly with view_file/read tools:\n${list}\n]`;
     })();
 
     const replyContextLine = (() => {
@@ -285,6 +303,10 @@ export class MessageDispatcher {
       return `[Replying to ${replySender}'s message: "${replySnippet}"]`;
     })();
 
+    const effectivePrompt =
+      opts.promptText.trim() ||
+      (attachmentsBlock ? 'Tolong lihat dan bantu proses file/gambar yang saya lampirkan.' : '');
+
     if (opts.room.type !== 'group') {
       return [
         identityLine,
@@ -293,7 +315,8 @@ export class MessageDispatcher {
         secretVaultHabit,
         '',
         replyContextLine,
-        opts.promptText,
+        attachmentsBlock,
+        effectivePrompt,
       ]
         .filter((line, idx, arr) => !(line === '' && idx > 0 && arr[idx - 1] === ''))
         .join('\n');
@@ -339,10 +362,13 @@ export class MessageDispatcher {
     if (replyContextLine) {
       parts.push(replyContextLine);
     }
+    if (attachmentsBlock) {
+      parts.push(attachmentsBlock);
+    }
     if (opts.triggeredByBot) {
-      parts.push(`Handoff message from ${opts.triggeredByBot.handle}: ${opts.promptText}`);
+      parts.push(`Handoff message from ${opts.triggeredByBot.handle}: ${effectivePrompt}`);
     } else {
-      parts.push(`Current request: ${opts.promptText}`);
+      parts.push(`Current request: ${effectivePrompt}`);
     }
 
     return parts.join('\n');
@@ -403,6 +429,7 @@ export class MessageDispatcher {
     botLookup: Map<string, Bot>;
     triggeredByBot?: Bot | null;
     replyToMessage?: Message | null;
+    attachmentRows?: RoomAttachmentRow[];
     relayHop: number;
     createdAtIso: string;
   }): { runId: string; botId: string; messageId: string; botMessage: Message } {
@@ -470,6 +497,9 @@ export class MessageDispatcher {
     });
 
     const sessionKey = `${opts.room.id}:${opts.bot.id}`;
+    const stagedAttachments = opts.attachmentRows?.length
+      ? stageAttachmentsForBot(opts.bot.cwd, opts.attachmentRows)
+      : [];
     const promptForBot = this.buildPromptWithHabits({
       room: opts.room,
       targetBot: opts.bot,
@@ -478,6 +508,7 @@ export class MessageDispatcher {
       botLookup: opts.botLookup,
       triggeredByBot: opts.triggeredByBot,
       replyToMessage: opts.replyToMessage,
+      stagedAttachments,
       relayHop: opts.relayHop,
     });
 
@@ -703,7 +734,8 @@ export class MessageDispatcher {
     roomId: string,
     content: string,
     explicitTargetIds?: string[],
-    replyToMessageId?: string | null
+    replyToMessageId?: string | null,
+    attachmentIds?: string[]
   ): SendMessageResponse {
     const roomRow = this.db.select().from(rooms).where(eq(rooms.id, roomId)).get();
     if (!roomRow) {
@@ -711,8 +743,13 @@ export class MessageDispatcher {
     }
     const room = mapRoomRow(roomRow);
     const trimmed = content.trim();
-    if (!trimmed) {
-      throw new Error('Message content cannot be empty');
+    const { attachments, rows: attachmentRows } = resolveRoomAttachments(
+      this.db,
+      roomId,
+      attachmentIds ?? []
+    );
+    if (!trimmed && attachments.length === 0) {
+      throw new Error('Message content or attachment is required');
     }
 
     // Clear any orphaned streaming/queued bubbles in this room before dispatching a new turn
@@ -765,6 +802,7 @@ export class MessageDispatcher {
         replyToMessageId: replyToMessage?.id ?? null,
         relayHop: 0,
         contentMd: trimmed,
+        attachmentsJson: JSON.stringify(attachments),
         thoughts: null,
         tracesJson: '[]',
         usageJson: null,
@@ -791,6 +829,7 @@ export class MessageDispatcher {
       replyToMessageId: replyToMessage?.id ?? null,
       relayHop: 0,
       contentMd: trimmed,
+      attachments,
       thoughts: null,
       traces: [],
       segments: [],
@@ -818,6 +857,7 @@ export class MessageDispatcher {
         botLookup,
         triggeredByBot: null,
         replyToMessage,
+        attachmentRows,
         relayHop: 0,
         createdAtIso: new Date(now.getTime() + idx + 1).toISOString(),
       })

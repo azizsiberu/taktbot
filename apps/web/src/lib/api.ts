@@ -14,6 +14,7 @@ import type {
   HealthResponse,
   McpServerConfig,
   Message,
+  MessageAttachment,
   ModelsResponse,
   PluginsResponse,
   Room,
@@ -237,6 +238,32 @@ export const api = {
       method: 'POST',
       body: JSON.stringify(input),
     }),
+
+  uploadRoomAttachments: async (
+    roomId: string,
+    files: File[]
+  ): Promise<{ attachments: MessageAttachment[] }> => {
+    const formData = new FormData();
+    for (const file of files) {
+      formData.append('files', file, file.name || 'attachment');
+    }
+    const res = await fetch(`/api/rooms/${encodeURIComponent(roomId)}/attachments`, {
+      method: 'POST',
+      credentials: 'include',
+      body: formData,
+    });
+    if (!res.ok) {
+      let errText = `${res.status} ${res.statusText}`;
+      try {
+        const data = (await res.json()) as { error?: string };
+        if (data.error) errText = data.error;
+      } catch {
+        // ignore json parse error
+      }
+      throw new Error(errText);
+    }
+    return res.json() as Promise<{ attachments: MessageAttachment[] }>;
+  },
 
   resetRoomSession: (roomId: string, botId?: string) =>
     request<{ reset: boolean }>(`/api/rooms/${encodeURIComponent(roomId)}/reset`, {

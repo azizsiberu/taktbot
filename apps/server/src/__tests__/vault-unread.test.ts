@@ -11,6 +11,12 @@ import { StreamHub } from '../runner/stream-hub.js';
 import { countRoomUnread, markRoomRead } from '../services/room-reads.js';
 import { SecretRequestHub } from '../services/secret-requests.js';
 import {
+  resolveRoomAttachments,
+  saveRoomAttachment,
+  serveFileWithRange,
+  stageAttachmentsForBot,
+} from '../services/attachments.js';
+import {
   createSecret,
   decryptSecret,
   encryptSecret,
@@ -239,6 +245,62 @@ describe('interactive secret request vault', () => {
       hub.resolveSkipped(skipReq.id);
       const skipped = await skipWait;
       assert.equal(skipped.status, 'skipped');
+    } finally {
+      sqlite.close();
+      fs.rmSync(tmp, { recursive: true, force: true });
+    }
+  });
+});
+
+describe('room attachments and range streaming', () => {
+  it('stores room attachments, stages copies into bot workspace, and serves HTTP Range', async () => {
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'takt-att-'));
+    const botDir = path.join(tmp, 'bot-alpha');
+    const { db, sqlite } = createDatabase(path.join(tmp, 'takt.db'));
+    try {
+      db.insert(rooms)
+        .values({
+          id: 'room_media',
+          title: 'media',
+          type: 'direct',
+          defaultBotId: null,
+          participantBotIdsJson: '[]',
+          autoRelay: false,
+          maxRelayHops: 0,
+          createdAt: '2026-01-01T00:00:00.000Z',
+          updatedAt: '2026-01-01T00:00:00.000Z',
+        })
+        .run();
+
+      const payload = Buffer.from('0123456789abcdef', 'utf8');
+      const saved = saveRoomAttachment(db, tmp, 'room_media', {
+        name: 'demo clip.mp4',
+        mimeType: 'video/mp4',
+        buffer: payload,
+      });
+
+      assert.equal(saved.kind, 'video');
+      assert.equal(saved.name, 'demo-clip.mp4');
+      assert.equal(saved.sizeBytes, 16);
+
+      const resolved = resolveRoomAttachments(db, 'room_media', [saved.id]);
+      assert.equal(resolved.attachments.length, 1);
+
+      const staged = stageAttachmentsForBot(botDir, resolved.rows);
+      assert.equal(staged.length, 1);
+      assert.ok(staged[0].workspaceRelPath.startsWith('workspace/uploads/'));
+      const stagedDisk = path.join(botDir, staged[0].workspaceRelPath);
+      assert.equal(fs.readFileSync(stagedDisk, 'utf8'), '0123456789abcdef');
+
+      const partial = serveFileWithRange({
+        filePath: resolved.rows[0].diskPath,
+        fileName: saved.name,
+        mimeType: saved.mimeType,
+        rangeHeader: 'bytes=4-9',
+      });
+      assert.equal(partial.status, 206);
+      assert.equal(partial.headers.get('content-range'), 'bytes 4-9/16');
+      assert.equal(await partial.text(), '456789');
     } finally {
       sqlite.close();
       fs.rmSync(tmp, { recursive: true, force: true });

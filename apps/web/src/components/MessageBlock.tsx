@@ -1,9 +1,172 @@
-import { CornerDownRight, Reply } from 'lucide-react';
-import type { Bot, Message, ToolTraceItem } from '@takt/shared';
+import { useState } from 'react';
+import {
+  CornerDownRight,
+  Download,
+  ExternalLink,
+  File as FileIcon,
+  FileText,
+  Music,
+  Reply,
+} from 'lucide-react';
+import type { Bot, Message, MessageAttachment, ToolTraceItem } from '@takt/shared';
 import { formatClock, formatDuration, formatTokens } from '../lib/format';
 import { BotAvatar } from './BotAvatar';
 import { ExecutionTrace } from './ExecutionTrace';
-import { MarkdownRenderer } from './MarkdownRenderer';
+import { ImageLightbox } from './ImageLightbox';
+import { MarkdownRenderer, resolveRichEmbedUrl } from './MarkdownRenderer';
+
+function formatAttachmentBytes(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  const kb = bytes / 1024;
+  if (kb < 1024) return `${kb < 10 ? kb.toFixed(1) : Math.round(kb)} KB`;
+  return `${(kb / 1024).toFixed(1)} MB`;
+}
+
+function extractFirstEmbedUrl(text: string): { url: string; spec: NonNullable<ReturnType<typeof resolveRichEmbedUrl>> } | null {
+  const matches = text.match(/https?:\/\/[^\s<>()]+/g);
+  if (!matches) return null;
+  for (const raw of matches) {
+    const cleaned = raw.replace(/[.,!?;:]+$/, '');
+    const spec = resolveRichEmbedUrl(cleaned);
+    if (spec) return { url: cleaned, spec };
+  }
+  return null;
+}
+
+function AttachmentGallery({
+  attachments,
+  alignRight,
+  onOpenImage,
+}: {
+  attachments: MessageAttachment[];
+  alignRight?: boolean;
+  onOpenImage: (att: MessageAttachment) => void;
+}) {
+  if (attachments.length === 0) return null;
+  const images = attachments.filter((a) => a.kind === 'image');
+  const others = attachments.filter((a) => a.kind !== 'image');
+
+  return (
+    <div className={`flex flex-col gap-2 ${alignRight ? 'items-end' : 'items-start'}`}>
+      {images.length > 0 && (
+        <div
+          className={`grid gap-1.5 ${
+            images.length === 1 ? 'grid-cols-1' : 'grid-cols-2'
+          } max-w-[440px]`}
+        >
+          {images.map((img) => (
+            <button
+              key={img.id}
+              type="button"
+              onClick={() => onOpenImage(img)}
+              title={`${img.name} — klik untuk memperbesar`}
+              className="group relative overflow-hidden rounded-[14px] border border-[rgba(255,255,255,0.12)] bg-[#141414] transition-colors hover:border-[rgba(255,255,255,0.28)]"
+            >
+              <img
+                src={img.url}
+                alt={img.name}
+                loading="lazy"
+                className={`block w-full object-cover ${
+                  images.length === 1 ? 'max-h-[320px] min-h-[120px]' : 'h-[160px]'
+                }`}
+              />
+            </button>
+          ))}
+        </div>
+      )}
+
+      {others.map((att) => {
+        if (att.kind === 'video') {
+          return (
+            <div
+              key={att.id}
+              className="w-full max-w-[460px] overflow-hidden rounded-[14px] border border-[rgba(255,255,255,0.12)] bg-[#121212]"
+            >
+              <video
+                src={att.url}
+                controls
+                playsInline
+                preload="metadata"
+                className="block max-h-[320px] w-full bg-black"
+              />
+              <div className="flex items-center justify-between gap-2 px-3 py-1.5 text-[11.5px] text-[#BDBDBD]">
+                <span className="truncate font-mono-tabular">{att.name}</span>
+                <a
+                  href={`${att.url}?download=1`}
+                  download={att.name}
+                  className="inline-flex shrink-0 items-center gap-1 text-[#7CC8FF] hover:underline"
+                >
+                  <Download className="h-3 w-3" strokeWidth={1.6} />
+                  <span>{formatAttachmentBytes(att.sizeBytes)}</span>
+                </a>
+              </div>
+            </div>
+          );
+        }
+
+        if (att.kind === 'audio') {
+          return (
+            <div
+              key={att.id}
+              className="w-full max-w-[360px] rounded-[14px] border border-[rgba(255,255,255,0.12)] bg-[#181818] p-2.5"
+            >
+              <div className="mb-1.5 flex items-center justify-between gap-2 text-[11.5px] text-[#D4D4D4]">
+                <span className="flex min-w-0 items-center gap-1.5">
+                  <Music className="h-3.5 w-3.5 shrink-0 text-[#8BE0A4]" strokeWidth={1.6} />
+                  <span className="truncate font-mono-tabular">{att.name}</span>
+                </span>
+                <span className="shrink-0 font-mono-tabular text-[10.5px] text-[#7A7A7A]">
+                  {formatAttachmentBytes(att.sizeBytes)}
+                </span>
+              </div>
+              <audio src={att.url} controls preload="metadata" className="block w-full" />
+            </div>
+          );
+        }
+
+        return (
+          <div
+            key={att.id}
+            className="flex max-w-[360px] items-center gap-2.5 rounded-[14px] border border-[rgba(255,255,255,0.12)] bg-[#1B1B1B] px-3 py-2"
+          >
+            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[9px] bg-[#262626] text-[#8AC4FF]">
+              {att.kind === 'pdf' ? (
+                <FileText className="h-4 w-4 text-[#E68A87]" strokeWidth={1.7} />
+              ) : (
+                <FileIcon className="h-4 w-4" strokeWidth={1.7} />
+              )}
+            </span>
+            <div className="min-w-0 flex-1">
+              <div className="truncate text-[12.5px] font-medium text-[#F0F0F0]">{att.name}</div>
+              <div className="font-mono-tabular text-[10.5px] text-[#8A8A8A]">
+                {formatAttachmentBytes(att.sizeBytes)}
+              </div>
+            </div>
+            <div className="flex shrink-0 items-center gap-1">
+              <a
+                href={att.url}
+                target="_blank"
+                rel="noopener noreferrer"
+                title="Buka file"
+                className="flex h-7 w-7 items-center justify-center rounded-full text-[#A6A6A6] transition-colors hover:bg-[#2A2A2A] hover:text-white"
+              >
+                <ExternalLink className="h-3.5 w-3.5" strokeWidth={1.6} />
+              </a>
+              <a
+                href={`${att.url}?download=1`}
+                download={att.name}
+                title="Unduh file"
+                className="flex h-7 w-7 items-center justify-center rounded-full text-[#A6A6A6] transition-colors hover:bg-[#2A2A2A] hover:text-white"
+              >
+                <Download className="h-3.5 w-3.5" strokeWidth={1.6} />
+              </a>
+            </div>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
 
 interface MessageBlockProps {
   message: Message;
@@ -119,10 +282,14 @@ export function MessageBlock({
   onReply,
   onJumpToMessage,
 }: MessageBlockProps) {
+  const [lightboxAtt, setLightboxAtt] = useState<MessageAttachment | null>(null);
   const isUser = message.senderType === 'user';
   const isLive = message.status === 'queued' || message.status === 'streaming';
+  const attachments = message.attachments ?? [];
 
   if (isUser) {
+    const userEmbed = message.contentMd ? extractFirstEmbedUrl(message.contentMd) : null;
+
     return (
       <div
         data-message-id={message.id}
@@ -139,26 +306,72 @@ export function MessageBlock({
           />
         )}
 
-        <div className="flex max-w-[85%] items-center gap-1.5 sm:max-w-[72%]">
+        <div className="flex max-w-[85%] items-start gap-1.5 sm:max-w-[74%]">
           {onReply && (
             <button
               type="button"
               onClick={() => onReply(message)}
               title="Balas pesan ini"
               aria-label="Reply to message"
-              className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[#6B6B6B] opacity-0 transition-all hover:bg-[#1E1E1E] hover:text-[#F4F4F4] group-hover:opacity-100 focus:opacity-100"
+              className="mt-1 flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[#6B6B6B] opacity-0 transition-all hover:bg-[#1E1E1E] hover:text-[#F4F4F4] group-hover:opacity-100 focus:opacity-100"
             >
               <Reply className="h-3.5 w-3.5" strokeWidth={1.7} />
             </button>
           )}
-          <div className="rounded-[22px] rounded-br-[6px] bg-[#262626] px-4 py-2.5 text-[14.5px] leading-[1.55] text-[#F4F4F4]">
-            <div className="whitespace-pre-wrap break-words">{message.contentMd}</div>
+          <div className="flex min-w-0 flex-col items-end gap-2">
+            {attachments.length > 0 && (
+              <AttachmentGallery
+                attachments={attachments}
+                alignRight
+                onOpenImage={(att) => setLightboxAtt(att)}
+              />
+            )}
+
+            {message.contentMd.trim().length > 0 && (
+              <div className="rounded-[22px] rounded-br-[6px] bg-[#262626] px-4 py-2.5 text-[14.5px] leading-[1.55] text-[#F4F4F4]">
+                <div className="whitespace-pre-wrap break-words">{message.contentMd}</div>
+              </div>
+            )}
+
+            {userEmbed && (
+              <div className="w-full min-w-[280px] max-w-[460px] overflow-hidden rounded-[12px] border border-[rgba(255,255,255,0.1)] bg-[#101010]">
+                <div className="flex items-center justify-between gap-2 border-b border-[rgba(255,255,255,0.07)] bg-[#151515] px-3 py-1 text-[11px] text-[#BDBDBD]">
+                  <span>{userEmbed.spec.provider}</span>
+                  <a
+                    href={userEmbed.url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1 text-[#7CC8FF] hover:underline"
+                  >
+                    <span>Buka</span>
+                    <ExternalLink className="h-3 w-3" strokeWidth={1.6} />
+                  </a>
+                </div>
+                <iframe
+                  src={userEmbed.spec.embedUrl}
+                  title={`${userEmbed.spec.provider} embed`}
+                  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                  allowFullScreen
+                  sandbox="allow-scripts allow-same-origin allow-popups allow-presentation"
+                  className={`block w-full border-0 bg-black ${userEmbed.spec.aspectClass}`}
+                />
+              </div>
+            )}
           </div>
         </div>
 
         <span className="mt-1 pr-1 font-mono-tabular text-[10.5px] text-[#555555] opacity-0 transition-opacity group-hover:opacity-100">
           {formatClock(message.createdAt)}
         </span>
+
+        {lightboxAtt && (
+          <ImageLightbox
+            src={lightboxAtt.url}
+            alt={lightboxAtt.name}
+            downloadUrl={`${lightboxAtt.url}?download=1`}
+            onClose={() => setLightboxAtt(null)}
+          />
+        )}
       </div>
     );
   }
@@ -237,6 +450,7 @@ export function MessageBlock({
             >
               <MarkdownRenderer
                 content={item.contentMd}
+                botId={bot?.id ?? message.botId ?? '_any'}
                 onOpenFile={
                   onOpenFile
                     ? (ref, lbl) => onOpenFile(bot?.id ?? message.botId ?? '_any', ref, lbl)
