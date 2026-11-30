@@ -81,6 +81,8 @@ export function App() {
   const activeStreamsRef = useRef<Map<string, () => void>>(new Map());
   const activeRoomIdRef = useRef<string | null>(null);
   activeRoomIdRef.current = activeRoomId;
+  const messagesRef = useRef<Message[]>([]);
+  messagesRef.current = messages;
 
   const botsById = useMemo(() => new Map(bots.map((b) => [b.id, b])), [bots]);
 
@@ -207,6 +209,30 @@ export function App() {
           });
           setHealth(h);
           setActiveRuns(h.activeRuns);
+
+          // Self-heal UI if any message bubble is stuck in queued/streaming after SSE drop or server restart
+          const roomId = activeRoomIdRef.current;
+          if (roomId) {
+            const activeRunIds = new Set(h.activeRuns.map((r) => r.runId));
+            const nowMs = Date.now();
+            const hasStaleLiveBubble = messagesRef.current.some((m) => {
+              if (m.roomId !== roomId) return false;
+              if (m.status !== 'queued' && m.status !== 'streaming') return false;
+              if (m.runId && activeRunIds.has(m.runId)) return false;
+              const ageMs = nowMs - Date.parse(m.createdAt);
+              return Number.isFinite(ageMs) && ageMs > 5000;
+            });
+            if (hasStaleLiveBubble) {
+              void api
+                .getRoomMessages(roomId)
+                .then((res) => {
+                  if (activeRoomIdRef.current === roomId) {
+                    setMessages(res.messages);
+                  }
+                })
+                .catch(() => {});
+            }
+          }
         })
         .catch(() => {
           setServerOffline(true);
@@ -514,6 +540,10 @@ export function App() {
 
   const handleCancelRun = async (runId: string) => {
     await api.cancelRun(runId);
+    const roomId = activeRoomIdRef.current;
+    if (roomId) {
+      void refreshRoomMessages(roomId);
+    }
   };
 
   const handleToggleAutoRelay = async (room: Room) => {

@@ -236,6 +236,9 @@ export function createRoomsRoutes(deps: {
       return c.json({ error: 'Room not found' }, 404);
     }
 
+    // Self-heal any orphaned streaming/queued rows before returning history
+    deps.dispatcher.reconcileStaleMessages(id);
+
     const rows = deps.db
       .select()
       .from(messages)

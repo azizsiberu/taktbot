@@ -1,16 +1,26 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { motion } from 'motion/react';
 import {
+  AlertCircle,
   BookOpen,
   Check,
+  CheckCircle2,
   Download,
+  ExternalLink,
+  Eye,
+  EyeOff,
   Globe,
+  KeyRound,
+  Link2,
   Loader2,
   Package,
   Plug,
   Plus,
+  RefreshCw,
   Search,
+  Terminal,
   Trash2,
+  Unplug,
   X,
 } from 'lucide-react';
 import {
@@ -21,6 +31,7 @@ import {
   type BotSkill,
   type BotWorkspaceMeta,
   type McpServerConfig,
+  type PluginAuthMethod,
   type PluginCatalogItem,
 } from '@takt/shared';
 import { api } from '../lib/api';
@@ -45,6 +56,24 @@ const CATEGORIES: PluginCatalogItem['category'][] = [
   'Design & Productivity',
 ];
 
+function formatPluginDisplayName(name: string): string {
+  if (!name) return name;
+  return name.charAt(0).toUpperCase() + name.slice(1);
+}
+
+function getMethodTabLabel(method: PluginAuthMethod): string {
+  switch (method) {
+    case 'oauth':
+      return 'OAuth 2.0 (1-Click)';
+    case 'stdio_token':
+      return 'API Token';
+    case 'bearer':
+      return 'Bearer Token';
+    case 'variables':
+      return 'Credentials';
+  }
+}
+
 export function ExtensionsModal({
   bots,
   initialBotId,
@@ -66,6 +95,22 @@ export function ExtensionsModal({
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
+  // Plugin connection drawer state
+  const [expandedPluginName, setExpandedPluginName] = useState<string | null>(null);
+  const [reconnectMode, setReconnectMode] = useState(false);
+  const [selectedMethod, setSelectedMethod] = useState<PluginAuthMethod>('oauth');
+  const [tokenInput, setTokenInput] = useState('');
+  const [showToken, setShowToken] = useState(false);
+  const [customServerUrl, setCustomServerUrl] = useState('');
+  const [variableInputs, setVariableInputs] = useState<Record<string, string>>({});
+  const [oauthPending, setOauthPending] = useState<{
+    pluginName: string;
+    authUrl: string;
+    state: string;
+  } | null>(null);
+
+  const oauthPopupRef = useRef<Window | null>(null);
+
   // Plugin custom target
   const [customPluginTarget, setCustomPluginTarget] = useState('');
 
@@ -75,6 +120,7 @@ export function ExtensionsModal({
   const [mcpCommand, setMcpCommand] = useState('npx');
   const [mcpArgsText, setMcpArgsText] = useState('');
   const [mcpUrl, setMcpUrl] = useState('');
+  const [mcpHeadersText, setMcpHeadersText] = useState('');
   const [mcpEnvText, setMcpEnvText] = useState('');
 
   // Skill URL import & custom form
@@ -88,6 +134,88 @@ export function ExtensionsModal({
     () => bots.find((b) => b.id === targetBotId) ?? bots[0] ?? null,
     [bots, targetBotId]
   );
+
+  // Refresh plugin connection states whenever Extensions Studio opens
+  useEffect(() => {
+    let active = true;
+    void api
+      .getPlugins()
+      .then((res) => {
+        if (active) onPluginsChange(res.plugins);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [onPluginsChange]);
+
+  // Listen for OAuth callback completion from popup window
+  useEffect(() => {
+    const handleMessage = (event: MessageEvent) => {
+      if (event.origin !== window.location.origin) return;
+      const data = event.data as {
+        type?: string;
+        ok?: boolean;
+        plugin?: string;
+        detail?: string;
+        toolCount?: number | null;
+      } | null;
+      if (!data || data.type !== 'takt:oauth-complete') return;
+
+      setOauthPending(null);
+      setReconnectMode(false);
+      oauthPopupRef.current = null;
+
+      if (data.ok) {
+        setError(null);
+        const toolSuffix =
+          typeof data.toolCount === 'number' ? ` (${data.toolCount} MCP tools aktif)` : '';
+        setNotice(`${formatPluginDisplayName(data.plugin || 'Plugin')} terhubung!${toolSuffix}`);
+        void api
+          .getPlugins()
+          .then((res) => onPluginsChange(res.plugins))
+          .catch(() => {});
+      } else {
+        setError(data.detail || 'OAuth authorization gagal atau dibatalkan.');
+      }
+    };
+
+    window.addEventListener('message', handleMessage);
+    return () => window.removeEventListener('message', handleMessage);
+  }, [onPluginsChange]);
+
+  // Fallback poller while OAuth is pending (in case popup opener was blocked or opened in a new tab)
+  useEffect(() => {
+    if (!oauthPending) return;
+    let active = true;
+    const interval = window.setInterval(() => {
+      void api
+        .getPlugins()
+        .then((res) => {
+          if (!active) return;
+          const match = res.plugins.find(
+            (p) => p.name.toLowerCase() === oauthPending.pluginName.toLowerCase()
+          );
+          if (match?.connection?.status === 'connected') {
+            onPluginsChange(res.plugins);
+            setOauthPending(null);
+            setReconnectMode(false);
+            setError(null);
+            const toolSuffix =
+              typeof match.connection.toolCount === 'number'
+                ? ` (${match.connection.toolCount} MCP tools aktif)`
+                : '';
+            setNotice(`${formatPluginDisplayName(match.name)} terhubung!${toolSuffix}`);
+          }
+        })
+        .catch(() => {});
+    }, 2500);
+
+    return () => {
+      active = false;
+      window.clearInterval(interval);
+    };
+  }, [oauthPending, onPluginsChange]);
 
   useEffect(() => {
     if (!targetBot) {
@@ -146,6 +274,28 @@ export function ExtensionsModal({
   };
 
   // --- Global Plugins Actions ---
+  const openConnectionPanel = (plugin: AgyPlugin, startReconnect = false) => {
+    setError(null);
+    setNotice(null);
+    if (expandedPluginName === plugin.name && !startReconnect) {
+      setExpandedPluginName(null);
+      setReconnectMode(false);
+      return;
+    }
+    setExpandedPluginName(plugin.name);
+    setReconnectMode(startReconnect);
+    const methods = plugin.connection?.supportedMethods ?? [];
+    setSelectedMethod(methods[0] ?? 'oauth');
+    setTokenInput('');
+    setShowToken(false);
+    setCustomServerUrl(plugin.connection?.serverUrl ?? '');
+    const nextVars: Record<string, string> = {};
+    for (const v of plugin.connection?.variables ?? []) {
+      nextVars[v.name] = '';
+    }
+    setVariableInputs(nextVars);
+  };
+
   const handleInstallPlugin = async (target: string, key: string) => {
     setError(null);
     setNotice(null);
@@ -154,6 +304,12 @@ export function ExtensionsModal({
       const res = await api.installPlugin(target);
       onPluginsChange(res.plugins);
       setNotice(res.output || `Installed ${target}`);
+      // Auto-expand Connect panel if newly installed plugin requires auth
+      const targetBase = target.split('@')[0]?.trim().toLowerCase();
+      const installedPlugin = res.plugins.find((p) => p.name.toLowerCase() === targetBase);
+      if (installedPlugin?.connection?.status === 'needs_auth') {
+        openConnectionPanel(installedPlugin, false);
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to install plugin');
     } finally {
@@ -184,9 +340,114 @@ export function ExtensionsModal({
     try {
       const res = await api.uninstallPlugin(name);
       onPluginsChange(res.plugins);
+      if (expandedPluginName === name) {
+        setExpandedPluginName(null);
+      }
       setNotice(`Uninstalled ${name}`);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to uninstall plugin');
+    } finally {
+      setBusyKey(null);
+    }
+  };
+
+  const handleStartOAuth = async (plugin: AgyPlugin) => {
+    setError(null);
+    setNotice(null);
+    setBusyKey(`oauth:${plugin.name}`);
+    try {
+      const redirectUri = `${window.location.origin}/api/plugins/oauth/callback`;
+      const res = await api.startPluginOAuth(plugin.name, {
+        redirectUri,
+        serverUrl: customServerUrl.trim() || plugin.connection?.serverUrl,
+      });
+      setOauthPending({
+        pluginName: plugin.name,
+        authUrl: res.authUrl,
+        state: res.state,
+      });
+
+      const w = 540;
+      const h = 680;
+      const left = Math.max(0, Math.round(window.screenX + (window.outerWidth - w) / 2));
+      const top = Math.max(0, Math.round(window.screenY + (window.outerHeight - h) / 2));
+      const popup = window.open(
+        res.authUrl,
+        `takt-oauth-${plugin.name}`,
+        `width=${w},height=${h},left=${left},top=${top},noopener=no,noreferrer=no`
+      );
+      oauthPopupRef.current = popup;
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Gagal memulai OAuth login');
+    } finally {
+      setBusyKey(null);
+    }
+  };
+
+  const handleConnectCredentials = async (
+    plugin: AgyPlugin,
+    method: 'stdio_token' | 'bearer' | 'variables'
+  ) => {
+    setError(null);
+    setNotice(null);
+    setBusyKey(`connect:${plugin.name}`);
+    try {
+      const res = await api.connectPlugin(plugin.name, {
+        method,
+        token: method === 'variables' ? undefined : tokenInput.trim(),
+        serverUrl:
+          method === 'bearer'
+            ? customServerUrl.trim() || plugin.connection?.serverUrl
+            : undefined,
+        variables: method === 'variables' ? variableInputs : undefined,
+      });
+      onPluginsChange(res.plugins);
+      setTokenInput('');
+      setReconnectMode(false);
+      const label = res.accountLabel ? ` (${res.accountLabel})` : '';
+      const tools = typeof res.toolCount === 'number' ? ` · ${res.toolCount} tools` : '';
+      setNotice(`${formatPluginDisplayName(plugin.name)} berhasil terhubung${label}${tools}!`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Gagal menghubungkan plugin');
+    } finally {
+      setBusyKey(null);
+    }
+  };
+
+  const handleTestConnection = async (plugin: AgyPlugin) => {
+    setError(null);
+    setNotice(null);
+    setBusyKey(`test:${plugin.name}`);
+    try {
+      const res = await api.testPluginConnection(plugin.name);
+      onPluginsChange(res.plugins);
+      if (res.ok) {
+        const parts: string[] = [];
+        if (res.accountLabel) parts.push(res.accountLabel);
+        if (typeof res.toolCount === 'number') parts.push(`${res.toolCount} MCP tools`);
+        const suffix = parts.length > 0 ? ` — ${parts.join(' · ')}` : '';
+        setNotice(`Koneksi ${plugin.name} aktif dan terverifikasi${suffix}`);
+      } else {
+        setError(res.error || `Koneksi ${plugin.name} gagal diverifikasi`);
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : `Gagal menguji koneksi ${plugin.name}`);
+    } finally {
+      setBusyKey(null);
+    }
+  };
+
+  const handleDisconnectPlugin = async (plugin: AgyPlugin) => {
+    setError(null);
+    setNotice(null);
+    setBusyKey(`disconnect:${plugin.name}`);
+    try {
+      const res = await api.disconnectPlugin(plugin.name);
+      onPluginsChange(res.plugins);
+      setReconnectMode(false);
+      setNotice(`Koneksi ${plugin.name} diputus.`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Gagal memutus koneksi plugin');
     } finally {
       setBusyKey(null);
     }
@@ -199,6 +460,13 @@ export function ExtensionsModal({
     setMcpCommand(srv.command ?? 'npx');
     setMcpArgsText((srv.args ?? []).join(' '));
     setMcpUrl(srv.url ?? '');
+    setMcpHeadersText(
+      srv.headers
+        ? Object.entries(srv.headers)
+            .map(([k, v]) => `${k}: ${v}`)
+            .join('\n')
+        : ''
+    );
     setMcpEnvText(
       srv.env
         ? Object.entries(srv.env)
@@ -224,6 +492,20 @@ export function ExtensionsModal({
         const v = trimmed.slice(eqIdx + 1).trim();
         if (k) env[k] = v;
       }
+
+      const headers: Record<string, string> = {};
+      if (mcpTransport === 'http') {
+        for (const line of mcpHeadersText.split('\n')) {
+          const trimmed = line.trim();
+          if (!trimmed) continue;
+          const sepIdx = trimmed.includes(':') ? trimmed.indexOf(':') : trimmed.indexOf('=');
+          if (sepIdx === -1) continue;
+          const k = trimmed.slice(0, sepIdx).trim();
+          const v = trimmed.slice(sepIdx + 1).trim();
+          if (k && v) headers[k] = v;
+        }
+      }
+
       const res = await api.upsertBotMcp(targetBot.id, {
         name: mcpName.trim(),
         transport: mcpTransport,
@@ -233,6 +515,7 @@ export function ExtensionsModal({
             ? mcpArgsText.trim().split(/\s+/).filter(Boolean)
             : undefined,
         url: mcpTransport === 'http' ? mcpUrl.trim() : undefined,
+        headers: mcpTransport === 'http' && Object.keys(headers).length > 0 ? headers : undefined,
         env: Object.keys(env).length > 0 ? env : undefined,
       });
       syncWorkspace(targetBot.id, res.workspace);
@@ -240,6 +523,7 @@ export function ExtensionsModal({
       setMcpName('');
       setMcpArgsText('');
       setMcpUrl('');
+      setMcpHeadersText('');
       setMcpEnvText('');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to save MCP server');
@@ -368,7 +652,7 @@ export function ExtensionsModal({
         animate={{ opacity: 1, scale: 1, y: 0 }}
         exit={{ opacity: 0, scale: 0.97, y: 8 }}
         transition={{ type: 'spring', stiffness: 450, damping: 36 }}
-        className="flex max-h-[90dvh] w-full max-w-[760px] flex-col overflow-hidden rounded-[10px] border border-[rgba(255,255,255,0.14)] bg-[#121212] shadow-2xl"
+        className="flex max-h-[90dvh] w-full max-w-[780px] flex-col overflow-hidden rounded-[10px] border border-[rgba(255,255,255,0.14)] bg-[#121212] shadow-2xl"
       >
         {/* Header */}
         <div className="flex items-center justify-between border-b border-[rgba(255,255,255,0.08)] px-4 py-3.5 sm:px-5">
@@ -471,13 +755,15 @@ export function ExtensionsModal({
         {/* Scrollable Content */}
         <div className="flex-1 space-y-5 overflow-y-auto p-4 sm:p-5">
           {error && (
-            <div className="rounded-[6px] border border-[rgba(217,83,79,0.35)] bg-[rgba(217,83,79,0.1)] px-3 py-2 font-mono-tabular text-[12px] text-[#E68A87]">
-              {error}
+            <div className="flex items-start gap-2 rounded-[6px] border border-[rgba(217,83,79,0.35)] bg-[rgba(217,83,79,0.1)] px-3 py-2 font-mono-tabular text-[12px] text-[#E68A87]">
+              <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" strokeWidth={1.5} />
+              <span className="min-w-0 flex-1 break-words">{error}</span>
             </div>
           )}
           {notice && (
-            <div className="rounded-[6px] border border-[rgba(95,167,119,0.35)] bg-[rgba(95,167,119,0.1)] px-3 py-2 font-mono-tabular text-[12px] text-[#8AC99E]">
-              {notice}
+            <div className="flex items-start gap-2 rounded-[6px] border border-[rgba(95,167,119,0.35)] bg-[rgba(95,167,119,0.1)] px-3 py-2 font-mono-tabular text-[12px] text-[#8AC99E]">
+              <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0" strokeWidth={1.5} />
+              <span className="min-w-0 flex-1 break-words">{notice}</span>
             </div>
           )}
 
@@ -503,53 +789,464 @@ export function ExtensionsModal({
                 ) : (
                   <div className="divide-y divide-[rgba(255,255,255,0.06)] rounded-[6px] border border-[rgba(255,255,255,0.08)] bg-[#0D0D0D]">
                     {plugins.map((plugin) => {
+                      const conn = plugin.connection;
+                      const connStatus = conn?.status ?? 'ready';
+                      const isExpanded = expandedPluginName === plugin.name;
                       const isBusy =
                         busyKey === `toggle:${plugin.name}` ||
-                        busyKey === `del-plugin:${plugin.name}`;
+                        busyKey === `del-plugin:${plugin.name}` ||
+                        busyKey === `oauth:${plugin.name}` ||
+                        busyKey === `connect:${plugin.name}` ||
+                        busyKey === `test:${plugin.name}` ||
+                        busyKey === `disconnect:${plugin.name}`;
+                      const isOAuthWaiting =
+                        oauthPending?.pluginName.toLowerCase() === plugin.name.toLowerCase();
+
+                      const dotColor = !plugin.enabled
+                        ? 'bg-[#525252]'
+                        : connStatus === 'needs_auth' || connStatus === 'cli_auth'
+                          ? 'bg-[#D4A359]'
+                          : 'bg-[#5FA777]';
+
+                      const supportedMethods = conn?.supportedMethods ?? [];
+
                       return (
-                        <div
-                          key={plugin.name}
-                          className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5"
-                        >
-                          <div className="min-w-0 flex-1">
-                            <div className="flex items-center gap-2">
-                              <span
-                                className={`h-1.5 w-1.5 shrink-0 rounded-full ${
-                                  plugin.enabled ? 'bg-[#5FA777]' : 'bg-[#525252]'
+                        <div key={plugin.name} className="transition-colors">
+                          <div className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5">
+                            <div className="min-w-0 flex-1">
+                              <div className="flex flex-wrap items-center gap-2">
+                                <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${dotColor}`} />
+                                <span className="font-mono-tabular text-[12.5px] font-medium text-[#F4F4F4]">
+                                  {plugin.name}
+                                </span>
+                                <span className="font-mono-tabular text-[11px] text-[#7A7A7A]">
+                                  {plugin.skills.length} skills · {plugin.mcpServers.length} MCP
+                                </span>
+
+                                {connStatus === 'connected' && (
+                                  <span className="inline-flex items-center gap-1 rounded border border-[rgba(95,167,119,0.3)] bg-[rgba(95,167,119,0.1)] px-1.5 py-0.5 font-mono-tabular text-[10px] text-[#8AC99E]">
+                                    <Check className="h-2.5 w-2.5" strokeWidth={2} />
+                                    <span>
+                                      Connected
+                                      {typeof conn?.toolCount === 'number'
+                                        ? ` · ${conn.toolCount} tools`
+                                        : conn?.accountLabel
+                                          ? ` · ${conn.accountLabel}`
+                                          : ''}
+                                    </span>
+                                  </span>
+                                )}
+
+                                {connStatus === 'needs_auth' && (
+                                  <span className="inline-flex items-center gap-1 rounded border border-[rgba(212,163,89,0.35)] bg-[rgba(212,163,89,0.1)] px-1.5 py-0.5 font-mono-tabular text-[10px] text-[#E3BA78]">
+                                    <span>Not connected</span>
+                                  </span>
+                                )}
+
+                                {connStatus === 'cli_auth' && (
+                                  <span className="inline-flex items-center gap-1 rounded border border-[rgba(255,255,255,0.1)] bg-[#161616] px-1.5 py-0.5 font-mono-tabular text-[10px] text-[#9A9A9A]">
+                                    <span>CLI auth</span>
+                                  </span>
+                                )}
+                              </div>
+                            </div>
+
+                            <div className="flex shrink-0 items-center gap-1.5">
+                              {connStatus === 'needs_auth' && (
+                                <button
+                                  type="button"
+                                  disabled={isBusy}
+                                  onClick={() => openConnectionPanel(plugin, false)}
+                                  className="inline-flex items-center gap-1 rounded border border-[rgba(0,153,255,0.45)] bg-[rgba(0,153,255,0.14)] px-2.5 py-0.5 font-mono-tabular text-[11px] font-medium text-[#5CC2FF] transition-colors hover:bg-[#0099FF] hover:text-white disabled:opacity-40"
+                                >
+                                  <Link2 className="h-3 w-3" strokeWidth={1.75} />
+                                  <span>{isExpanded ? 'Close' : 'Connect'}</span>
+                                </button>
+                              )}
+
+                              {connStatus === 'connected' && (
+                                <button
+                                  type="button"
+                                  disabled={isBusy}
+                                  onClick={() => openConnectionPanel(plugin, false)}
+                                  className="inline-flex items-center gap-1 rounded border border-[rgba(255,255,255,0.12)] bg-[#161616] px-2 py-0.5 font-mono-tabular text-[11px] text-[#CCCCCC] transition-colors hover:border-[rgba(255,255,255,0.24)] hover:text-[#F4F4F4] disabled:opacity-40"
+                                >
+                                  <KeyRound className="h-3 w-3" strokeWidth={1.5} />
+                                  <span>{isExpanded ? 'Close' : 'Account'}</span>
+                                </button>
+                              )}
+
+                              {connStatus === 'cli_auth' && (
+                                <button
+                                  type="button"
+                                  onClick={() => openConnectionPanel(plugin, false)}
+                                  className="inline-flex items-center gap-1 rounded border border-[rgba(255,255,255,0.1)] bg-[#151515] px-2 py-0.5 font-mono-tabular text-[11px] text-[#A0A0A0] transition-colors hover:text-[#F4F4F4]"
+                                >
+                                  <Terminal className="h-3 w-3" strokeWidth={1.5} />
+                                  <span>{isExpanded ? 'Close' : 'Setup'}</span>
+                                </button>
+                              )}
+
+                              <button
+                                type="button"
+                                disabled={!agyAvailable || isBusy}
+                                onClick={() => void handleTogglePlugin(plugin)}
+                                className={`rounded border px-2 py-0.5 font-mono-tabular text-[11px] transition-colors disabled:opacity-40 ${
+                                  plugin.enabled
+                                    ? 'border-[rgba(95,167,119,0.35)] bg-[rgba(95,167,119,0.1)] text-[#8AC99E]'
+                                    : 'border-[rgba(255,255,255,0.1)] bg-[#141414] text-[#7A7A7A]'
                                 }`}
-                              />
-                              <span className="font-mono-tabular text-[12.5px] font-medium text-[#F4F4F4]">
-                                {plugin.name}
-                              </span>
-                              <span className="font-mono-tabular text-[11px] text-[#7A7A7A]">
-                                {plugin.skills.length} skills · {plugin.mcpServers.length} MCP
-                              </span>
+                              >
+                                {plugin.enabled ? 'Enabled' : 'Disabled'}
+                              </button>
+                              <button
+                                type="button"
+                                disabled={!agyAvailable || isBusy}
+                                onClick={() => void handleUninstallPlugin(plugin.name)}
+                                title={`Uninstall ${plugin.name}`}
+                                className="rounded p-1 text-[#666666] transition-colors hover:bg-[#1E1E1E] hover:text-[#E68A87] disabled:opacity-40"
+                              >
+                                <Trash2 className="h-3.5 w-3.5" strokeWidth={1.5} />
+                              </button>
                             </div>
                           </div>
 
-                          <div className="flex shrink-0 items-center gap-1.5">
-                            <button
-                              type="button"
-                              disabled={!agyAvailable || isBusy}
-                              onClick={() => void handleTogglePlugin(plugin)}
-                              className={`rounded border px-2 py-0.5 font-mono-tabular text-[11px] transition-colors disabled:opacity-40 ${
-                                plugin.enabled
-                                  ? 'border-[rgba(95,167,119,0.35)] bg-[rgba(95,167,119,0.1)] text-[#8AC99E]'
-                                  : 'border-[rgba(255,255,255,0.1)] bg-[#141414] text-[#7A7A7A]'
-                              }`}
-                            >
-                              {plugin.enabled ? 'Enabled' : 'Disabled'}
-                            </button>
-                            <button
-                              type="button"
-                              disabled={!agyAvailable || isBusy}
-                              onClick={() => void handleUninstallPlugin(plugin.name)}
-                              title={`Uninstall ${plugin.name}`}
-                              className="rounded p-1 text-[#666666] transition-colors hover:bg-[#1E1E1E] hover:text-[#E68A87] disabled:opacity-40"
-                            >
-                              <Trash2 className="h-3.5 w-3.5" strokeWidth={1.5} />
-                            </button>
-                          </div>
+                          {/* Expandable Inline Connection Panel */}
+                          {isExpanded && conn && (
+                            <div className="border-t border-[rgba(255,255,255,0.06)] bg-[#0A0A0A] px-3.5 py-3">
+                              {connStatus === 'cli_auth' ? (
+                                <div className="space-y-2 text-[12px] text-[#9A9A9A]">
+                                  <p className="leading-[1.5]">
+                                    {conn.cliHint ||
+                                      'Plugin ini tidak menggunakan MCP server dan memerlukan login akun lewat CLI interaktif.'}
+                                  </p>
+                                  <div className="rounded-[5px] border border-[rgba(255,255,255,0.08)] bg-[#121212] px-3 py-2 font-mono-tabular text-[11.5px] text-[#D4D4D4]">
+                                    <div># Docker: docker exec -it takt-workspace agy</div>
+                                    <div># Lokal/VPS: agy</div>
+                                    <div className="text-[#8AC99E]">
+                                      # Di dalam TUI ketik: /plugin → pilih {plugin.name}
+                                    </div>
+                                  </div>
+                                </div>
+                              ) : connStatus === 'connected' && !reconnectMode ? (
+                                <div className="space-y-3">
+                                  <div className="flex flex-wrap items-center justify-between gap-2">
+                                    <div className="space-y-0.5">
+                                      <div className="flex items-center gap-2 font-mono-tabular text-[11.5px] text-[#E8E8E8]">
+                                        <span className="text-[#8AC99E]">● Connected</span>
+                                        {conn.authMethod === 'oauth' && (
+                                          <span className="text-[#7A7A7A]">
+                                            via OAuth 2.0
+                                            {conn.hasRefreshToken ? ' (auto-refresh)' : ''}
+                                          </span>
+                                        )}
+                                        {conn.authMethod === 'stdio_token' && (
+                                          <span className="text-[#7A7A7A]">via API Token</span>
+                                        )}
+                                        {conn.authMethod === 'bearer' && (
+                                          <span className="text-[#7A7A7A]">via Bearer Token</span>
+                                        )}
+                                        {conn.authMethod === 'variables' && (
+                                          <span className="text-[#7A7A7A]">via Credentials</span>
+                                        )}
+                                      </div>
+                                      <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 font-mono-tabular text-[11px] text-[#7A7A7A]">
+                                        {conn.accountLabel && <span>{conn.accountLabel}</span>}
+                                        {conn.tokenHint && <span>{conn.tokenHint}</span>}
+                                        {conn.mcpKey ? (
+                                          <span>synced as global MCP `{conn.mcpKey}`</span>
+                                        ) : (
+                                          <span>auto-injected to all bots</span>
+                                        )}
+                                      </div>
+                                      {conn.lastError && (
+                                        <p className="font-mono-tabular text-[11px] text-[#E68A87]">
+                                          Last check: {conn.lastError}
+                                        </p>
+                                      )}
+                                    </div>
+
+                                    <div className="flex flex-wrap items-center gap-1.5">
+                                      <button
+                                        type="button"
+                                        disabled={isBusy}
+                                        onClick={() => void handleTestConnection(plugin)}
+                                        className="inline-flex items-center gap-1.5 rounded-[5px] border border-[rgba(255,255,255,0.12)] bg-[#151515] px-2.5 py-1 font-mono-tabular text-[11px] text-[#E0E0E0] transition-colors hover:border-[rgba(255,255,255,0.25)] disabled:opacity-40"
+                                      >
+                                        {busyKey === `test:${plugin.name}` ? (
+                                          <Loader2 className="h-3 w-3 animate-spin" />
+                                        ) : (
+                                          <RefreshCw className="h-3 w-3" strokeWidth={1.5} />
+                                        )}
+                                        <span>Test</span>
+                                      </button>
+                                      <button
+                                        type="button"
+                                        disabled={isBusy}
+                                        onClick={() => openConnectionPanel(plugin, true)}
+                                        className="rounded-[5px] border border-[rgba(255,255,255,0.12)] bg-[#151515] px-2.5 py-1 font-mono-tabular text-[11px] text-[#CCCCCC] transition-colors hover:text-white disabled:opacity-40"
+                                      >
+                                        Reconnect
+                                      </button>
+                                      <button
+                                        type="button"
+                                        disabled={isBusy}
+                                        onClick={() => void handleDisconnectPlugin(plugin)}
+                                        className="inline-flex items-center gap-1 rounded-[5px] border border-[rgba(217,83,79,0.3)] bg-[rgba(217,83,79,0.08)] px-2.5 py-1 font-mono-tabular text-[11px] text-[#E68A87] transition-colors hover:bg-[rgba(217,83,79,0.18)] disabled:opacity-40"
+                                      >
+                                        <Unplug className="h-3 w-3" strokeWidth={1.5} />
+                                        <span>Disconnect</span>
+                                      </button>
+                                    </div>
+                                  </div>
+                                </div>
+                              ) : (
+                                <div className="space-y-3">
+                                  {/* Auth Method Selector Tabs */}
+                                  {supportedMethods.length > 1 && (
+                                    <div className="flex flex-wrap items-center gap-1.5">
+                                      {supportedMethods.map((method) => (
+                                        <button
+                                          key={method}
+                                          type="button"
+                                          onClick={() => {
+                                            setSelectedMethod(method);
+                                            setError(null);
+                                          }}
+                                          className={`rounded-[5px] border px-2.5 py-1 font-mono-tabular text-[11px] transition-colors ${
+                                            selectedMethod === method
+                                              ? 'border-[rgba(0,153,255,0.45)] bg-[rgba(0,153,255,0.14)] text-[#F4F4F4]'
+                                              : 'border-[rgba(255,255,255,0.08)] bg-[#141414] text-[#8A8A8A] hover:text-[#CCCCCC]'
+                                          }`}
+                                        >
+                                          {getMethodTabLabel(method)}
+                                        </button>
+                                      ))}
+                                      {reconnectMode && (
+                                        <button
+                                          type="button"
+                                          onClick={() => setReconnectMode(false)}
+                                          className="ml-auto font-mono-tabular text-[11px] text-[#7A7A7A] hover:text-[#CCCCCC]"
+                                        >
+                                          Cancel
+                                        </button>
+                                      )}
+                                    </div>
+                                  )}
+
+                                  {/* OAuth 2.0 1-Click Flow */}
+                                  {selectedMethod === 'oauth' && (
+                                    <div className="space-y-2.5">
+                                      <p className="text-[12px] leading-[1.5] text-[#9A9A9A]">
+                                        Login langsung via OAuth 2.0 ke{' '}
+                                        <span className="font-mono-tabular text-[#D4D4D4]">
+                                          {conn.serverUrl || formatPluginDisplayName(plugin.name)}
+                                        </span>
+                                        . Token otomatis disinkronkan ke semua bot dan di-refresh
+                                        otomatis sebelum kedaluwarsa.
+                                      </p>
+
+                                      {isOAuthWaiting && oauthPending ? (
+                                        <div className="flex flex-wrap items-center justify-between gap-2 rounded-[6px] border border-[rgba(0,153,255,0.3)] bg-[rgba(0,153,255,0.08)] px-3 py-2">
+                                          <div className="flex items-center gap-2 font-mono-tabular text-[11.5px] text-[#8AD0FF]">
+                                            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                                            <span>
+                                              Menunggu persetujuan di browser…
+                                            </span>
+                                          </div>
+                                          <div className="flex items-center gap-2">
+                                            <a
+                                              href={oauthPending.authUrl}
+                                              target="_blank"
+                                              rel="noopener noreferrer"
+                                              className="inline-flex items-center gap-1 font-mono-tabular text-[11px] text-[#5CC2FF] underline hover:text-white"
+                                            >
+                                              <span>Buka ulang link</span>
+                                              <ExternalLink className="h-3 w-3" />
+                                            </a>
+                                            <button
+                                              type="button"
+                                              onClick={() => setOauthPending(null)}
+                                              className="font-mono-tabular text-[11px] text-[#8A8A8A] hover:text-[#F4F4F4]"
+                                            >
+                                              Batal
+                                            </button>
+                                          </div>
+                                        </div>
+                                      ) : (
+                                        <div className="flex flex-wrap items-center gap-2">
+                                          <button
+                                            type="button"
+                                            disabled={isBusy}
+                                            onClick={() => void handleStartOAuth(plugin)}
+                                            className="inline-flex items-center gap-1.5 rounded-[6px] bg-[#0099FF] px-3.5 py-1.5 text-[12.5px] font-medium text-white transition-colors hover:bg-[#19A3FF] disabled:opacity-40"
+                                          >
+                                            {busyKey === `oauth:${plugin.name}` ? (
+                                              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                                            ) : (
+                                              <ExternalLink className="h-3.5 w-3.5" strokeWidth={1.75} />
+                                            )}
+                                            <span>
+                                              Sign in with {formatPluginDisplayName(plugin.name)}
+                                            </span>
+                                          </button>
+                                          {supportedMethods.includes('stdio_token') && (
+                                            <span className="font-mono-tabular text-[11px] text-[#666666]">
+                                              atau gunakan tab API Token untuk setup headless
+                                            </span>
+                                          )}
+                                        </div>
+                                      )}
+                                    </div>
+                                  )}
+
+                                  {/* API Token (stdio_token) or Bearer Token */}
+                                  {(selectedMethod === 'stdio_token' ||
+                                    selectedMethod === 'bearer') && (
+                                    <form
+                                      onSubmit={(e) => {
+                                        e.preventDefault();
+                                        void handleConnectCredentials(plugin, selectedMethod);
+                                      }}
+                                      className="space-y-2.5"
+                                    >
+                                      <div className="flex flex-wrap items-center justify-between gap-2">
+                                        <label className="font-mono-tabular text-[11px] text-[#CCCCCC]">
+                                          {conn.tokenLabel ||
+                                            `${formatPluginDisplayName(plugin.name)} API Token`}
+                                        </label>
+                                        {conn.tokenHelpUrl && (
+                                          <a
+                                            href={conn.tokenHelpUrl}
+                                            target="_blank"
+                                            rel="noopener noreferrer"
+                                            className="inline-flex items-center gap-1 font-mono-tabular text-[11px] text-[#5CC2FF] hover:underline"
+                                          >
+                                            <span>Get token</span>
+                                            <ExternalLink className="h-3 w-3" />
+                                          </a>
+                                        )}
+                                      </div>
+
+                                      {selectedMethod === 'bearer' && !conn.serverUrl && (
+                                        <input
+                                          type="url"
+                                          value={customServerUrl}
+                                          onChange={(e) => setCustomServerUrl(e.target.value)}
+                                          placeholder="https://mcp.example.com/mcp"
+                                          className="w-full rounded-[6px] border border-[rgba(255,255,255,0.1)] bg-[#121212] px-3 py-1.5 font-mono-tabular text-[12px] text-[#F4F4F4] placeholder-[#525252] focus:border-[rgba(255,255,255,0.24)] focus:outline-none"
+                                        />
+                                      )}
+
+                                      <div className="flex flex-col gap-2 sm:flex-row">
+                                        <div className="relative flex-1">
+                                          <input
+                                            type={showToken ? 'text' : 'password'}
+                                            value={tokenInput}
+                                            onChange={(e) => setTokenInput(e.target.value)}
+                                            placeholder={
+                                              conn.tokenPlaceholder || 'Paste API token / secret…'
+                                            }
+                                            className="w-full rounded-[6px] border border-[rgba(255,255,255,0.1)] bg-[#121212] py-1.5 pr-9 pl-3 font-mono-tabular text-[12px] text-[#F4F4F4] placeholder-[#525252] focus:border-[rgba(255,255,255,0.24)] focus:outline-none"
+                                          />
+                                          <button
+                                            type="button"
+                                            onClick={() => setShowToken((s) => !s)}
+                                            title={showToken ? 'Hide token' : 'Show token'}
+                                            className="absolute top-1/2 right-2 -translate-y-1/2 rounded p-1 text-[#666666] hover:text-[#CCCCCC]"
+                                          >
+                                            {showToken ? (
+                                              <EyeOff className="h-3.5 w-3.5" />
+                                            ) : (
+                                              <Eye className="h-3.5 w-3.5" />
+                                            )}
+                                          </button>
+                                        </div>
+
+                                        <button
+                                          type="submit"
+                                          disabled={isBusy || !tokenInput.trim()}
+                                          className="inline-flex items-center justify-center gap-1.5 rounded-[6px] bg-[#0099FF] px-3.5 py-1.5 text-[12.5px] font-medium text-white transition-colors hover:bg-[#19A3FF] disabled:opacity-40"
+                                        >
+                                          {busyKey === `connect:${plugin.name}` && (
+                                            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                                          )}
+                                          <span>Save &amp; Verify</span>
+                                        </button>
+                                      </div>
+
+                                      {conn.tokenHelpHint && (
+                                        <p className="text-[11.5px] leading-[1.45] text-[#7A7A7A]">
+                                          {conn.tokenHelpHint}
+                                        </p>
+                                      )}
+                                    </form>
+                                  )}
+
+                                  {/* Plugin Variables Form */}
+                                  {selectedMethod === 'variables' && conn.variables && (
+                                    <form
+                                      onSubmit={(e) => {
+                                        e.preventDefault();
+                                        void handleConnectCredentials(plugin, 'variables');
+                                      }}
+                                      className="space-y-2.5"
+                                    >
+                                      {conn.variables.map((v) => (
+                                        <div key={v.name} className="space-y-1">
+                                          <div className="flex items-center justify-between gap-2">
+                                            <label className="font-mono-tabular text-[11px] text-[#CCCCCC]">
+                                              {v.title || v.name}
+                                            </label>
+                                            {v.link && (
+                                              <a
+                                                href={v.link}
+                                                target="_blank"
+                                                rel="noopener noreferrer"
+                                                className="inline-flex items-center gap-1 font-mono-tabular text-[11px] text-[#5CC2FF] hover:underline"
+                                              >
+                                                <span>Open docs</span>
+                                                <ExternalLink className="h-3 w-3" />
+                                              </a>
+                                            )}
+                                          </div>
+                                          <input
+                                            type="password"
+                                            value={variableInputs[v.name] ?? ''}
+                                            onChange={(e) =>
+                                              setVariableInputs((prev) => ({
+                                                ...prev,
+                                                [v.name]: e.target.value,
+                                              }))
+                                            }
+                                            placeholder={v.name}
+                                            className="w-full rounded-[6px] border border-[rgba(255,255,255,0.1)] bg-[#121212] px-3 py-1.5 font-mono-tabular text-[12px] text-[#F4F4F4] placeholder-[#525252] focus:border-[rgba(255,255,255,0.24)] focus:outline-none"
+                                          />
+                                          {v.description && (
+                                            <p className="text-[11px] text-[#7A7A7A]">
+                                              {v.description}
+                                            </p>
+                                          )}
+                                        </div>
+                                      ))}
+                                      <div className="flex justify-end">
+                                        <button
+                                          type="submit"
+                                          disabled={isBusy}
+                                          className="inline-flex items-center gap-1.5 rounded-[6px] bg-[#0099FF] px-3.5 py-1.5 text-[12.5px] font-medium text-white transition-colors hover:bg-[#19A3FF] disabled:opacity-40"
+                                        >
+                                          {busyKey === `connect:${plugin.name}` && (
+                                            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                                          )}
+                                          <span>Save Credentials</span>
+                                        </button>
+                                      </div>
+                                    </form>
+                                  )}
+                                </div>
+                              )}
+                            </div>
+                          )}
                         </div>
                       );
                     })}
@@ -590,10 +1287,25 @@ export function ExtensionsModal({
                             </div>
 
                             {installed ? (
-                              <span className="inline-flex shrink-0 items-center gap-1 rounded-[5px] border border-[rgba(95,167,119,0.3)] bg-[rgba(95,167,119,0.1)] px-2 py-1 font-mono-tabular text-[11px] text-[#8AC99E]">
-                                <Check className="h-3 w-3" strokeWidth={1.75} />
-                                <span>Installed</span>
-                              </span>
+                              installed.connection?.status === 'needs_auth' ? (
+                                <button
+                                  type="button"
+                                  onClick={() => openConnectionPanel(installed, false)}
+                                  className="inline-flex shrink-0 items-center gap-1 rounded-[5px] border border-[rgba(0,153,255,0.45)] bg-[rgba(0,153,255,0.14)] px-2.5 py-1 font-mono-tabular text-[11px] text-[#5CC2FF] transition-colors hover:bg-[#0099FF] hover:text-white"
+                                >
+                                  <Link2 className="h-3 w-3" strokeWidth={1.75} />
+                                  <span>Connect</span>
+                                </button>
+                              ) : (
+                                <span className="inline-flex shrink-0 items-center gap-1 rounded-[5px] border border-[rgba(95,167,119,0.3)] bg-[rgba(95,167,119,0.1)] px-2 py-1 font-mono-tabular text-[11px] text-[#8AC99E]">
+                                  <Check className="h-3 w-3" strokeWidth={1.75} />
+                                  <span>
+                                    {installed.connection?.status === 'connected'
+                                      ? 'Connected'
+                                      : 'Installed'}
+                                  </span>
+                                </span>
+                              )
                             ) : (
                               <button
                                 type="button"
@@ -788,13 +1500,21 @@ export function ExtensionsModal({
                       )}
                     </div>
 
-                    {mcpTransport === 'stdio' && (
+                    {mcpTransport === 'stdio' ? (
                       <input
                         type="text"
                         value={mcpArgsText}
                         onChange={(e) => setMcpArgsText(e.target.value)}
                         placeholder="Args (e.g. -y @modelcontextprotocol/server-github)"
                         className="w-full rounded-[6px] border border-[rgba(255,255,255,0.1)] bg-[#0A0A0A] px-3 py-1.5 font-mono-tabular text-[12px] text-[#F4F4F4] placeholder-[#4E4E4E] focus:border-[rgba(255,255,255,0.24)] focus:outline-none"
+                      />
+                    ) : (
+                      <textarea
+                        rows={2}
+                        value={mcpHeadersText}
+                        onChange={(e) => setMcpHeadersText(e.target.value)}
+                        placeholder="Optional HTTP headers (e.g. Authorization: Bearer YOUR_TOKEN per line)"
+                        className="w-full resize-none rounded-[6px] border border-[rgba(255,255,255,0.1)] bg-[#0A0A0A] px-3 py-1.5 font-mono-tabular text-[12px] text-[#F4F4F4] placeholder-[#4E4E4E] focus:border-[rgba(255,255,255,0.24)] focus:outline-none"
                       />
                     )}
 

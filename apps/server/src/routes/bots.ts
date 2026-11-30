@@ -201,6 +201,7 @@ export function createBotsRoutes(deps: { db: TaktDb; botsDir: string }): Hono {
         command: body.command,
         args: body.args,
         url: body.url,
+        headers: body.headers,
         env: body.env,
         disabled: Boolean(body.disabled),
       });

@@ -232,6 +232,51 @@ export const api = {
       { method: 'DELETE' }
     ),
 
+  startPluginOAuth: (name: string, input?: { redirectUri?: string; serverUrl?: string }) =>
+    request<{ authUrl: string; state: string; serverUrl: string }>(
+      `/api/plugins/${encodeURIComponent(name)}/oauth/start`,
+      {
+        method: 'POST',
+        body: JSON.stringify(input ?? {}),
+      }
+    ),
+
+  connectPlugin: (
+    name: string,
+    input: {
+      method: 'stdio_token' | 'bearer' | 'variables';
+      token?: string;
+      serverUrl?: string;
+      variables?: Record<string, string>;
+    }
+  ) =>
+    request<{
+      connected: boolean;
+      accountLabel: string | null;
+      toolCount: number | null;
+      plugins: AgyPlugin[];
+    }>(`/api/plugins/${encodeURIComponent(name)}/connect`, {
+      method: 'POST',
+      body: JSON.stringify(input),
+    }),
+
+  testPluginConnection: (name: string) =>
+    request<{
+      ok: boolean;
+      toolCount: number | null;
+      accountLabel: string | null;
+      error?: string;
+      plugins: AgyPlugin[];
+    }>(`/api/plugins/${encodeURIComponent(name)}/test`, {
+      method: 'POST',
+    }),
+
+  disconnectPlugin: (name: string) =>
+    request<{ disconnected: boolean; name: string; plugins: AgyPlugin[] }>(
+      `/api/plugins/${encodeURIComponent(name)}/connection`,
+      { method: 'DELETE' }
+    ),
+
   getModels: (refresh = false) =>
     request<ModelsResponse>(`/api/models${refresh ? '?refresh=1' : ''}`),
 

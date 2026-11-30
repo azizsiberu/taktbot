@@ -60,7 +60,8 @@ export function formatTargetLabel(settings: AgyConnectionSettings): string {
 export function buildSshExecSpec(
   ssh: AgySshConfig,
   agyArgs: string[],
-  remoteCwd?: string | null
+  remoteCwd?: string | null,
+  extraEnv?: Record<string, string>
 ): { command: string; args: string[] } {
   const sshArgs: string[] = [
     '-o',
@@ -85,10 +86,19 @@ export function buildSshExecSpec(
 
   const remoteBin = ssh.remoteAgyBin.trim() || 'agy';
   const agyCmd = [quotePosixPath(remoteBin), ...agyArgs.map(quotePosix)].join(' ');
-  const pathPrefix = 'export PATH="$HOME/.local/bin:/usr/local/bin:$PATH";';
+  const envExports: string[] = [];
+  if (extraEnv) {
+    for (const [k, v] of Object.entries(extraEnv)) {
+      if (/^[A-Za-z_][A-Za-z0-9_]*$/.test(k)) {
+        envExports.push(`export ${k}=${quotePosix(v)};`);
+      }
+    }
+  }
+  const envPrefix = envExports.length > 0 ? `${envExports.join(' ')} ` : '';
+  const pathPrefix = `export PATH="$HOME/.local/bin:/usr/local/bin:$PATH"; ${envPrefix}`;
   const remoteCmd = remoteCwd
-    ? `${pathPrefix} mkdir -p ${quotePosixPath(remoteCwd)} && cd ${quotePosixPath(remoteCwd)} && ${agyCmd}`
-    : `${pathPrefix} ${agyCmd}`;
+    ? `${pathPrefix}mkdir -p ${quotePosixPath(remoteCwd)} && cd ${quotePosixPath(remoteCwd)} && ${agyCmd}`
+    : `${pathPrefix}${agyCmd}`;
 
   sshArgs.push(remoteCmd);
   return { command: 'ssh', args: sshArgs };
@@ -102,6 +112,7 @@ export interface RunExecutionParams {
   prompt: string;
   conversationId: string | null;
   printTimeout: string;
+  extraEnv?: Record<string, string>;
   onEvent: (event: TaktSseEvent) => void;
 }
 
@@ -457,13 +468,13 @@ export class AgyRunner {
 
   buildCliSpawnSpec(
     agyArgs: string[],
-    opts?: { cwd?: string; botHandle?: string }
+    opts?: { cwd?: string; botHandle?: string; extraEnv?: Record<string, string> }
   ): { command: string; args: string[]; cwd?: string } {
     if (this.settings.transport === 'ssh') {
       const remoteCwd = opts?.botHandle
         ? computeRemoteBotDir(this.settings.ssh.remoteBotsDir, opts.botHandle)
         : null;
-      const spec = buildSshExecSpec(this.settings.ssh, agyArgs, remoteCwd);
+      const spec = buildSshExecSpec(this.settings.ssh, agyArgs, remoteCwd, opts?.extraEnv);
       return { command: spec.command, args: spec.args };
     }
     return {
@@ -542,7 +553,11 @@ export class AgyRunner {
       command = process.execPath;
       spawnArgs = [MOCK_AGY_SCRIPT, ...cliArgs];
     } else {
-      const spec = this.buildCliSpawnSpec(cliArgs, { cwd, botHandle: params.bot.handle });
+      const spec = this.buildCliSpawnSpec(cliArgs, {
+        cwd,
+        botHandle: params.bot.handle,
+        extraEnv: params.extraEnv,
+      });
       command = spec.command;
       spawnArgs = spec.args;
       spawnCwd = spec.cwd;
@@ -550,6 +565,10 @@ export class AgyRunner {
 
     const startedAt = Date.now();
     const startedAtIso = new Date(startedAt).toISOString();
+    const spawnEnv =
+      this.settings.transport === 'local' && params.extraEnv && Object.keys(params.extraEnv).length > 0
+        ? { ...process.env, ...params.extraEnv }
+        : process.env;
 
     return new Promise<RunExecutionResult>((resolve) => {
       let child: ChildProcess;
@@ -559,7 +578,7 @@ export class AgyRunner {
           cwd: spawnCwd,
           shell: false,
           stdio: ['ignore', 'pipe', 'pipe'],
-          env: process.env,
+          env: spawnEnv,
         });
       } catch (err) {
         const errorMsg = err instanceof Error ? err.message : String(err);

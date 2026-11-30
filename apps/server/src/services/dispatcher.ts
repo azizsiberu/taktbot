@@ -1,5 +1,5 @@
 import crypto from 'node:crypto';
-import { and, desc, eq } from 'drizzle-orm';
+import { and, desc, eq, inArray } from 'drizzle-orm';
 import type { Bot, Message, Room, SendMessageResponse } from '@takt/shared';
 import type { TaktDb } from '../db/index.js';
 import { mapBotRow, mapMessageRow, mapRoomRow } from '../db/index.js';
@@ -7,6 +7,7 @@ import { bots, messages, roomBotSessions, rooms } from '../db/schema.js';
 import type { AgyRunner } from '../runner/agy-runner.js';
 import type { SessionQueue } from '../runner/queue.js';
 import type { StreamHub } from '../runner/stream-hub.js';
+import { getPluginRuntimeEnv } from './plugin-connections.js';
 
 export function stripMarkdownCode(text: string): string {
   // Remove fenced code blocks and inline code spans so code examples don't trigger accidental bot relays
@@ -43,6 +44,11 @@ export class MessageDispatcher {
   private readonly queue: SessionQueue;
   private readonly streamHub: StreamHub;
   private readonly printTimeout: string;
+  private readonly trackedRuns = new Map<
+    string,
+    { roomId: string; botId: string; messageId: string }
+  >();
+  private readonly canceledQueuedRuns = new Set<string>();
 
   constructor(deps: DispatcherDeps) {
     this.db = deps.db;
@@ -50,6 +56,118 @@ export class MessageDispatcher {
     this.queue = deps.queue;
     this.streamHub = deps.streamHub;
     this.printTimeout = deps.printTimeout;
+  }
+
+  /**
+   * Reconcile orphaned `queued` / `streaming` messages left behind by a prior
+   * process crash/restart or unhandled failure.
+   */
+  reconcileStaleMessages(roomId?: string): number {
+    const activeRunnerIds = new Set(this.runner.listActiveRuns().map((r) => r.runId));
+    const whereClause = roomId
+      ? and(eq(messages.roomId, roomId), inArray(messages.status, ['queued', 'streaming']))
+      : inArray(messages.status, ['queued', 'streaming']);
+
+    const staleRows = this.db.select().from(messages).where(whereClause).all();
+    let reconciled = 0;
+    const nowIso = new Date().toISOString();
+
+    for (const row of staleRows) {
+      const runId = row.runId;
+      if (runId && (this.trackedRuns.has(runId) || activeRunnerIds.has(runId))) {
+        continue;
+      }
+
+      this.db
+        .update(messages)
+        .set({ status: 'canceled' })
+        .where(eq(messages.id, row.id))
+        .run();
+      reconciled++;
+
+      if (runId) {
+        this.streamHub.publish(runId, {
+          type: 'run.done',
+          runId,
+          roomId: row.roomId,
+          botId: row.botId ?? '',
+          messageId: row.id,
+          conversationId: null,
+          contentMd: row.contentMd,
+          usage: null,
+          durationSeconds: null,
+          status: 'canceled',
+          timestamp: nowIso,
+        });
+      }
+    }
+
+    return reconciled;
+  }
+
+  /**
+   * Cancel an active, queued, or orphaned run cleanly so the UI never stays stuck loading.
+   */
+  cancelRun(runId: string): boolean {
+    if (this.runner.cancel(runId)) {
+      return true;
+    }
+
+    const tracked = this.trackedRuns.get(runId);
+    if (tracked) {
+      this.canceledQueuedRuns.add(runId);
+      const nowIso = new Date().toISOString();
+      this.db
+        .update(messages)
+        .set({ status: 'canceled' })
+        .where(eq(messages.id, tracked.messageId))
+        .run();
+      this.streamHub.publish(runId, {
+        type: 'run.done',
+        runId,
+        roomId: tracked.roomId,
+        botId: tracked.botId,
+        messageId: tracked.messageId,
+        conversationId: null,
+        contentMd: '',
+        usage: null,
+        durationSeconds: 0,
+        status: 'canceled',
+        timestamp: nowIso,
+      });
+      return true;
+    }
+
+    // Fallback: reconcile orphaned DB row matching this runId
+    const row = this.db
+      .select()
+      .from(messages)
+      .where(and(eq(messages.runId, runId), inArray(messages.status, ['queued', 'streaming'])))
+      .get();
+
+    if (row) {
+      this.db
+        .update(messages)
+        .set({ status: 'canceled' })
+        .where(eq(messages.id, row.id))
+        .run();
+      this.streamHub.publish(runId, {
+        type: 'run.done',
+        runId,
+        roomId: row.roomId,
+        botId: row.botId ?? '',
+        messageId: row.id,
+        conversationId: null,
+        contentMd: row.contentMd,
+        usage: null,
+        durationSeconds: null,
+        status: 'canceled',
+        timestamp: new Date().toISOString(),
+      });
+      return true;
+    }
+
+    return false;
   }
 
   resolveTargetBots(room: Room, content: string, explicitTargetIds?: string[]): Bot[] {
@@ -324,71 +442,126 @@ export class MessageDispatcher {
       relayHop: opts.relayHop,
     });
 
+    this.trackedRuns.set(runId, {
+      roomId: opts.room.id,
+      botId: opts.bot.id,
+      messageId: botMsgId,
+    });
+
     void this.queue.enqueue(sessionKey, async () => {
-      const sessionRow = this.db
-        .select()
-        .from(roomBotSessions)
-        .where(and(eq(roomBotSessions.roomId, opts.room.id), eq(roomBotSessions.botId, opts.bot.id)))
-        .get();
+      try {
+        if (this.canceledQueuedRuns.has(runId)) {
+          this.db
+            .update(messages)
+            .set({ status: 'canceled' })
+            .where(eq(messages.id, botMsgId))
+            .run();
+          return;
+        }
 
-      this.db
-        .update(messages)
-        .set({ status: 'streaming' })
-        .where(eq(messages.id, botMsgId))
-        .run();
+        const sessionRow = this.db
+          .select()
+          .from(roomBotSessions)
+          .where(and(eq(roomBotSessions.roomId, opts.room.id), eq(roomBotSessions.botId, opts.bot.id)))
+          .get();
 
-      const result = await this.runner.run({
-        runId,
-        roomId: opts.room.id,
-        messageId: botMsgId,
-        bot: opts.bot,
-        prompt: promptForBot,
-        conversationId: sessionRow?.agyConversationId ?? null,
-        printTimeout: this.printTimeout,
-        onEvent: (event) => {
-          if (event.type === 'run.init' && event.conversationId) {
-            this.upsertSession(opts.room.id, opts.bot.id, event.conversationId);
-          }
-          this.streamHub.publish(runId, event);
-        },
-      });
+        this.db
+          .update(messages)
+          .set({ status: 'streaming' })
+          .where(eq(messages.id, botMsgId))
+          .run();
 
-      if (result.conversationId) {
-        this.upsertSession(opts.room.id, opts.bot.id, result.conversationId);
-      }
+        // Auto-refresh expiring OAuth tokens & collect env-delivered plugin tokens (e.g. Gmail/Google Workspace)
+        const pluginRuntimeEnv = await getPluginRuntimeEnv(this.db, this.runner).catch(
+          () => ({} as Record<string, string>)
+        );
 
-      const finishedAt = new Date().toISOString();
-      this.db
-        .update(messages)
-        .set({
-          contentMd: result.contentMd,
-          thoughts: result.thoughts,
-          tracesJson: JSON.stringify(result.traces),
-          segmentsJson: JSON.stringify(result.segments),
-          usageJson: result.usage ? JSON.stringify(result.usage) : null,
-          durationSeconds:
-            result.durationSeconds !== null ? String(result.durationSeconds) : null,
-          status: result.status,
-          errorMessage: result.errorMessage,
-        })
-        .where(eq(messages.id, botMsgId))
-        .run();
+        if (this.canceledQueuedRuns.has(runId)) {
+          this.db
+            .update(messages)
+            .set({ status: 'canceled' })
+            .where(eq(messages.id, botMsgId))
+            .run();
+          return;
+        }
 
-      this.db
-        .update(rooms)
-        .set({ updatedAt: finishedAt })
-        .where(eq(rooms.id, opts.room.id))
-        .run();
-
-      // Bot-to-Bot Auto-Relay: check if this bot explicitly @mentioned another bot in a group room
-      if (result.status === 'done' && result.contentMd.trim().length > 0) {
-        this.maybeTriggerBotRelay({
+        const result = await this.runner.run({
+          runId,
           roomId: opts.room.id,
-          sourceBot: opts.bot,
-          triggeredByBotId: opts.triggeredByBot?.id ?? null,
-          responseText: result.contentMd,
-          currentHop: opts.relayHop,
+          messageId: botMsgId,
+          bot: opts.bot,
+          prompt: promptForBot,
+          conversationId: sessionRow?.agyConversationId ?? null,
+          printTimeout: this.printTimeout,
+          extraEnv: pluginRuntimeEnv,
+          onEvent: (event) => {
+            if (event.type === 'run.init' && event.conversationId) {
+              this.upsertSession(opts.room.id, opts.bot.id, event.conversationId);
+            }
+            this.streamHub.publish(runId, event);
+          },
         });
+
+        if (result.conversationId) {
+          this.upsertSession(opts.room.id, opts.bot.id, result.conversationId);
+        }
+
+        const finishedAt = new Date().toISOString();
+        this.db
+          .update(messages)
+          .set({
+            contentMd: result.contentMd,
+            thoughts: result.thoughts,
+            tracesJson: JSON.stringify(result.traces),
+            segmentsJson: JSON.stringify(result.segments),
+            usageJson: result.usage ? JSON.stringify(result.usage) : null,
+            durationSeconds:
+              result.durationSeconds !== null ? String(result.durationSeconds) : null,
+            status: result.status,
+            errorMessage: result.errorMessage,
+          })
+          .where(eq(messages.id, botMsgId))
+          .run();
+
+        this.db
+          .update(rooms)
+          .set({ updatedAt: finishedAt })
+          .where(eq(rooms.id, opts.room.id))
+          .run();
+
+        // Bot-to-Bot Auto-Relay: check if this bot explicitly @mentioned another bot in a group room
+        if (result.status === 'done' && result.contentMd.trim().length > 0) {
+          this.maybeTriggerBotRelay({
+            roomId: opts.room.id,
+            sourceBot: opts.bot,
+            triggeredByBotId: opts.triggeredByBot?.id ?? null,
+            responseText: result.contentMd,
+            currentHop: opts.relayHop,
+          });
+        }
+      } catch (err) {
+        const errorMsg = err instanceof Error ? err.message : 'Unexpected execution error';
+        this.db
+          .update(messages)
+          .set({
+            status: 'error',
+            errorMessage: errorMsg,
+          })
+          .where(eq(messages.id, botMsgId))
+          .run();
+
+        this.streamHub.publish(runId, {
+          type: 'run.error',
+          runId,
+          roomId: opts.room.id,
+          botId: opts.bot.id,
+          messageId: botMsgId,
+          error: errorMsg,
+          timestamp: new Date().toISOString(),
+        });
+      } finally {
+        this.trackedRuns.delete(runId);
+        this.canceledQueuedRuns.delete(runId);
       }
     });
 
@@ -473,6 +646,9 @@ export class MessageDispatcher {
     if (!trimmed) {
       throw new Error('Message content cannot be empty');
     }
+
+    // Clear any orphaned streaming/queued bubbles in this room before dispatching a new turn
+    this.reconcileStaleMessages(roomId);
 
     // Resolve optional replied-to message within the same room
     let replyToMessage: Message | null = null;

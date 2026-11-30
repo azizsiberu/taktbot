@@ -397,16 +397,15 @@ function RailInner({
               onCloseMobile?.();
               onOpenExtensions();
             }}
-            title="Extensions Studio (Plugins, MCP & Skills)"
+            title={
+              installedPluginsCount > 0
+                ? `Extensions Studio (${installedPluginsCount} plugin terpasang)`
+                : 'Extensions Studio (Plugins, MCP & Skills)'
+            }
             aria-label="Open Extensions Studio"
-            className="relative flex h-8 w-8 items-center justify-center rounded-full bg-[#1C1C1C] text-[#D4D4D4] transition-colors hover:bg-[#262626] hover:text-[#FFFFFF]"
+            className="flex h-8 w-8 items-center justify-center rounded-full bg-[#1C1C1C] text-[#D4D4D4] transition-colors hover:bg-[#262626] hover:text-[#FFFFFF]"
           >
             <LayoutGrid className="h-3.5 w-3.5" strokeWidth={1.6} />
-            {installedPluginsCount > 0 && (
-              <span className="absolute -top-0.5 -right-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-[#4285F4] px-1 font-mono-tabular text-[9px] font-semibold text-white">
-                {installedPluginsCount}
-              </span>
-            )}
           </button>
 
           {currentUser && onLogout && (

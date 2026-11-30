@@ -59,6 +59,9 @@ export function createTaktApp(opts: { config: ServerConfig; db: TaktDb }): TaktA
     printTimeout: opts.config.printTimeout,
   });
 
+  // Clean up any orphaned queued/streaming messages left behind by a previous process crash/restart
+  dispatcher.reconcileStaleMessages();
+
   app.use(
     '/api/*',
     cors({
@@ -140,8 +143,8 @@ export function createTaktApp(opts: { config: ServerConfig; db: TaktDb }): TaktA
   app.route('/api/connection', createConnectionRoutes({ db: opts.db, runner }));
   app.route('/api/bots', createBotsRoutes({ db: opts.db, botsDir: opts.config.botsDir }));
   app.route('/api/rooms', createRoomsRoutes({ db: opts.db, dispatcher, streamHub }));
-  app.route('/api/runs', createRunsRoutes({ runner, streamHub }));
-  app.route('/api/plugins', createPluginsRoutes({ runner }));
+  app.route('/api/runs', createRunsRoutes({ runner, streamHub, dispatcher }));
+  app.route('/api/plugins', createPluginsRoutes({ db: opts.db, runner }));
   app.route('/api/models', createModelsRoutes({ runner }));
   app.route('/api/usage', createUsageRoutes({ db: opts.db, runner }));
 

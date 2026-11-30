@@ -287,6 +287,7 @@ interface RawMcpConfigFile {
       args?: string[];
       url?: string;
       serverUrl?: string;
+      headers?: Record<string, string>;
       env?: Record<string, string>;
       disabled?: boolean;
     }
@@ -332,6 +333,7 @@ export function listBotMcpServers(cwd: string): McpServerConfig[] {
         command: cfg.command,
         args: Array.isArray(cfg.args) ? cfg.args : undefined,
         url: httpUrl,
+        headers: cfg.headers,
         env: cfg.env,
         disabled: Boolean(cfg.disabled),
       };
@@ -350,6 +352,7 @@ export function upsertBotMcpServer(cwd: string, server: McpServerConfig): McpSer
     }
     map[name] = {
       serverUrl: server.url.trim(),
+      ...(server.headers && Object.keys(server.headers).length > 0 ? { headers: server.headers } : {}),
       ...(server.env && Object.keys(server.env).length > 0 ? { env: server.env } : {}),
       ...(server.disabled ? { disabled: true } : {}),
     };

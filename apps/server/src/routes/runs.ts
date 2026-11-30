@@ -2,8 +2,13 @@ import { Hono } from 'hono';
 import { streamSSE } from 'hono/streaming';
 import type { AgyRunner } from '../runner/agy-runner.js';
 import type { StreamHub } from '../runner/stream-hub.js';
+import type { MessageDispatcher } from '../services/dispatcher.js';
 
-export function createRunsRoutes(deps: { runner: AgyRunner; streamHub: StreamHub }): Hono {
+export function createRunsRoutes(deps: {
+  runner: AgyRunner;
+  streamHub: StreamHub;
+  dispatcher?: MessageDispatcher;
+}): Hono {
   const app = new Hono();
 
   app.get('/', (c) => {
@@ -83,7 +88,7 @@ export function createRunsRoutes(deps: { runner: AgyRunner; streamHub: StreamHub
 
   app.post('/:runId/cancel', (c) => {
     const runId = c.req.param('runId');
-    const canceled = deps.runner.cancel(runId);
+    const canceled = deps.dispatcher ? deps.dispatcher.cancelRun(runId) : deps.runner.cancel(runId);
     return c.json({ runId, canceled });
   });
 

@@ -56,8 +56,41 @@ export interface McpServerConfig {
   command?: string;
   args?: string[];
   url?: string;
+  headers?: Record<string, string>;
   env?: Record<string, string>;
   disabled?: boolean;
+}
+
+export type PluginConnectionStatus = 'connected' | 'needs_auth' | 'cli_auth' | 'ready';
+
+export type PluginAuthMethod = 'oauth' | 'bearer' | 'stdio_token' | 'variables';
+
+export interface PluginVariableDef {
+  name: string;
+  title?: string;
+  description?: string;
+  link?: string;
+}
+
+export interface PluginConnectionInfo {
+  status: PluginConnectionStatus;
+  authMethod: PluginAuthMethod | null;
+  supportedMethods: PluginAuthMethod[];
+  serverUrl?: string;
+  mcpKey?: string;
+  connectedAt?: string;
+  expiresAt?: string | null;
+  hasRefreshToken?: boolean;
+  accountLabel?: string | null;
+  tokenHint?: string | null;
+  toolCount?: number | null;
+  lastError?: string | null;
+  variables?: PluginVariableDef[];
+  tokenLabel?: string;
+  tokenPlaceholder?: string;
+  tokenHelpUrl?: string;
+  tokenHelpHint?: string;
+  cliHint?: string;
 }
 
 export interface AgyPlugin {
@@ -68,6 +101,7 @@ export interface AgyPlugin {
   path?: string;
   skills: string[];
   mcpServers: string[];
+  connection?: PluginConnectionInfo;
 }
 
 export interface PluginCatalogItem {
@@ -465,6 +499,13 @@ export const SUGGESTED_MODELS = [
 ] as const;
 
 export const MCP_TEMPLATES: McpServerConfig[] = [
+  {
+    name: 'notion',
+    transport: 'stdio',
+    command: 'npx',
+    args: ['-y', '@notionhq/notion-mcp-server'],
+    env: { NOTION_TOKEN: '' },
+  },
   {
     name: 'filesystem',
     transport: 'stdio',
