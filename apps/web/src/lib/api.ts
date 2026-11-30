@@ -392,6 +392,7 @@ export const api = {
 
 const SSE_EVENT_TYPES: TaktSseEvent['type'][] = [
   'message.created',
+  'message.updated',
   'run.queued',
   'run.init',
   'message.delta',

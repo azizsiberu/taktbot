@@ -89,6 +89,7 @@ function wireChiefControlMcp(cwd: string, control?: SeedControlContext): void {
   const apiUrl = `http://127.0.0.1:${control?.port ?? 3001}`;
   const env: Record<string, string> = {
     TAKT_API_URL: apiUrl,
+    TAKT_BOT_ID: CHIEF_BOT_DEF.id,
   };
   if (control?.internalToken) {
     env.TAKT_INTERNAL_TOKEN = control.internalToken;

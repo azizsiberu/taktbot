@@ -8,7 +8,8 @@ import {
   Music,
   Reply,
 } from 'lucide-react';
-import type { Bot, Message, MessageAttachment, ToolTraceItem } from '@takt/shared';
+import type { Bot, Message, MessageAttachment, MessageDelegation, ToolTraceItem } from '@takt/shared';
+import { delegationBadgeParts } from '@takt/shared';
 import { formatClock, formatDuration, formatTokens } from '../lib/format';
 import { BotAvatar } from './BotAvatar';
 import { ExecutionTrace } from './ExecutionTrace';
@@ -168,9 +169,37 @@ function AttachmentGallery({
   );
 }
 
+function DelegationBadge({
+  delegation,
+  botsById,
+  align,
+}: {
+  delegation: MessageDelegation;
+  botsById?: Map<string, Bot>;
+  align: 'start' | 'end';
+}) {
+  const parts = delegationBadgeParts(delegation, (id) => {
+    const named = botsById?.get(id);
+    return named?.name || named?.handle || 'bot';
+  });
+  return (
+    <div className={`mb-1.5 flex ${align === 'end' ? 'justify-end' : 'justify-start'}`}>
+      <span
+        className="inline-flex max-w-full items-center gap-1 rounded-full border border-[rgba(0,153,255,0.35)] bg-[rgba(0,153,255,0.14)] px-2.5 py-0.5 text-[11px] font-semibold tracking-tight text-[#D6ECFF]"
+        title={`${parts.primary} (${parts.secondary})`}
+      >
+        <CornerDownRight className="h-3 w-3 shrink-0 text-[#7CC8FF]" strokeWidth={1.8} />
+        <span>{parts.primary}</span>
+        <span className="font-medium text-[#8FCFFF]">· {parts.secondary}</span>
+      </span>
+    </div>
+  );
+}
+
 interface MessageBlockProps {
   message: Message;
   bot?: Bot;
+  botsById?: Map<string, Bot>;
   triggeredByBot?: Bot;
   replyToMessage?: Message;
   replyToBot?: Bot;
@@ -272,6 +301,7 @@ function ReplyQuoteBanner({
 export function MessageBlock({
   message,
   bot,
+  botsById,
   triggeredByBot,
   replyToMessage,
   replyToBot,
@@ -297,6 +327,10 @@ export function MessageBlock({
           highlighted ? 'bg-[rgba(66,133,244,0.12)] p-1.5 ring-1 ring-[rgba(66,133,244,0.45)]' : ''
         }`}
       >
+        {message.delegation && (
+          <DelegationBadge delegation={message.delegation} botsById={botsById} align="end" />
+        )}
+
         {replyToMessage && (
           <ReplyQuoteBanner
             replyToMessage={replyToMessage}
@@ -387,6 +421,10 @@ export function MessageBlock({
         highlighted ? 'bg-[rgba(66,133,244,0.12)] p-1.5 ring-1 ring-[rgba(66,133,244,0.45)]' : ''
       }`}
     >
+      {message.delegation && (
+        <DelegationBadge delegation={message.delegation} botsById={botsById} align="start" />
+      )}
+
       {/* Show sender label on group rooms or bot-to-bot handoffs */}
       {(isGroupRoom || triggeredByBot) && bot && (
         <div className="mb-1.5 flex flex-wrap items-center gap-1.5 pl-1">
@@ -405,7 +443,7 @@ export function MessageBlock({
             <span className="text-[12.5px] font-semibold text-[#E8E8E8]">{bot.name}</span>
           </button>
 
-          {triggeredByBot && (
+          {triggeredByBot && !message.delegation && (
             <span className="inline-flex items-center gap-1 rounded-full bg-[rgba(0,153,255,0.1)] px-2 py-0.5 font-mono-tabular text-[10.5px] text-[#7CC8FF]">
               <CornerDownRight className="h-2.5 w-2.5" strokeWidth={1.6} />
               <span>dari {triggeredByBot.handle}</span>

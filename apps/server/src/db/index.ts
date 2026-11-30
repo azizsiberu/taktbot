@@ -5,8 +5,10 @@ import { drizzle, type BetterSQLite3Database } from 'drizzle-orm/better-sqlite3'
 import * as schema from './schema.js';
 import type {
   Bot,
+  DelegationKind,
   Message,
   MessageAttachment,
+  MessageDelegation,
   MessageSegment,
   PermissionMode,
   Room,
@@ -95,6 +97,10 @@ export function createDatabase(dbPath: string): { db: TaktDb; sqlite: Database.D
       triggered_by_bot_id TEXT REFERENCES bots(id) ON DELETE SET NULL,
       reply_to_message_id TEXT,
       relay_hop INTEGER NOT NULL DEFAULT 0,
+      delegation_kind TEXT,
+      delegation_source_bot_id TEXT,
+      delegation_target_bot_id TEXT,
+      delegation_targets_json TEXT,
       content_md TEXT NOT NULL DEFAULT '',
       attachments_json TEXT NOT NULL DEFAULT '[]',
       thoughts TEXT,
@@ -185,6 +191,12 @@ export function createDatabase(dbPath: string): { db: TaktDb; sqlite: Database.D
   ensureColumn(sqlite, 'messages', 'reply_to_message_id', 'TEXT');
   ensureColumn(sqlite, 'messages', 'completed_at', 'TEXT');
   ensureColumn(sqlite, 'messages', 'attachments_json', "TEXT NOT NULL DEFAULT '[]'");
+  // Additive only. Existing rows stay NULL and keep rendering as normal messages.
+  // Do not backfill or rewrite historical message content.
+  ensureColumn(sqlite, 'messages', 'delegation_kind', 'TEXT');
+  ensureColumn(sqlite, 'messages', 'delegation_source_bot_id', 'TEXT');
+  ensureColumn(sqlite, 'messages', 'delegation_target_bot_id', 'TEXT');
+  ensureColumn(sqlite, 'messages', 'delegation_targets_json', 'TEXT');
 
   const db = drizzle(sqlite, { schema });
   return { db, sqlite };
@@ -228,6 +240,39 @@ export function mapRoomRow(row: schema.RoomRow): Room {
     maxRelayHops: Number(row.maxRelayHops ?? 3),
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
+  };
+}
+
+function parseIdList(raw: string | null | undefined): string[] {
+  if (!raw) return [];
+  try {
+    const parsed = JSON.parse(raw) as unknown;
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter((item): item is string => typeof item === 'string' && item.length > 0);
+  } catch {
+    return [];
+  }
+}
+
+export function mapMessageDelegation(row: {
+  delegationKind?: string | null;
+  delegationSourceBotId?: string | null;
+  delegationTargetBotId?: string | null;
+  delegationTargetsJson?: string | null;
+}): MessageDelegation | null {
+  const kind = row.delegationKind;
+  if (kind !== 'to' && kind !== 'from') return null;
+  const sourceBotId = row.delegationSourceBotId ?? null;
+  if (!sourceBotId) return null;
+  const listed = parseIdList(row.delegationTargetsJson);
+  const targetBotId = row.delegationTargetBotId || listed[0] || null;
+  if (!targetBotId) return null;
+  const targetBotIds = listed.includes(targetBotId) ? listed : [targetBotId, ...listed];
+  return {
+    kind: kind as DelegationKind,
+    sourceBotId,
+    targetBotId,
+    targetBotIds,
   };
 }
 
@@ -279,6 +324,7 @@ export function mapMessageRow(row: schema.MessageRow): Message {
     triggeredByBotId: row.triggeredByBotId ?? null,
     replyToMessageId: row.replyToMessageId ?? null,
     relayHop: Number(row.relayHop ?? 0),
+    delegation: mapMessageDelegation(row),
     contentMd: row.contentMd,
     attachments,
     thoughts: row.thoughts,
