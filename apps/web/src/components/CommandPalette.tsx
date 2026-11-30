@@ -22,6 +22,7 @@ interface CommandPaletteProps {
   onOpenNewBot: () => void;
   onOpenNewRoom: () => void;
   onOpenPlugins: () => void;
+  onOpenSecrets: () => void;
   onOpenUsage: () => void;
   onOpenConnection: () => void;
   onToggleInspector: () => void;
@@ -38,6 +39,7 @@ export function CommandPalette({
   onOpenNewBot,
   onOpenNewRoom,
   onOpenPlugins,
+  onOpenSecrets,
   onOpenUsage,
   onOpenConnection,
   onToggleInspector,
@@ -127,6 +129,16 @@ export function CommandPalette({
         },
       },
       {
+        id: 'action-secrets',
+        group: 'Actions',
+        label: 'Secret vault (API key per bot atau semua bot)',
+        hint: 'Secrets',
+        onSelect: () => {
+          onClose();
+          onOpenSecrets();
+        },
+      },
+      {
         id: 'action-usage',
         group: 'Actions',
         label: 'View Usage & agy Quota',
@@ -177,6 +189,7 @@ export function CommandPalette({
     onOpenNewBot,
     onOpenNewRoom,
     onOpenPlugins,
+    onOpenSecrets,
     onOpenUsage,
     onOpenConnection,
     onSelectRoom,

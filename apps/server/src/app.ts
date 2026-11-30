@@ -26,6 +26,7 @@ import { createPluginsRoutes } from './routes/plugins.js';
 import { createModelsRoutes } from './routes/models.js';
 import { createUsageRoutes } from './routes/usage.js';
 import { createConnectionRoutes } from './routes/connection.js';
+import { createSecretsRoutes } from './routes/secrets.js';
 import {
   loadConnectionSettings,
   mergeAndValidateConnectionSettings,
@@ -45,6 +46,7 @@ export function createTaktApp(opts: { config: ServerConfig; db: TaktDb }): TaktA
   const startedAtMs = Date.now();
   const app = new Hono();
 
+  const sessionSecret = getOrCreateSessionSecret(opts.db, opts.config);
   const initialConnection = loadConnectionSettings(opts.db, opts.config);
   const runner = new AgyRunner({
     connection: initialConnection,
@@ -57,6 +59,7 @@ export function createTaktApp(opts: { config: ServerConfig; db: TaktDb }): TaktA
     queue,
     streamHub,
     printTimeout: opts.config.printTimeout,
+    sessionSecret,
   });
 
   // Clean up any orphaned queued/streaming messages left behind by a previous process crash/restart
@@ -69,8 +72,6 @@ export function createTaktApp(opts: { config: ServerConfig; db: TaktDb }): TaktA
       credentials: true,
     })
   );
-
-  const sessionSecret = getOrCreateSessionSecret(opts.db, opts.config);
 
   app.use('/api/*', createAuthMiddleware(opts.db, opts.config, sessionSecret));
 
@@ -147,6 +148,7 @@ export function createTaktApp(opts: { config: ServerConfig; db: TaktDb }): TaktA
   app.route('/api/plugins', createPluginsRoutes({ db: opts.db, runner }));
   app.route('/api/models', createModelsRoutes({ runner }));
   app.route('/api/usage', createUsageRoutes({ db: opts.db, runner }));
+  app.route('/api/secrets', createSecretsRoutes({ db: opts.db, sessionSecret }));
 
   // Serve built web app in production (or whenever apps/web/dist exists)
   if (fs.existsSync(opts.config.webDistDir)) {

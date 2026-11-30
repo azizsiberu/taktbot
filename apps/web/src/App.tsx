@@ -33,6 +33,7 @@ import { UsageModal } from './components/UsageModal';
 import { ConnectionModal } from './components/ConnectionModal';
 import { ConnectionWarningBanner } from './components/ConnectionWarningBanner';
 import { FileViewerModal } from './components/FileViewerModal';
+import { SecretsModal } from './components/SecretsModal';
 
 export function App() {
   const [authState, setAuthState] = useState<'checking' | 'offline' | 'setup' | 'locked' | 'ready'>('checking');
@@ -68,6 +69,7 @@ export function App() {
   const [usage, setUsage] = useState<UsageResponse | null>(null);
   const [usageModalOpen, setUsageModalOpen] = useState(false);
   const [connectionModalOpen, setConnectionModalOpen] = useState(false);
+  const [secretsModalOpen, setSecretsModalOpen] = useState(false);
   const [fileViewer, setFileViewer] = useState<{
     botId: string;
     filePath: string;
@@ -209,6 +211,17 @@ export function App() {
           });
           setHealth(h);
           setActiveRuns(h.activeRuns);
+          void api
+            .getRooms()
+            .then((res) => {
+              const openId = activeRoomIdRef.current;
+              setRooms(
+                res.rooms.map((room) =>
+                  room.id === openId ? { ...room, unreadCount: 0 } : room
+                )
+              );
+            })
+            .catch(() => {});
 
           // Self-heal UI if any message bubble is stuck in queued/streaming after SSE drop or server restart
           const roomId = activeRoomIdRef.current;
@@ -256,20 +269,33 @@ export function App() {
   const applySseEvent = useCallback((event: TaktSseEvent) => {
     switch (event.type) {
       case 'message.created': {
-        if (event.roomId !== activeRoomIdRef.current) return;
+        const preview = event.message.contentMd.replace(/\s+/g, ' ').trim().slice(0, 90);
+        const viewing = event.roomId === activeRoomIdRef.current;
+        setRooms((prev) =>
+          prev.map((room) => {
+            if (room.id !== event.roomId) return room;
+            const nextParticipants =
+              event.message.botId && !room.participantBotIds.includes(event.message.botId)
+                ? [...room.participantBotIds, event.message.botId]
+                : room.participantBotIds;
+            return {
+              ...room,
+              participantBotIds: nextParticipants,
+              lastMessageAt: event.message.createdAt,
+              lastMessagePreview: preview || room.lastMessagePreview,
+              updatedAt: event.message.createdAt,
+              unreadCount: viewing ? 0 : room.unreadCount,
+            };
+          })
+        );
+        if (!viewing) return;
+        if (event.message.senderType === 'bot') {
+          void api.markRoomRead(event.roomId).catch(() => {});
+        }
         setMessages((prev) => {
           if (prev.some((m) => m.id === event.message.id)) return prev;
           return [...prev, event.message].sort((a, b) => a.createdAt.localeCompare(b.createdAt));
         });
-        if (event.message.botId) {
-          setRooms((prev) =>
-            prev.map((r) =>
-              r.id === event.roomId && !r.participantBotIds.includes(event.message.botId!)
-                ? { ...r, participantBotIds: [...r.participantBotIds, event.message.botId!] }
-                : r
-            )
-          );
-        }
         break;
       }
 
@@ -455,6 +481,10 @@ export function App() {
   // Load room history AND open live Room SSE stream (handles bot-to-bot handoffs in real time)
   useEffect(() => {
     if (authState !== 'ready' || !activeRoomId) return;
+    setRooms((prev) =>
+      prev.map((room) => (room.id === activeRoomId ? { ...room, unreadCount: 0 } : room))
+    );
+    void api.markRoomRead(activeRoomId).catch(() => {});
     void refreshRoomMessages(activeRoomId);
 
     const unsubscribeRoom = subscribeRoomEvents(activeRoomId, applySseEvent);
@@ -708,6 +738,7 @@ export function App() {
         onOpenNewBot={() => setBotModalState({ open: true, bot: null })}
         onOpenNewRoom={() => setRoomModalOpen(true)}
         onOpenExtensions={() => setExtensionsModal({ open: true, tab: 'plugins-mcp' })}
+        onOpenSecrets={() => setSecretsModalOpen(true)}
         onOpenUsage={() => setUsageModalOpen(true)}
         onOpenConnection={() => setConnectionModalOpen(true)}
         onLogout={() => void handleLogout()}
@@ -772,6 +803,7 @@ export function App() {
             botModalState.open ||
             usageModalOpen ||
             connectionModalOpen ||
+            secretsModalOpen ||
             extensionsModal.open ||
             roomModalOpen ||
             Boolean(fileViewer)
@@ -820,6 +852,7 @@ export function App() {
             onOpenNewBot={() => setBotModalState({ open: true, bot: null })}
             onOpenNewRoom={() => setRoomModalOpen(true)}
             onOpenPlugins={() => setExtensionsModal({ open: true, tab: 'plugins-mcp' })}
+            onOpenSecrets={() => setSecretsModalOpen(true)}
             onOpenUsage={() => setUsageModalOpen(true)}
             onOpenConnection={() => setConnectionModalOpen(true)}
             onToggleInspector={() => setInspectorOpen((v) => !v)}
@@ -853,6 +886,10 @@ export function App() {
               await loadWorkspace();
             }}
           />
+        )}
+
+        {secretsModalOpen && (
+          <SecretsModal bots={bots} onClose={() => setSecretsModalOpen(false)} />
         )}
 
         {fileViewer && (

@@ -11,6 +11,7 @@ import {
   upsertBotSkill,
 } from '../services/workspace.js';
 import type { BotSkill, McpServerConfig, PermissionMode } from '@takt/shared';
+import { backfillRoomReads } from '../services/room-reads.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const TAKT_CONTROL_MCP_PATH = path.resolve(__dirname, '../mcp/takt-control-mcp.mjs');
@@ -216,6 +217,8 @@ function ensureChiefAndHq(db: TaktDb, botsRoot: string, control?: SeedControlCon
       })
       .run();
   }
+
+  backfillRoomReads(db);
 }
 
 export function seedDefaultData(

@@ -230,7 +230,27 @@ export interface Room {
   updatedAt: string;
   lastMessagePreview?: string | null;
   lastMessageAt?: string | null;
+  unreadCount?: number;
   sessions?: RoomBotSession[];
+}
+
+export type SecretScope = 'all' | 'bots';
+
+export interface BotSecret {
+  id: string;
+  name: string;
+  hint: string;
+  scope: SecretScope;
+  botIds: string[];
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface UpsertSecretInput {
+  name: string;
+  value?: string;
+  scope: SecretScope;
+  botIds?: string[];
 }
 
 export interface Message {

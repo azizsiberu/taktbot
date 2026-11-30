@@ -102,7 +102,33 @@ export function createDatabase(dbPath: string): { db: TaktDb; sqlite: Database.D
 
     CREATE INDEX IF NOT EXISTS idx_messages_room_created
       ON messages(room_id, created_at);
+
+    CREATE TABLE IF NOT EXISTS secrets (
+      id TEXT PRIMARY KEY,
+      name TEXT NOT NULL,
+      ciphertext TEXT NOT NULL,
+      iv TEXT NOT NULL,
+      hint TEXT NOT NULL,
+      scope TEXT NOT NULL,
+      bot_ids_json TEXT NOT NULL DEFAULT '[]',
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS room_reads (
+      room_id TEXT PRIMARY KEY REFERENCES rooms(id) ON DELETE CASCADE,
+      last_read_at TEXT NOT NULL
+    );
   `);
+
+  const readCursor = new Date().toISOString();
+  sqlite
+    .prepare(
+      `INSERT INTO room_reads (room_id, last_read_at)
+       SELECT id, ? FROM rooms
+       WHERE id NOT IN (SELECT room_id FROM room_reads)`
+    )
+    .run(readCursor);
 
   // Safe migrations for existing SQLite databases created before bot-to-bot relay
   ensureColumn(sqlite, 'rooms', 'auto_relay', 'INTEGER NOT NULL DEFAULT 1');

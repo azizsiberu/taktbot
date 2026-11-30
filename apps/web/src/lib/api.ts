@@ -6,6 +6,7 @@ import type {
   AuthStatusResponse,
   AuthUser,
   Bot,
+  BotSecret,
   BotSkill,
   BotWorkspaceMeta,
   CreateBotInput,
@@ -22,6 +23,7 @@ import type {
   UpdateAgyConnectionInput,
   UpdateBotInput,
   UpdateRoomInput,
+  UpsertSecretInput,
   UpsertSkillInput,
   UsageResponse,
   WorkspaceFilePreview,
@@ -160,6 +162,31 @@ export const api = {
     }),
 
   getRooms: () => request<{ rooms: Room[] }>('/api/rooms'),
+
+  markRoomRead: (roomId: string) =>
+    request<{ roomId: string; lastReadAt: string; unreadCount: number }>(
+      `/api/rooms/${encodeURIComponent(roomId)}/read`,
+      { method: 'POST' }
+    ),
+
+  getSecrets: () => request<{ secrets: BotSecret[] }>('/api/secrets'),
+
+  createSecret: (input: UpsertSecretInput) =>
+    request<{ secret: BotSecret }>('/api/secrets', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    }),
+
+  updateSecret: (id: string, input: UpsertSecretInput) =>
+    request<{ secret: BotSecret }>(`/api/secrets/${encodeURIComponent(id)}`, {
+      method: 'PATCH',
+      body: JSON.stringify(input),
+    }),
+
+  deleteSecret: (id: string) =>
+    request<{ deleted: boolean; id: string }>(`/api/secrets/${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+    }),
 
   createRoom: (input: CreateRoomInput) =>
     request<{ room: Room }>('/api/rooms', {
