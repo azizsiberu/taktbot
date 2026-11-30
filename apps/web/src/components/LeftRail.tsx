@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import {
   Activity,
+  KeyRound,
   LayoutGrid,
   LogOut,
   PlugZap,
@@ -22,6 +23,34 @@ import type {
 import { BotAvatar } from './BotAvatar';
 import { TaktLogo } from './TaktLogo';
 
+function latestRunStartedAt(roomId: string | null, runs: ActiveRunInfo[]): string | null {
+  if (!roomId) return null;
+  let latest: string | null = null;
+  for (const run of runs) {
+    if (run.roomId !== roomId) continue;
+    if (!latest || run.startedAt > latest) latest = run.startedAt;
+  }
+  return latest;
+}
+
+function visibleUnread(room: Room | null | undefined, activeRoomId: string | null): number {
+  if (!room || room.id === activeRoomId) return 0;
+  return room.unreadCount ?? 0;
+}
+
+function formatUnread(count: number): string {
+  return count > 99 ? '99+' : String(count);
+}
+
+function UnreadBadge({ count }: { count: number }) {
+  if (count <= 0) return null;
+  return (
+    <span className="min-w-[18px] rounded-full bg-[#0099FF] px-1.5 py-0.5 text-center font-mono-tabular text-[10px] font-semibold leading-none text-white">
+      {formatUnread(count)}
+    </span>
+  );
+}
+
 interface LeftRailProps {
   bots: Bot[];
   rooms: Room[];
@@ -38,6 +67,7 @@ interface LeftRailProps {
   onOpenNewBot: () => void;
   onOpenNewRoom: () => void;
   onOpenExtensions: () => void;
+  onOpenSecrets: () => void;
   onOpenUsage: () => void;
   onOpenConnection: () => void;
   onLogout?: () => void;
@@ -59,6 +89,7 @@ function RailInner({
   onOpenNewBot,
   onOpenNewRoom,
   onOpenExtensions,
+  onOpenSecrets,
   onOpenUsage,
   onOpenConnection,
   onLogout,
@@ -76,6 +107,40 @@ function RailInner({
   // Build unified friendly conversation list (Group rooms + individual bots, excluding pinned @chief hero)
   const groupRooms = rooms.filter((r) => r.type === 'group' && r.id !== 'room_hq');
   const otherBots = bots.filter((b) => b.id !== chiefBot?.id);
+  const hqUnread = visibleUnread(hqRoom, activeRoomId);
+
+  const conversations = [
+    ...otherBots.map((bot) => {
+      const room = rooms.find((r) => r.type === 'direct' && r.defaultBotId === bot.id) ?? null;
+      return {
+        kind: 'dm' as const,
+        bot,
+        room,
+        sortRun: latestRunStartedAt(room?.id ?? null, activeRuns),
+        sortMessage: room?.lastMessageAt ?? null,
+        createdAt: room?.createdAt ?? bot.createdAt,
+      };
+    }),
+    ...groupRooms.map((room) => ({
+      kind: 'group' as const,
+      room,
+      sortRun: latestRunStartedAt(room.id, activeRuns),
+      sortMessage: room.lastMessageAt ?? null,
+      createdAt: room.createdAt,
+    })),
+  ].sort((a, b) => {
+    if (a.sortRun && !b.sortRun) return -1;
+    if (!a.sortRun && b.sortRun) return 1;
+    if (a.sortRun && b.sortRun && a.sortRun !== b.sortRun) {
+      return b.sortRun.localeCompare(a.sortRun);
+    }
+    if (a.sortMessage && !b.sortMessage) return -1;
+    if (!a.sortMessage && b.sortMessage) return 1;
+    if (a.sortMessage && b.sortMessage && a.sortMessage !== b.sortMessage) {
+      return b.sortMessage.localeCompare(a.sortMessage);
+    }
+    return a.createdAt.localeCompare(b.createdAt);
+  });
 
   const isHeroActive =
     (hqRoom && activeRoomId === hqRoom.id) ||
@@ -184,8 +249,13 @@ function RailInner({
           >
             <div className="relative">
               <BotAvatar id={chiefBot.id} isChief size={52} />
+              {hqUnread > 0 && (
+                <span className="absolute -top-1 -right-2">
+                  <UnreadBadge count={hqUnread} />
+                </span>
+              )}
               {runningBotIds.has(chiefBot.id) && (
-                <span className="absolute -top-0.5 -right-0.5 h-2.5 w-2.5 rounded-full bg-[#0099FF] ring-2 ring-[#181818] animate-takt-pulse" />
+                <span className="absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full bg-[#0099FF] ring-2 ring-[#181818] animate-takt-pulse" />
               )}
             </div>
             <span className="mt-2.5 max-w-full truncate text-[12.5px] font-medium text-[#F4F4F4]">
@@ -218,58 +288,67 @@ function RailInner({
           </div>
         ) : (
         <div className="flex flex-col gap-0.5">
-          {/* Individual Specialist Bots */}
-          {otherBots.map((bot) => {
-            const dmRoom = rooms.find(
-              (r) => r.type === 'direct' && r.defaultBotId === bot.id
-            );
-            const active = Boolean(dmRoom && dmRoom.id === activeRoomId);
-            const isRunning = runningBotIds.has(bot.id);
-            const preview = dmRoom?.lastMessagePreview || bot.tagline || `Chat dengan ${bot.handle}`;
+          {conversations.map((item) => {
+            if (item.kind === 'dm') {
+              const { bot, room: dmRoom } = item;
+              const active = Boolean(dmRoom && dmRoom.id === activeRoomId);
+              const isRunning = runningBotIds.has(bot.id);
+              const unread = visibleUnread(dmRoom, activeRoomId);
+              const preview = dmRoom?.lastMessagePreview || bot.tagline || `Chat dengan ${bot.handle}`;
 
-            return (
-              <button
-                key={bot.id}
-                type="button"
-                onClick={() => {
-                  onOpenBotDm(bot);
-                  onCloseMobile?.();
-                }}
-                className={`group flex w-full items-center gap-3 rounded-[14px] px-2.5 py-2 text-left transition-colors ${
-                  active ? 'bg-[#202020]' : 'hover:bg-[#191919]'
-                }`}
-              >
-                <div className="relative shrink-0">
-                  <BotAvatar id={bot.id} name={bot.name} color={bot.color} size={36} />
-                  {isRunning && (
-                    <span className="absolute -right-0.5 -bottom-0.5 h-2.5 w-2.5 rounded-full bg-[#0099FF] ring-2 ring-[#121212] animate-takt-pulse" />
-                  )}
-                </div>
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="truncate text-[13.5px] font-semibold text-[#F4F4F4]">
-                      {bot.name}
-                    </span>
+              return (
+                <button
+                  key={bot.id}
+                  type="button"
+                  onClick={() => {
+                    onOpenBotDm(bot);
+                    onCloseMobile?.();
+                  }}
+                  className={`group flex w-full items-center gap-3 rounded-[14px] px-2.5 py-2 text-left transition-colors ${
+                    active ? 'bg-[#202020]' : 'hover:bg-[#191919]'
+                  }`}
+                >
+                  <div className="relative shrink-0">
+                    <BotAvatar id={bot.id} name={bot.name} color={bot.color} size={36} />
                     {isRunning && (
-                      <span className="shrink-0 font-mono-tabular text-[10px] text-[#0099FF]">
-                        aktif
-                      </span>
+                      <span className="absolute -right-0.5 -bottom-0.5 h-2.5 w-2.5 rounded-full bg-[#0099FF] ring-2 ring-[#121212] animate-takt-pulse" />
                     )}
                   </div>
-                  <p className="mt-0.5 truncate text-[12px] text-[#8A8A8A]">{preview}</p>
-                </div>
-              </button>
-            );
-          })}
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center justify-between gap-2">
+                      <span
+                        className={`truncate text-[13.5px] font-semibold ${
+                          unread > 0 ? 'text-white' : 'text-[#F4F4F4]'
+                        }`}
+                      >
+                        {bot.name}
+                      </span>
+                      <span className="flex shrink-0 items-center gap-1.5">
+                        {isRunning && (
+                          <span className="font-mono-tabular text-[10px] text-[#0099FF]">aktif</span>
+                        )}
+                        <UnreadBadge count={unread} />
+                      </span>
+                    </div>
+                    <p
+                      className={`mt-0.5 truncate text-[12px] ${
+                        unread > 0 ? 'text-[#C8C8C8]' : 'text-[#8A8A8A]'
+                      }`}
+                    >
+                      {preview}
+                    </p>
+                  </div>
+                </button>
+              );
+            }
 
-          {/* Multi-Bot Group Rooms */}
-          {groupRooms.map((room) => {
+            const { room } = item;
             const active = room.id === activeRoomId;
             const isRunning = runningRoomIds.has(room.id);
+            const unread = visibleUnread(room, activeRoomId);
             const leadBot = room.defaultBotId ? botsById.get(room.defaultBotId) : null;
             const preview =
-              room.lastMessagePreview ||
-              `${room.participantBotIds.length} bot siap kolaborasi`;
+              room.lastMessagePreview || `${room.participantBotIds.length} bot siap kolaborasi`;
 
             return (
               <button
@@ -284,31 +363,39 @@ function RailInner({
                 }`}
               >
                 <div className="relative shrink-0">
-                  <BotAvatar
-                    id={room.id}
-                    color={leadBot?.color ?? '#5FA777'}
-                    isGroup
-                    size={36}
-                  />
+                  <BotAvatar id={room.id} color={leadBot?.color ?? '#5FA777'} isGroup size={36} />
                   {isRunning && (
                     <span className="absolute -right-0.5 -bottom-0.5 h-2.5 w-2.5 rounded-full bg-[#0099FF] ring-2 ring-[#121212] animate-takt-pulse" />
                   )}
                 </div>
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="truncate text-[13.5px] font-semibold text-[#F4F4F4]">
+                    <span
+                      className={`truncate text-[13.5px] font-semibold ${
+                        unread > 0 ? 'text-white' : 'text-[#F4F4F4]'
+                      }`}
+                    >
                       {room.title}
                     </span>
-                    {room.autoRelay && (
-                      <span
-                        title="Bot bisa saling balas otomatis"
-                        className="shrink-0 rounded-full bg-[rgba(0,153,255,0.14)] px-1.5 py-0.5 text-[9.5px] font-medium text-[#7CC8FF]"
-                      >
-                        grup
-                      </span>
-                    )}
+                    <span className="flex shrink-0 items-center gap-1.5">
+                      {room.autoRelay && (
+                        <span
+                          title="Bot bisa saling balas otomatis"
+                          className="rounded-full bg-[rgba(0,153,255,0.14)] px-1.5 py-0.5 text-[9.5px] font-medium text-[#7CC8FF]"
+                        >
+                          grup
+                        </span>
+                      )}
+                      <UnreadBadge count={unread} />
+                    </span>
                   </div>
-                  <p className="mt-0.5 truncate text-[12px] text-[#8A8A8A]">{preview}</p>
+                  <p
+                    className={`mt-0.5 truncate text-[12px] ${
+                      unread > 0 ? 'text-[#C8C8C8]' : 'text-[#8A8A8A]'
+                    }`}
+                  >
+                    {preview}
+                  </p>
                 </div>
               </button>
             );
@@ -395,8 +482,16 @@ function RailInner({
             type="button"
             onClick={() => {
               onCloseMobile?.();
-              onOpenExtensions();
+              onOpenSecrets();
             }}
+            title="Secret vault"
+            aria-label="Open secret vault"
+            className="flex h-8 w-8 items-center justify-center rounded-full bg-[#1C1C1C] text-[#D4D4D4] transition-colors hover:bg-[#262626] hover:text-[#FFFFFF]"
+          >
+            <KeyRound className="h-3.5 w-3.5" strokeWidth={1.6} />
+          </button>
+
+          <button
             title={
               installedPluginsCount > 0
                 ? `Extensions Studio (${installedPluginsCount} plugin terpasang)`

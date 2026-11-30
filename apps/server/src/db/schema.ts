@@ -57,6 +57,25 @@ export const roomBotSessions = sqliteTable(
   (table) => [primaryKey({ columns: [table.roomId, table.botId] })]
 );
 
+export const roomReads = sqliteTable('room_reads', {
+  roomId: text('room_id')
+    .primaryKey()
+    .references(() => rooms.id, { onDelete: 'cascade' }),
+  lastReadAt: text('last_read_at').notNull(),
+});
+
+export const secrets = sqliteTable('secrets', {
+  id: text('id').primaryKey(),
+  name: text('name').notNull(),
+  ciphertext: text('ciphertext').notNull(),
+  iv: text('iv').notNull(),
+  hint: text('hint').notNull(),
+  scope: text('scope').notNull(), // 'all' | 'bots'
+  botIdsJson: text('bot_ids_json').notNull().default('[]'),
+  createdAt: text('created_at').notNull(),
+  updatedAt: text('updated_at').notNull(),
+});
+
 export const messages = sqliteTable('messages', {
   id: text('id').primaryKey(),
   roomId: text('room_id')
@@ -84,3 +103,5 @@ export type BotRow = typeof bots.$inferSelect;
 export type RoomRow = typeof rooms.$inferSelect;
 export type RoomBotSessionRow = typeof roomBotSessions.$inferSelect;
 export type MessageRow = typeof messages.$inferSelect;
+export type RoomReadRow = typeof roomReads.$inferSelect;
+export type SecretRow = typeof secrets.$inferSelect;

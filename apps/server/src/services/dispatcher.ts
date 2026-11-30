@@ -8,6 +8,7 @@ import type { AgyRunner } from '../runner/agy-runner.js';
 import type { SessionQueue } from '../runner/queue.js';
 import type { StreamHub } from '../runner/stream-hub.js';
 import { getPluginRuntimeEnv } from './plugin-connections.js';
+import { resolveSecretsForBot } from './secrets.js';
 
 export function stripMarkdownCode(text: string): string {
   // Remove fenced code blocks and inline code spans so code examples don't trigger accidental bot relays
@@ -36,6 +37,7 @@ export interface DispatcherDeps {
   queue: SessionQueue;
   streamHub: StreamHub;
   printTimeout: string;
+  sessionSecret: string;
 }
 
 export class MessageDispatcher {
@@ -44,6 +46,7 @@ export class MessageDispatcher {
   private readonly queue: SessionQueue;
   private readonly streamHub: StreamHub;
   private readonly printTimeout: string;
+  private readonly sessionSecret: string;
   private readonly trackedRuns = new Map<
     string,
     { roomId: string; botId: string; messageId: string }
@@ -56,6 +59,7 @@ export class MessageDispatcher {
     this.queue = deps.queue;
     this.streamHub = deps.streamHub;
     this.printTimeout = deps.printTimeout;
+    this.sessionSecret = deps.sessionSecret;
   }
 
   /**
@@ -475,6 +479,9 @@ export class MessageDispatcher {
         const pluginRuntimeEnv = await getPluginRuntimeEnv(this.db, this.runner).catch(
           () => ({} as Record<string, string>)
         );
+        const secretEnv = this.sessionSecret
+          ? resolveSecretsForBot(this.db, this.sessionSecret, opts.bot.id)
+          : {};
 
         if (this.canceledQueuedRuns.has(runId)) {
           this.db
@@ -493,7 +500,7 @@ export class MessageDispatcher {
           prompt: promptForBot,
           conversationId: sessionRow?.agyConversationId ?? null,
           printTimeout: this.printTimeout,
-          extraEnv: pluginRuntimeEnv,
+          extraEnv: { ...secretEnv, ...pluginRuntimeEnv },
           onEvent: (event) => {
             if (event.type === 'run.init' && event.conversationId) {
               this.upsertSession(opts.room.id, opts.bot.id, event.conversationId);

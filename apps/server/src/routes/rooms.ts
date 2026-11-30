@@ -8,6 +8,7 @@ import { mapBotRow, mapMessageRow, mapRoomRow } from '../db/index.js';
 import { bots, messages, roomBotSessions, rooms } from '../db/schema.js';
 import type { StreamHub } from '../runner/stream-hub.js';
 import type { MessageDispatcher } from '../services/dispatcher.js';
+import { countRoomUnread, ensureRoomRead, markRoomRead, unreadCountsByRoom } from '../services/room-reads.js';
 
 export function createRoomsRoutes(deps: {
   db: TaktDb;
@@ -32,6 +33,7 @@ export function createRoomsRoutes(deps: {
       sessionsByRoom.set(s.roomId, list);
     }
 
+    const unreadByRoom = unreadCountsByRoom(deps.db);
     const enriched: Room[] = roomRows.map((row) => {
       const mapped = mapRoomRow(row);
       const lastMsg = deps.db
@@ -46,6 +48,7 @@ export function createRoomsRoutes(deps: {
         ...mapped,
         lastMessagePreview: lastMsg ? lastMsg.contentMd.slice(0, 90) : null,
         lastMessageAt: lastMsg ? lastMsg.createdAt : null,
+        unreadCount: unreadByRoom.get(row.id) ?? 0,
         sessions: sessionsByRoom.get(row.id) ?? [],
       };
     });
@@ -96,8 +99,13 @@ export function createRoomsRoutes(deps: {
       })
       .run();
 
+    ensureRoomRead(deps.db, id, now);
+
     const created = deps.db.select().from(rooms).where(eq(rooms.id, id)).get();
-    return c.json({ room: created ? { ...mapRoomRow(created), sessions: [] } : null }, 201);
+    return c.json(
+      { room: created ? { ...mapRoomRow(created), unreadCount: 0, sessions: [] } : null },
+      201
+    );
   });
 
   app.patch('/:id', async (c) => {
@@ -142,6 +150,7 @@ export function createRoomsRoutes(deps: {
       room: updated
         ? {
             ...mapRoomRow(updated),
+            unreadCount: countRoomUnread(deps.db, id),
             sessions: sessionRows.map((s) => ({
               roomId: s.roomId,
               botId: s.botId,
@@ -229,6 +238,16 @@ export function createRoomsRoutes(deps: {
     });
   });
 
+  app.post('/:id/read', (c) => {
+    const id = c.req.param('id');
+    const existing = deps.db.select().from(rooms).where(eq(rooms.id, id)).get();
+    if (!existing) {
+      return c.json({ error: 'Room not found' }, 404);
+    }
+    const lastReadAt = markRoomRead(deps.db, id);
+    return c.json({ roomId: id, lastReadAt, unreadCount: 0 });
+  });
+
   app.get('/:id/messages', (c) => {
     const id = c.req.param('id');
     const existing = deps.db.select().from(rooms).where(eq(rooms.id, id)).get();
@@ -255,6 +274,7 @@ export function createRoomsRoutes(deps: {
     return c.json({
       room: {
         ...mapRoomRow(existing),
+        unreadCount: countRoomUnread(deps.db, id),
         sessions: sessionRows.map((s) => ({
           roomId: s.roomId,
           botId: s.botId,

@@ -13,6 +13,7 @@ import type {
 import type { TaktDb } from '../db/index.js';
 import { mapBotRow } from '../db/index.js';
 import { bots, rooms } from '../db/schema.js';
+import { ensureRoomRead } from '../services/room-reads.js';
 import {
   deleteBotMcpServer,
   deleteBotSkill,
@@ -293,6 +294,8 @@ export function createBotsRoutes(deps: { db: TaktDb; botsDir: string }): Hono {
         updatedAt: now,
       })
       .run();
+
+    ensureRoomRead(deps.db, `room_dm_${id}`, now);
 
     // Auto-enroll newly recruited bot into #hq so @chief & the owner can mention it right away
     const hqRoom = deps.db.select().from(rooms).where(eq(rooms.id, 'room_hq')).get();
