@@ -139,6 +139,45 @@ const TOOLS = [
       required: ['room', 'prompt'],
     },
   },
+  {
+    name: 'takt_list_routines',
+    description: 'List all scheduled and webhook routines in Takt, including status (enabled/paused), schedule, and last run info.',
+    inputSchema: { type: 'object', properties: {} },
+  },
+  {
+    name: 'takt_create_routine',
+    description:
+      'Create a scheduled or webhook-triggered routine for a bot. Each routine runs in a fresh isolated session with no prior chat history.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        name: { type: 'string', description: 'Short descriptive name (e.g. "Daily AI Digest")' },
+        bot: { type: 'string', description: 'Target bot handle (e.g. @research) or bot ID' },
+        room: { type: 'string', description: 'Optional destination room ID or title (defaults to bot DM)' },
+        triggerType: { type: 'string', enum: ['schedule', 'webhook'] },
+        schedule: {
+          type: 'string',
+          description: 'Cron expression in local time (e.g. "0 8 * * *") or interval (e.g. "@every 2h", min 5m)',
+        },
+        timingMode: { type: 'string', enum: ['flexible', 'exact'] },
+        reportTarget: { type: 'string', enum: ['room', 'new_thread', 'muted'] },
+        prompt: { type: 'string', description: 'Complete instruction prompt the bot runs each time' },
+      },
+      required: ['name', 'bot', 'prompt'],
+    },
+  },
+  {
+    name: 'takt_toggle_routine',
+    description: 'Pause or resume a routine by ID or name.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        id: { type: 'string', description: 'Routine ID' },
+        enabled: { type: 'boolean', description: 'true to resume, false to pause' },
+      },
+      required: ['id', 'enabled'],
+    },
+  },
 ];
 
 async function apiFetch(pathname, init = {}) {
@@ -296,6 +335,35 @@ async function executeTool(name, args = {}) {
       return await apiFetch(`/api/rooms/${encodeURIComponent(targetRoom.id)}/messages`, {
         method: 'POST',
         body: JSON.stringify({ content: args.prompt }),
+      });
+    }
+
+    case 'takt_list_routines': {
+      return await apiFetch('/api/routines');
+    }
+
+    case 'takt_create_routine': {
+      const targetBot = await resolveBotId(args.bot);
+      const targetRoom = args.room ? await resolveRoomId(args.room) : null;
+      return await apiFetch('/api/routines', {
+        method: 'POST',
+        body: JSON.stringify({
+          name: args.name,
+          botId: targetBot.id,
+          roomId: targetRoom ? targetRoom.id : null,
+          triggerType: args.triggerType || 'schedule',
+          schedule: args.schedule || '@every 1h',
+          timingMode: args.timingMode || 'flexible',
+          reportTarget: args.reportTarget || 'room',
+          prompt: args.prompt,
+        }),
+      });
+    }
+
+    case 'takt_toggle_routine': {
+      return await apiFetch(`/api/routines/${encodeURIComponent(args.id)}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ enabled: Boolean(args.enabled) }),
       });
     }
 

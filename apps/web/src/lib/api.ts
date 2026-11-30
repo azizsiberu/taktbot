@@ -11,6 +11,7 @@ import type {
   BotWorkspaceMeta,
   CreateBotInput,
   CreateRoomInput,
+  CreateRoutineInput,
   HealthResponse,
   McpServerConfig,
   Message,
@@ -18,6 +19,7 @@ import type {
   ModelsResponse,
   PluginsResponse,
   Room,
+  Routine,
   SecretRequest,
   SecretScope,
   SendMessageInput,
@@ -26,6 +28,7 @@ import type {
   UpdateAgyConnectionInput,
   UpdateBotInput,
   UpdateRoomInput,
+  UpdateRoutineInput,
   UpsertSecretInput,
   UpsertSkillInput,
   UsageResponse,
@@ -358,6 +361,31 @@ export const api = {
 
   getUsage: (refresh = false) =>
     request<UsageResponse>(`/api/usage${refresh ? '?refresh=1' : ''}`),
+
+  getRoutines: () => request<{ routines: Routine[] }>('/api/routines'),
+
+  createRoutine: (input: CreateRoutineInput) =>
+    request<{ routine: Routine }>('/api/routines', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    }),
+
+  updateRoutine: (id: string, input: UpdateRoutineInput) =>
+    request<{ routine: Routine }>(`/api/routines/${encodeURIComponent(id)}`, {
+      method: 'PATCH',
+      body: JSON.stringify(input),
+    }),
+
+  deleteRoutine: (id: string) =>
+    request<{ deleted: boolean; id: string }>(`/api/routines/${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+    }),
+
+  runRoutineNow: (id: string) =>
+    request<{ status: 'ok' | 'silent' | 'error'; messageId?: string; error?: string; routine: Routine | null }>(
+      `/api/routines/${encodeURIComponent(id)}/run`,
+      { method: 'POST' }
+    ),
 
   exportRoomUrl: (roomId: string) => `/api/rooms/${encodeURIComponent(roomId)}/export`,
 };

@@ -36,6 +36,7 @@ import { ConnectionModal } from './components/ConnectionModal';
 import { ConnectionWarningBanner } from './components/ConnectionWarningBanner';
 import { FileViewerModal } from './components/FileViewerModal';
 import { SecretsModal } from './components/SecretsModal';
+import { RoutinesModal } from './components/RoutinesModal';
 
 export function App() {
   const [authState, setAuthState] = useState<'checking' | 'offline' | 'setup' | 'locked' | 'ready'>('checking');
@@ -73,6 +74,7 @@ export function App() {
   const [usageModalOpen, setUsageModalOpen] = useState(false);
   const [connectionModalOpen, setConnectionModalOpen] = useState(false);
   const [secretsModalOpen, setSecretsModalOpen] = useState(false);
+  const [routinesModalOpen, setRoutinesModalOpen] = useState(false);
   const [fileViewer, setFileViewer] = useState<{
     botId: string;
     filePath: string;
@@ -97,6 +99,24 @@ export function App() {
     () => rooms.find((r) => r.id === activeRoomId) ?? null,
     [rooms, activeRoomId]
   );
+
+  const threadRooms = useMemo(() => {
+    if (!activeRoom) return [];
+    const list =
+      activeRoom.type === 'direct' && activeRoom.defaultBotId
+        ? rooms.filter(
+            (r) => r.type === 'direct' && r.defaultBotId === activeRoom.defaultBotId
+          )
+        : (() => {
+            const rootId = activeRoom.parentRoomId ?? activeRoom.id;
+            return rooms.filter((r) => r.id === rootId || r.parentRoomId === rootId);
+          })();
+    return [...list].sort((a, b) => {
+      const aAct = a.lastMessageAt ?? a.createdAt;
+      const bAct = b.lastMessageAt ?? b.createdAt;
+      return bAct.localeCompare(aAct);
+    });
+  }, [activeRoom, rooms]);
 
   const selectedBot = useMemo(() => {
     if (selectedBotId && botsById.has(selectedBotId)) {
@@ -707,6 +727,9 @@ export function App() {
       } else if (mod && e.key.toLowerCase() === 'i') {
         e.preventDefault();
         setInspectorOpen((v) => !v);
+      } else if (mod && e.shiftKey && e.key.toLowerCase() === 'o') {
+        e.preventDefault();
+        if (activeRoom) void handleNewConversation(activeRoom);
       }
     };
     window.addEventListener('keydown', onKeyDown);
@@ -790,9 +813,11 @@ export function App() {
 
   const handleOpenBotDm = async (bot: Bot) => {
     setSelectedBotId(bot.id);
-    const existingDm = rooms.find((r) => r.type === 'direct' && r.defaultBotId === bot.id);
-    if (existingDm) {
-      setActiveRoomId(existingDm.id);
+    const botThreads = rooms
+      .filter((r) => r.type === 'direct' && r.defaultBotId === bot.id)
+      .sort((a, b) => (b.lastMessageAt ?? b.createdAt).localeCompare(a.lastMessageAt ?? a.createdAt));
+    if (botThreads.length > 0) {
+      setActiveRoomId(botThreads[0].id);
       return;
     }
     const created = await api.createRoom({
@@ -804,6 +829,42 @@ export function App() {
     if (created.room) {
       setRooms((prev) => [created.room, ...prev]);
       setActiveRoomId(created.room.id);
+    }
+  };
+
+  const handleNewConversation = useCallback(async (baseRoom: Room) => {
+    const rootId = baseRoom.parentRoomId ?? baseRoom.id;
+    const created = await api.createRoom({
+      title: 'New conversation',
+      type: baseRoom.type,
+      parentRoomId: rootId,
+      defaultBotId: baseRoom.defaultBotId,
+      participantBotIds: baseRoom.participantBotIds,
+      autoRelay: baseRoom.autoRelay,
+      maxRelayHops: baseRoom.maxRelayHops,
+    });
+    if (created.room) {
+      setRooms((prev) => [created.room, ...prev]);
+      setActiveRoomId(created.room.id);
+      setReplyToMessage(null);
+      setComposerFocusTick((n) => n + 1);
+    }
+  }, []);
+
+  const handleRenameConversation = async (roomId: string, title: string) => {
+    const res = await api.updateRoom(roomId, { title });
+    if (res.room) {
+      setRooms((prev) => prev.map((r) => (r.id === roomId ? { ...r, ...res.room } : r)));
+    }
+  };
+
+  const handleDeleteConversation = async (roomId: string) => {
+    await api.deleteRoom(roomId);
+    const remaining = rooms.filter((r) => r.id !== roomId);
+    setRooms(remaining);
+    if (activeRoomId === roomId) {
+      const fallback = threadRooms.find((r) => r.id !== roomId) ?? remaining[0] ?? null;
+      setActiveRoomId(fallback?.id ?? null);
     }
   };
 
@@ -945,6 +1006,7 @@ export function App() {
         onOpenNewRoom={() => setRoomModalOpen(true)}
         onOpenExtensions={() => setExtensionsModal({ open: true, tab: 'plugins-mcp' })}
         onOpenSecrets={() => setSecretsModalOpen(true)}
+        onOpenRoutines={() => setRoutinesModalOpen(true)}
         onOpenUsage={() => setUsageModalOpen(true)}
         onOpenConnection={() => setConnectionModalOpen(true)}
         onLogout={() => void handleLogout()}
@@ -977,18 +1039,28 @@ export function App() {
         {canvasDragOver && (
           <div className="pointer-events-none absolute inset-3 z-30 flex items-center justify-center rounded-[20px] border-2 border-dashed border-[#0099FF] bg-[rgba(10,16,24,0.82)] backdrop-blur-[2px]">
             <div className="rounded-full border border-[rgba(0,153,255,0.4)] bg-[#111D29] px-5 py-2.5 text-[13.5px] font-medium text-[#9FD4FF] shadow-2xl">
-              Lepas file atau gambar di sini untuk melampirkan ke chat
+              Drop files or images here to attach
             </div>
           </div>
         )}
         <CanvasHeader
           room={activeRoom}
+          threadRooms={threadRooms}
+          activeRuns={activeRuns}
           botsById={botsById}
           selectedBot={selectedBot}
           inspectorOpen={inspectorOpen}
           onOpenMobileMenu={() => setMobileMenuOpen(true)}
           onToggleInspector={() => setInspectorOpen((v) => !v)}
           onToggleAutoRelay={(room) => void handleToggleAutoRelay(room)}
+          onSelectRoom={(id) => {
+            setActiveRoomId(id);
+            setReplyToMessage(null);
+            setComposerFocusTick((n) => n + 1);
+          }}
+          onNewConversation={(room) => void handleNewConversation(room)}
+          onRenameConversation={handleRenameConversation}
+          onDeleteConversation={handleDeleteConversation}
         />
 
         <ConnectionWarningBanner
@@ -1048,6 +1120,7 @@ export function App() {
             usageModalOpen ||
             connectionModalOpen ||
             secretsModalOpen ||
+            routinesModalOpen ||
             extensionsModal.open ||
             roomModalOpen ||
             hasPendingRoomSecret ||
@@ -1142,6 +1215,14 @@ export function App() {
 
         {secretsModalOpen && (
           <SecretsModal bots={bots} onClose={() => setSecretsModalOpen(false)} />
+        )}
+
+        {routinesModalOpen && (
+          <RoutinesModal
+            bots={bots}
+            rooms={rooms}
+            onClose={() => setRoutinesModalOpen(false)}
+          />
         )}
 
         {fileViewer && (

@@ -380,7 +380,7 @@ export function ComposerDock({
                   className="flex w-full items-center gap-2.5 rounded-[10px] px-3 py-2 text-left text-[13px] text-[#E8E8E8] transition-colors hover:bg-[#262626]"
                 >
                   <Paperclip className="h-4 w-4 text-[#8BE0A4]" strokeWidth={1.6} />
-                  <span>Lampirkan File / Gambar</span>
+                  <span>Attach File / Image</span>
                 </button>
               )}
               <button
@@ -393,7 +393,7 @@ export function ComposerDock({
                 className="flex w-full items-center gap-2.5 rounded-[10px] px-3 py-2 text-left text-[13px] text-[#E8E8E8] transition-colors hover:bg-[#262626]"
               >
                 <AtSign className="h-4 w-4 text-[#9A9A9A]" strokeWidth={1.6} />
-                <span>Panggil Bot (@mention)</span>
+                <span>Mention Bot (@handle)</span>
               </button>
               <button
                 type="button"
@@ -415,7 +415,7 @@ export function ComposerDock({
                 className="flex w-full items-center gap-2.5 rounded-[10px] px-3 py-2 text-left text-[13px] text-[#E8E8E8] transition-colors hover:bg-[#262626]"
               >
                 <SlidersHorizontal className="h-4 w-4 text-[#9A9A9A]" strokeWidth={1.6} />
-                <span>Pengaturan Bot &amp; Sesi</span>
+                <span>Bot &amp; Session Settings</span>
               </button>
             </div>
           </>
@@ -635,7 +635,7 @@ export function ComposerDock({
                 {uploading && (
                   <div className="inline-flex items-center gap-1.5 rounded-[10px] border border-[rgba(255,255,255,0.08)] bg-[#1B1B1B] px-2.5 py-1.5 text-[12px] text-[#A6A6A6]">
                     <Loader2 className="h-3.5 w-3.5 animate-spin text-[#0099FF]" />
-                    <span>Mengunggah…</span>
+                    <span>Uploading…</span>
                   </div>
                 )}
               </div>
@@ -658,9 +658,9 @@ export function ComposerDock({
               disabled={!room}
               placeholder={
                 dragActive
-                  ? 'Lepas file atau gambar di sini…'
+                  ? 'Drop files or images here…'
                   : attachments.length > 0
-                    ? 'Tambah catatan atau langsung tekan Enter untuk kirim…'
+                    ? 'Add a caption or press Enter to send…'
                     : placeholderText
               }
               className="max-h-[160px] min-h-[28px] w-full resize-none bg-transparent text-[14.5px] leading-[1.5] text-[#F4F4F4] placeholder-[#6B6B6B] focus:outline-none"
@@ -676,7 +676,7 @@ export function ComposerDock({
                   setModelMenuOpen(false);
                   setActionsOpen((v) => !v);
                 }}
-                title="Aksi cepat"
+                title="Quick actions"
                 aria-label="Quick actions"
                 className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#222222] text-[#BDBDBD] transition-colors hover:bg-[#2C2C2C] hover:text-[#F4F4F4]"
               >
@@ -688,7 +688,7 @@ export function ComposerDock({
                   type="button"
                   disabled={!room || uploading}
                   onClick={() => fileInputRef.current?.click()}
-                  title="Lampirkan file atau gambar (bisa juga Paste Ctrl+V / Drag & Drop)"
+                  title="Attach file or image (or Paste Ctrl+V / Drag & Drop)"
                   aria-label="Attach file or image"
                   className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#222222] text-[#BDBDBD] transition-colors hover:bg-[#2C2C2C] hover:text-[#F4F4F4] disabled:opacity-40"
                 >

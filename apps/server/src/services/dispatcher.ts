@@ -815,7 +815,24 @@ export class MessageDispatcher {
 
     this.db
       .update(rooms)
-      .set({ updatedAt: userCreatedAt })
+      .set({
+        updatedAt: userCreatedAt,
+        ...(room.parentRoomId &&
+        (room.title === 'New conversation' ||
+          room.title === 'Percakapan baru' ||
+          room.title.startsWith('Percakapan baru'))
+          ? {
+              title: (() => {
+                const clean = trimmed
+                  .replace(/```[\s\S]*?```/g, '')
+                  .replace(/\s+/g, ' ')
+                  .trim();
+                if (!clean) return 'Attachment';
+                return clean.length > 42 ? `${clean.slice(0, 42)}…` : clean;
+              })(),
+            }
+          : {}),
+      })
       .where(eq(rooms.id, roomId))
       .run();
 

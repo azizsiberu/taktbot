@@ -30,6 +30,10 @@ import { createModelsRoutes } from './routes/models.js';
 import { createUsageRoutes } from './routes/usage.js';
 import { createConnectionRoutes } from './routes/connection.js';
 import { createSecretsRoutes } from './routes/secrets.js';
+import { createRoutinesRoutes } from './routes/routines.js';
+import { RoutineScheduler } from './services/routines.js';
+import { eq } from 'drizzle-orm';
+import { routines } from './db/schema.js';
 import {
   loadConnectionSettings,
   mergeAndValidateConnectionSettings,
@@ -66,6 +70,14 @@ export function createTaktApp(opts: { config: ServerConfig; db: TaktDb }): TaktA
     printTimeout: opts.config.printTimeout,
     sessionSecret,
   });
+  const routineScheduler = new RoutineScheduler({
+    db: opts.db,
+    runner,
+    streamHub,
+    printTimeout: opts.config.printTimeout,
+    sessionSecret,
+  });
+  routineScheduler.start();
 
   // Clean up any orphaned queued/streaming messages left behind by a previous process crash/restart
   dispatcher.reconcileStaleMessages();
@@ -77,6 +89,26 @@ export function createTaktApp(opts: { config: ServerConfig; db: TaktDb }): TaktA
       credentials: true,
     })
   );
+
+  // Public token-authenticated webhook trigger for external events (GitHub, Linear, Slack, n8n, etc.)
+  app.post('/api/webhooks/routines/:id', async (c) => {
+    const id = c.req.param('id');
+    const row = opts.db.select().from(routines).where(eq(routines.id, id)).get();
+    if (!row) return c.json({ error: 'Routine tidak ditemukan' }, 404);
+    if (!row.enabled) return c.json({ error: 'Routine sedang di-pause' }, 409);
+
+    const queryToken = c.req.query('token') ?? '';
+    const headerToken = c.req.header('x-takt-webhook-token') ?? '';
+    const bearer = (c.req.header('authorization') ?? '').replace(/^Bearer\s+/i, '').trim();
+    const provided = queryToken || headerToken || bearer;
+    if (!provided || provided !== row.webhookToken) {
+      return c.json({ error: 'Webhook token tidak valid' }, 401);
+    }
+
+    const payload = await c.req.json().catch(() => undefined);
+    void routineScheduler.executeRoutine(id, 'webhook', payload);
+    return c.json({ accepted: true, routineId: id }, 202);
+  });
 
   app.use('/api/*', createAuthMiddleware(opts.db, opts.config, sessionSecret));
 
@@ -232,6 +264,7 @@ export function createTaktApp(opts: { config: ServerConfig; db: TaktDb }): TaktA
       runner,
     })
   );
+  app.route('/api/routines', createRoutinesRoutes({ db: opts.db, scheduler: routineScheduler }));
 
   // Serve built web app in production (or whenever apps/web/dist exists)
   if (fs.existsSync(opts.config.webDistDir)) {

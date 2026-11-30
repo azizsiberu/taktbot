@@ -26,7 +26,7 @@ export function ImageLightbox({ src, alt, downloadUrl, onClose }: ImageLightboxP
     >
       <div className="mb-3 flex w-full max-w-[1000px] items-center justify-between gap-3">
         <span className="truncate font-mono-tabular text-[12.5px] text-[#CFCFCF]">
-          {alt || 'Preview gambar'}
+          {alt || 'Image preview'}
         </span>
         <div className="flex shrink-0 items-center gap-1.5">
           <a
@@ -36,7 +36,7 @@ export function ImageLightbox({ src, alt, downloadUrl, onClose }: ImageLightboxP
             className="inline-flex items-center gap-1.5 rounded-full border border-[rgba(255,255,255,0.14)] bg-[#1A1A1A] px-3 py-1.5 text-[12px] text-[#E4E4E4] transition-colors hover:bg-[#262626]"
           >
             <ExternalLink className="h-3.5 w-3.5" strokeWidth={1.6} />
-            <span>Tab baru</span>
+            <span>Open</span>
           </a>
           <a
             href={downloadUrl ?? src}
@@ -44,12 +44,12 @@ export function ImageLightbox({ src, alt, downloadUrl, onClose }: ImageLightboxP
             className="inline-flex items-center gap-1.5 rounded-full border border-[rgba(255,255,255,0.14)] bg-[#1A1A1A] px-3 py-1.5 text-[12px] text-[#E4E4E4] transition-colors hover:bg-[#262626]"
           >
             <Download className="h-3.5 w-3.5" strokeWidth={1.6} />
-            <span>Unduh</span>
+            <span>Download</span>
           </a>
           <button
             type="button"
             onClick={onClose}
-            aria-label="Tutup preview"
+            aria-label="Close preview"
             className="flex h-8 w-8 items-center justify-center rounded-full border border-[rgba(255,255,255,0.14)] bg-[#1A1A1A] text-[#CFCFCF] transition-colors hover:bg-[#262626] hover:text-white"
           >
             <X className="h-4 w-4" strokeWidth={1.7} />

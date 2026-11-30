@@ -92,28 +92,48 @@ export function createRoomsRoutes(deps: {
 
   app.post('/', async (c) => {
     const body = (await c.req.json()) as Partial<CreateRoomInput>;
-    const title = body.title?.trim();
+    const parentRoomId = body.parentRoomId?.trim() || null;
+    const parentRow = parentRoomId
+      ? deps.db.select().from(rooms).where(eq(rooms.id, parentRoomId)).get()
+      : null;
+    if (parentRoomId && !parentRow) {
+      return c.json({ error: 'Parent room not found' }, 404);
+    }
+
+    const parent = parentRow ? mapRoomRow(parentRow) : null;
+    const canonicalParentId = parent ? (parent.parentRoomId ?? parent.id) : null;
+
+    const title = body.title?.trim() || (parent ? 'Percakapan baru' : '');
     if (!title) {
       return c.json({ error: 'Room title is required' }, 400);
     }
 
-    const type = body.type === 'group' ? 'group' : 'direct';
+    const type = body.type === 'group' ? 'group' : body.type === 'direct' ? 'direct' : parent?.type ?? 'direct';
     const participantBotIds = Array.isArray(body.participantBotIds)
       ? Array.from(new Set(body.participantBotIds.filter(Boolean)))
-      : [];
+      : parent
+        ? [...parent.participantBotIds]
+        : [];
 
-    const defaultBotId = body.defaultBotId ?? participantBotIds[0] ?? null;
+    const defaultBotId = body.defaultBotId ?? parent?.defaultBotId ?? participantBotIds[0] ?? null;
     if (defaultBotId && !participantBotIds.includes(defaultBotId)) {
       participantBotIds.unshift(defaultBotId);
     }
 
-    const autoRelay = body.autoRelay !== undefined ? Boolean(body.autoRelay) : type === 'group';
+    const autoRelay =
+      body.autoRelay !== undefined
+        ? Boolean(body.autoRelay)
+        : parent
+          ? parent.autoRelay
+          : type === 'group';
     const maxRelayHops =
       typeof body.maxRelayHops === 'number'
         ? Math.max(0, Math.min(6, Math.round(body.maxRelayHops)))
-        : type === 'group'
-          ? 3
-          : 0;
+        : parent
+          ? parent.maxRelayHops
+          : type === 'group'
+            ? 3
+            : 0;
 
     const id = `room_${crypto.randomUUID().slice(0, 8)}`;
     const now = new Date().toISOString();
@@ -124,6 +144,7 @@ export function createRoomsRoutes(deps: {
         id,
         title,
         type,
+        parentRoomId: canonicalParentId,
         defaultBotId,
         participantBotIdsJson: JSON.stringify(participantBotIds),
         autoRelay,

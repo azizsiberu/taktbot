@@ -11,6 +11,10 @@ import type {
   PermissionMode,
   Room,
   RoomType,
+  Routine,
+  RoutineReportTarget,
+  RoutineTimingMode,
+  RoutineTriggerType,
   TokenUsage,
   ToolTraceItem,
 } from '@takt/shared';
@@ -65,6 +69,7 @@ export function createDatabase(dbPath: string): { db: TaktDb; sqlite: Database.D
       id TEXT PRIMARY KEY,
       title TEXT NOT NULL,
       type TEXT NOT NULL DEFAULT 'direct',
+      parent_room_id TEXT,
       default_bot_id TEXT REFERENCES bots(id) ON DELETE SET NULL,
       participant_bot_ids_json TEXT NOT NULL DEFAULT '[]',
       auto_relay INTEGER NOT NULL DEFAULT 1,
@@ -133,6 +138,27 @@ export function createDatabase(dbPath: string): { db: TaktDb; sqlite: Database.D
       disk_path TEXT NOT NULL,
       created_at TEXT NOT NULL
     );
+
+    CREATE TABLE IF NOT EXISTS routines (
+      id TEXT PRIMARY KEY,
+      name TEXT NOT NULL,
+      bot_id TEXT NOT NULL REFERENCES bots(id) ON DELETE CASCADE,
+      room_id TEXT REFERENCES rooms(id) ON DELETE SET NULL,
+      trigger_type TEXT NOT NULL DEFAULT 'schedule',
+      schedule TEXT,
+      timing_mode TEXT NOT NULL DEFAULT 'flexible',
+      report_target TEXT NOT NULL DEFAULT 'room',
+      prompt TEXT NOT NULL,
+      enabled INTEGER NOT NULL DEFAULT 1,
+      webhook_token TEXT NOT NULL,
+      last_run_at TEXT,
+      next_run_at TEXT,
+      last_status TEXT,
+      last_error TEXT,
+      run_count INTEGER NOT NULL DEFAULT 0,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
   `);
 
   const readCursor = new Date().toISOString();
@@ -147,6 +173,7 @@ export function createDatabase(dbPath: string): { db: TaktDb; sqlite: Database.D
   // Safe migrations for existing SQLite databases created before bot-to-bot relay
   ensureColumn(sqlite, 'rooms', 'auto_relay', 'INTEGER NOT NULL DEFAULT 1');
   ensureColumn(sqlite, 'rooms', 'max_relay_hops', 'INTEGER NOT NULL DEFAULT 3');
+  ensureColumn(sqlite, 'rooms', 'parent_room_id', 'TEXT');
   ensureColumn(
     sqlite,
     'messages',
@@ -194,6 +221,7 @@ export function mapRoomRow(row: schema.RoomRow): Room {
     id: row.id,
     title: row.title,
     type: (row.type as RoomType) || 'direct',
+    parentRoomId: row.parentRoomId ?? null,
     defaultBotId: row.defaultBotId,
     participantBotIds,
     autoRelay: Boolean(row.autoRelay),
@@ -262,5 +290,28 @@ export function mapMessageRow(row: schema.MessageRow): Message {
     errorMessage: row.errorMessage,
     createdAt: row.createdAt,
     completedAt: row.completedAt ?? null,
+  };
+}
+
+export function mapRoutineRow(row: schema.RoutineRow): Routine {
+  return {
+    id: row.id,
+    name: row.name,
+    botId: row.botId,
+    roomId: row.roomId ?? null,
+    triggerType: (row.triggerType as RoutineTriggerType) || 'schedule',
+    schedule: row.schedule ?? null,
+    timingMode: (row.timingMode as RoutineTimingMode) || 'flexible',
+    reportTarget: (row.reportTarget as RoutineReportTarget) || 'room',
+    prompt: row.prompt,
+    enabled: Boolean(row.enabled),
+    webhookToken: row.webhookToken,
+    lastRunAt: row.lastRunAt ?? null,
+    nextRunAt: row.nextRunAt ?? null,
+    lastStatus: (row.lastStatus as Routine['lastStatus']) ?? null,
+    lastError: row.lastError ?? null,
+    runCount: Number(row.runCount ?? 0),
+    createdAt: row.createdAt,
+    updatedAt: row.updatedAt,
   };
 }

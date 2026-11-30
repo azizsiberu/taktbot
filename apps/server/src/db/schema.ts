@@ -34,6 +34,7 @@ export const rooms = sqliteTable('rooms', {
   id: text('id').primaryKey(),
   title: text('title').notNull(),
   type: text('type').notNull().default('direct'), // 'direct' | 'group'
+  parentRoomId: text('parent_room_id'),
   defaultBotId: text('default_bot_id').references(() => bots.id, { onDelete: 'set null' }),
   participantBotIdsJson: text('participant_bot_ids_json').notNull().default('[]'),
   autoRelay: integer('auto_relay', { mode: 'boolean' }).notNull().default(true),
@@ -89,6 +90,29 @@ export const roomAttachments = sqliteTable('room_attachments', {
   createdAt: text('created_at').notNull(),
 });
 
+export const routines = sqliteTable('routines', {
+  id: text('id').primaryKey(),
+  name: text('name').notNull(),
+  botId: text('bot_id')
+    .notNull()
+    .references(() => bots.id, { onDelete: 'cascade' }),
+  roomId: text('room_id').references(() => rooms.id, { onDelete: 'set null' }),
+  triggerType: text('trigger_type').notNull().default('schedule'), // 'schedule' | 'webhook'
+  schedule: text('schedule'),
+  timingMode: text('timing_mode').notNull().default('flexible'), // 'flexible' | 'exact'
+  reportTarget: text('report_target').notNull().default('room'), // 'room' | 'new_thread' | 'muted'
+  prompt: text('prompt').notNull(),
+  enabled: integer('enabled', { mode: 'boolean' }).notNull().default(true),
+  webhookToken: text('webhook_token').notNull(),
+  lastRunAt: text('last_run_at'),
+  nextRunAt: text('next_run_at'),
+  lastStatus: text('last_status'),
+  lastError: text('last_error'),
+  runCount: integer('run_count').notNull().default(0),
+  createdAt: text('created_at').notNull(),
+  updatedAt: text('updated_at').notNull(),
+});
+
 export const messages = sqliteTable('messages', {
   id: text('id').primaryKey(),
   roomId: text('room_id')
@@ -121,3 +145,4 @@ export type MessageRow = typeof messages.$inferSelect;
 export type RoomReadRow = typeof roomReads.$inferSelect;
 export type SecretRow = typeof secrets.$inferSelect;
 export type RoomAttachmentRow = typeof roomAttachments.$inferSelect;
+export type RoutineRow = typeof routines.$inferSelect;

@@ -138,7 +138,7 @@ function EmbedCard({
             onClick={() => setExpanded((v) => !v)}
             className="rounded px-1.5 py-0.5 font-mono-tabular text-[10.5px] text-[#9A9A9A] transition-colors hover:bg-[#222222] hover:text-white"
           >
-            {expanded ? 'Tutup' : 'Tampilkan'}
+            {expanded ? 'Hide' : 'Show'}
           </button>
           <a
             href={href}
@@ -146,7 +146,7 @@ function EmbedCard({
             rel="noopener noreferrer"
             className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 font-mono-tabular text-[10.5px] text-[#7CC8FF] transition-colors hover:bg-[#222222]"
           >
-            <span>Buka</span>
+            <span>Open</span>
             <ExternalLink className="h-3 w-3" strokeWidth={1.6} />
           </a>
         </span>

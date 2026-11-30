@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import {
   Activity,
+  Clock,
   KeyRound,
   LayoutGrid,
   LogOut,
@@ -67,15 +68,15 @@ function formatRelativeTime(iso: string | null | undefined): string {
   const ts = Date.parse(iso);
   if (!Number.isFinite(ts)) return '';
   const diffSec = Math.max(0, Math.floor((Date.now() - ts) / 1000));
-  if (diffSec < 45) return 'baru';
+  if (diffSec < 45) return 'now';
   const diffMin = Math.floor(diffSec / 60);
   if (diffMin < 60) return `${diffMin}m`;
   const diffHr = Math.floor(diffMin / 60);
-  if (diffHr < 24) return `${diffHr}j`;
+  if (diffHr < 24) return `${diffHr}h`;
   const diffDay = Math.floor(diffHr / 24);
-  if (diffDay < 7) return `${diffDay}h`;
+  if (diffDay < 7) return `${diffDay}d`;
   const d = new Date(ts);
-  return `${d.getDate()}/${d.getMonth() + 1}`;
+  return `${d.getMonth() + 1}/${d.getDate()}`;
 }
 
 function UnreadBadge({ count }: { count: number }) {
@@ -105,6 +106,7 @@ interface LeftRailProps {
   onOpenNewRoom: () => void;
   onOpenExtensions: () => void;
   onOpenSecrets: () => void;
+  onOpenRoutines: () => void;
   onOpenUsage: () => void;
   onOpenConnection: () => void;
   onLogout?: () => void;
@@ -128,6 +130,7 @@ function RailInner({
   onOpenNewRoom,
   onOpenExtensions,
   onOpenSecrets,
+  onOpenRoutines,
   onOpenUsage,
   onOpenConnection,
   onLogout,
@@ -141,38 +144,78 @@ function RailInner({
 
   const chiefBot = bots.find((b) => b.id === 'bot_chief') ?? bots[0] ?? null;
   const hqRoom = rooms.find((r) => r.id === 'room_hq') ?? null;
+  const hqThreads = rooms.filter((r) => r.id === 'room_hq' || r.parentRoomId === 'room_hq');
 
-  // Build unified friendly conversation list (Group rooms + individual bots, excluding pinned @chief hero)
-  const groupRooms = rooms.filter((r) => r.type === 'group' && r.id !== 'room_hq');
+  // Build unified friendly conversation list (Root group rooms + individual bots, aggregating all their threads)
+  const groupRooms = rooms.filter(
+    (r) => r.type === 'group' && r.id !== 'room_hq' && !r.parentRoomId
+  );
   const otherBots = bots.filter((b) => b.id !== chiefBot?.id);
-  const hqUnread = visibleUnread(hqRoom, activeRoomId);
-  const hqNeedsSecret = Boolean(hqRoom && pendingSecretRoomIds?.has(hqRoom.id));
+  const hqUnread = hqThreads.reduce((sum, r) => sum + visibleUnread(r, activeRoomId), 0);
+  const hqNeedsSecret = hqThreads.some((r) => pendingSecretRoomIds?.has(r.id));
+
+  const pickLatestThread = (list: Room[]): Room | null => {
+    if (list.length === 0) return null;
+    return [...list].sort((a, b) => {
+      const aAct = maxIso(a.lastMessageAt, latestRunStartedAt(a.id, activeRuns)) ?? a.createdAt;
+      const bAct = maxIso(b.lastMessageAt, latestRunStartedAt(b.id, activeRuns)) ?? b.createdAt;
+      return bAct.localeCompare(aAct);
+    })[0];
+  };
 
   const conversations = [
     ...otherBots.map((bot) => {
-      const room = rooms.find((r) => r.type === 'direct' && r.defaultBotId === bot.id) ?? null;
-      const sortRun = latestRunStartedAt(room?.id ?? null, activeRuns);
-      const sortMessage = room?.lastMessageAt ?? null;
+      const dmThreads = rooms.filter((r) => r.type === 'direct' && r.defaultBotId === bot.id);
+      const room = pickLatestThread(dmThreads);
+      const totalUnread = dmThreads.reduce((sum, r) => sum + visibleUnread(r, activeRoomId), 0);
+      const anyRunning = dmThreads.some((r) => runningRoomIds.has(r.id));
+      const sortRun = dmThreads.reduce<string | null>(
+        (acc, r) => maxIso(acc, latestRunStartedAt(r.id, activeRuns)),
+        null
+      );
+      const sortMessage = dmThreads.reduce<string | null>(
+        (acc, r) => maxIso(acc, r.lastMessageAt),
+        null
+      );
       return {
         kind: 'dm' as const,
         id: bot.id,
         bot,
         room,
-        needsSecret: Boolean(room && pendingSecretRoomIds?.has(room.id)),
+        threads: dmThreads,
+        totalUnread,
+        anyRunning,
+        needsSecret: dmThreads.some((r) => pendingSecretRoomIds?.has(r.id)),
         lastActivityAt: maxIso(sortMessage, sortRun),
         createdAt: room?.createdAt ?? bot.createdAt,
       };
     }),
-    ...groupRooms.map((room) => {
-      const sortRun = latestRunStartedAt(room.id, activeRuns);
-      const sortMessage = room.lastMessageAt ?? null;
+    ...groupRooms.map((rootRoom) => {
+      const groupThreads = rooms.filter(
+        (r) => r.id === rootRoom.id || r.parentRoomId === rootRoom.id
+      );
+      const room = pickLatestThread(groupThreads) ?? rootRoom;
+      const totalUnread = groupThreads.reduce((sum, r) => sum + visibleUnread(r, activeRoomId), 0);
+      const anyRunning = groupThreads.some((r) => runningRoomIds.has(r.id));
+      const sortRun = groupThreads.reduce<string | null>(
+        (acc, r) => maxIso(acc, latestRunStartedAt(r.id, activeRuns)),
+        null
+      );
+      const sortMessage = groupThreads.reduce<string | null>(
+        (acc, r) => maxIso(acc, r.lastMessageAt),
+        null
+      );
       return {
         kind: 'group' as const,
-        id: room.id,
+        id: rootRoom.id,
         room,
-        needsSecret: Boolean(pendingSecretRoomIds?.has(room.id)),
+        rootRoom,
+        threads: groupThreads,
+        totalUnread,
+        anyRunning,
+        needsSecret: groupThreads.some((r) => pendingSecretRoomIds?.has(r.id)),
         lastActivityAt: maxIso(sortMessage, sortRun),
-        createdAt: room.createdAt,
+        createdAt: rootRoom.createdAt,
       };
     }),
   ].sort((a, b) => {
@@ -186,7 +229,7 @@ function RailInner({
   });
 
   const isHeroActive =
-    (hqRoom && activeRoomId === hqRoom.id) ||
+    hqThreads.some((r) => r.id === activeRoomId) ||
     (chiefBot &&
       rooms.some(
         (r) => r.id === activeRoomId && r.type === 'direct' && r.defaultBotId === chiefBot.id
@@ -214,7 +257,7 @@ function RailInner({
               onCloseMobile?.();
               onOpenCommandPalette();
             }}
-            title="Cari bot atau room (Cmd/Ctrl + K)"
+            title="Search bots or rooms (Cmd/Ctrl + K)"
             aria-label="Search"
             className="flex h-8 w-8 items-center justify-center rounded-full bg-[#1C1C1C] text-[#BDBDBD] transition-colors hover:bg-[#252525] hover:text-[#F4F4F4]"
           >
@@ -225,7 +268,7 @@ function RailInner({
             <button
               type="button"
               onClick={() => setPlusMenuOpen((v) => !v)}
-              title="Buat Bot atau Room baru"
+              title="Create new bot or room"
               aria-label="Create new"
               className="flex h-8 w-8 items-center justify-center rounded-full bg-[#1C1C1C] text-[#BDBDBD] transition-colors hover:bg-[#252525] hover:text-[#F4F4F4]"
             >
@@ -246,7 +289,7 @@ function RailInner({
                     className="flex w-full items-center gap-2.5 rounded-[8px] px-3 py-2 text-left text-[13px] text-[#E8E8E8] transition-colors hover:bg-[#262626]"
                   >
                     <BotIcon className="h-4 w-4 text-[#9A9A9A]" strokeWidth={1.6} />
-                    <span>Bot Baru</span>
+                    <span>New Bot</span>
                   </button>
                   <button
                     type="button"
@@ -258,7 +301,7 @@ function RailInner({
                     className="flex w-full items-center gap-2.5 rounded-[8px] px-3 py-2 text-left text-[13px] text-[#E8E8E8] transition-colors hover:bg-[#262626]"
                   >
                     <Users className="h-4 w-4 text-[#9A9A9A]" strokeWidth={1.6} />
-                    <span>Grup Diskusi</span>
+                    <span>New Group</span>
                   </button>
                 </div>
               </>
@@ -322,10 +365,10 @@ function RailInner({
       <div className="flex-1 overflow-y-auto px-2.5 pb-3">
         {otherBots.length === 0 && groupRooms.length === 0 ? (
           <div className="mx-1.5 mt-2 rounded-[14px] border border-dashed border-[rgba(255,255,255,0.1)] bg-[#161616] px-3.5 py-4 text-center">
-            <p className="text-[12.5px] font-medium text-[#D4D4D4]">Belum ada bot spesialis</p>
+            <p className="text-[12.5px] font-medium text-[#D4D4D4]">No specialist bots yet</p>
             <p className="mt-1 text-[11.5px] leading-[1.5] text-[#7A7A7A]">
-              Ceritakan ke <span className="text-[#C8BFF4]">Chief of Staff</span> bot apa yang kamu
-              butuhkan, atau buat manual.
+              Tell <span className="text-[#C8BFF4]">Chief of Staff</span> what bots you need, or
+              create one manually.
             </p>
             <button
               type="button"
@@ -336,19 +379,19 @@ function RailInner({
               className="mt-3 inline-flex items-center gap-1.5 rounded-full border border-[rgba(255,255,255,0.12)] bg-[#1E1E1E] px-3 py-1.5 text-[11.5px] font-medium text-[#E8E8E8] transition-colors hover:border-[rgba(255,255,255,0.24)] hover:bg-[#262626]"
             >
               <Plus className="h-3.5 w-3.5" strokeWidth={1.7} />
-              <span>Rekrut Bot Baru</span>
+              <span>Recruit Bot</span>
             </button>
           </div>
         ) : (
           <div className="flex flex-col gap-0.5">
             {conversations.map((item) => {
               if (item.kind === 'dm') {
-                const { bot, room: dmRoom, needsSecret } = item;
-                const active = Boolean(dmRoom && dmRoom.id === activeRoomId);
-                const isRunning = runningBotIds.has(bot.id);
-                const unread = visibleUnread(dmRoom, activeRoomId);
+                const { bot, room: dmRoom, threads, totalUnread, anyRunning, needsSecret } = item;
+                const active = threads.some((r) => r.id === activeRoomId);
+                const isRunning = anyRunning || runningBotIds.has(bot.id);
+                const unread = totalUnread;
                 const rawPreview =
-                  dmRoom?.lastMessagePreview || bot.tagline || `Chat dengan ${bot.handle}`;
+                  dmRoom?.lastMessagePreview || bot.tagline || `Chat with ${bot.handle}`;
                 const preview = stripMarkdownPreview(rawPreview);
                 const relTime = formatRelativeTime(dmRoom?.lastMessageAt);
 
@@ -398,7 +441,7 @@ function RailInner({
                         </span>
                         <span className="flex shrink-0 items-center gap-1.5">
                           {isRunning ? (
-                            <span className="font-mono-tabular text-[10px] text-[#0099FF]">aktif</span>
+                            <span className="font-mono-tabular text-[10px] text-[#0099FF]">running</span>
                           ) : (
                             relTime && (
                               <span
@@ -427,13 +470,13 @@ function RailInner({
                 );
               }
 
-              const { room, needsSecret } = item;
-              const active = room.id === activeRoomId;
-              const isRunning = runningRoomIds.has(room.id);
-              const unread = visibleUnread(room, activeRoomId);
-              const leadBot = room.defaultBotId ? botsById.get(room.defaultBotId) : null;
+              const { room, rootRoom, threads, totalUnread, anyRunning, needsSecret } = item;
+              const active = threads.some((r) => r.id === activeRoomId);
+              const isRunning = anyRunning || runningRoomIds.has(room.id);
+              const unread = totalUnread;
+              const leadBot = rootRoom.defaultBotId ? botsById.get(rootRoom.defaultBotId) : null;
               const rawPreview =
-                room.lastMessagePreview || `${room.participantBotIds.length} bot siap kolaborasi`;
+                room.lastMessagePreview || `${room.participantBotIds.length} bots ready to collaborate`;
               const preview = stripMarkdownPreview(rawPreview);
               const relTime = formatRelativeTime(room.lastMessageAt);
 
@@ -479,11 +522,11 @@ function RailInner({
                           unread > 0 ? 'font-bold text-white' : 'font-semibold text-[#F4F4F4]'
                         }`}
                       >
-                        {room.title}
+                        {rootRoom.title}
                       </span>
                       <span className="flex shrink-0 items-center gap-1.5">
                         {isRunning ? (
-                          <span className="font-mono-tabular text-[10px] text-[#0099FF]">aktif</span>
+                          <span className="font-mono-tabular text-[10px] text-[#0099FF]">running</span>
                         ) : (
                           relTime && (
                             <span
@@ -508,10 +551,10 @@ function RailInner({
                       <span className="flex shrink-0 items-center gap-1">
                         {room.autoRelay && unread === 0 && (
                           <span
-                            title="Bot bisa saling balas otomatis"
+                            title="Bots can auto-relay replies via @mention"
                             className="rounded-full bg-[rgba(0,153,255,0.14)] px-1.5 py-0.5 text-[9.5px] font-medium text-[#7CC8FF]"
                           >
-                            grup
+                            group
                           </span>
                         )}
                         <UnreadBadge count={unread} />
@@ -535,7 +578,7 @@ function RailInner({
               onCloseMobile?.();
               onOpenUsage();
             }}
-            title="Lihat Usage & Kuota agy"
+            title="View Usage & Quota"
             className="flex min-w-0 flex-1 items-center gap-2.5 rounded-[10px] px-1.5 py-1 text-left transition-colors hover:bg-[#1B1B1B]"
           >
             <div className="relative flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#1F1F1F] font-display text-[13px] font-semibold text-[#F4F4F4]">
@@ -557,7 +600,7 @@ function RailInner({
                     }`
                   : health
                     ? health.agyMode === 'cli'
-                      ? `${health.agyTransport === 'ssh' ? 'SSH' : 'Local'} CLI · ${installedPluginsCount} plugin`
+                      ? `${health.agyTransport === 'ssh' ? 'SSH' : 'Local'} CLI · ${installedPluginsCount} plugins`
                       : `${health.agyTransport === 'ssh' ? 'SSH · ' : ''}Simulator mode`
                     : 'Offline'}
               </div>
@@ -568,7 +611,7 @@ function RailInner({
             <button
               type="button"
               onClick={onLogout}
-              title={`Keluar (${currentUser.username})`}
+              title={`Sign out (${currentUser.username})`}
               aria-label="Sign out"
               className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[10px] text-[#7A7A7A] transition-colors hover:bg-[#1E1E1E] hover:text-[#E68A87]"
             >
@@ -577,8 +620,8 @@ function RailInner({
           )}
         </div>
 
-        {/* Row 2: Even 4-Button Utility Dock */}
-        <div className="grid grid-cols-4 gap-1 rounded-[12px] bg-[#181818] p-1">
+        {/* Row 2: Even 5-Button Utility Dock */}
+        <div className="grid grid-cols-5 gap-1 rounded-[12px] bg-[#181818] p-1">
           <button
             type="button"
             onClick={() => {
@@ -587,10 +630,10 @@ function RailInner({
             }}
             title={
               health
-                ? `Koneksi agy CLI: ${health.agyTargetLabel} (${health.agyMode})`
-                : 'Pengaturan Koneksi agy CLI (Lokal / Remote SSH)'
+                ? `agy CLI Connection: ${health.agyTargetLabel} (${health.agyMode})`
+                : 'agy CLI Connection Settings (Local / Remote SSH)'
             }
-            aria-label="Pengaturan Koneksi agy CLI"
+            aria-label="Connection settings"
             className="flex flex-col items-center justify-center gap-0.5 rounded-[8px] py-1.5 text-[#A6A6A6] transition-colors hover:bg-[#232323] hover:text-[#F4F4F4]"
           >
             <PlugZap
@@ -603,7 +646,7 @@ function RailInner({
               }`}
               strokeWidth={1.7}
             />
-            <span className="text-[10px] leading-none font-medium">Koneksi</span>
+            <span className="text-[9.5px] leading-none font-medium">CLI</span>
           </button>
 
           <button
@@ -617,7 +660,7 @@ function RailInner({
             className="flex flex-col items-center justify-center gap-0.5 rounded-[8px] py-1.5 text-[#A6A6A6] transition-colors hover:bg-[#232323] hover:text-[#F4F4F4]"
           >
             <Activity className="h-3.5 w-3.5 text-[#BDBDBD]" strokeWidth={1.7} />
-            <span className="text-[10px] leading-none font-medium">Kuota</span>
+            <span className="text-[9.5px] leading-none font-medium">Usage</span>
           </button>
 
           <button
@@ -626,12 +669,26 @@ function RailInner({
               onCloseMobile?.();
               onOpenSecrets();
             }}
-            title="Secret Vault (API Key & Token)"
+            title="Secret Vault (API Keys & Tokens)"
             aria-label="Open secret vault"
             className="flex flex-col items-center justify-center gap-0.5 rounded-[8px] py-1.5 text-[#A6A6A6] transition-colors hover:bg-[#232323] hover:text-[#F4F4F4]"
           >
             <KeyRound className="h-3.5 w-3.5 text-[#BDBDBD]" strokeWidth={1.7} />
-            <span className="text-[10px] leading-none font-medium">Vault</span>
+            <span className="text-[9.5px] leading-none font-medium">Vault</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              onCloseMobile?.();
+              onOpenRoutines();
+            }}
+            title="Routines & Schedules"
+            aria-label="Open routines"
+            className="flex flex-col items-center justify-center gap-0.5 rounded-[8px] py-1.5 text-[#A6A6A6] transition-colors hover:bg-[#232323] hover:text-[#F4F4F4]"
+          >
+            <Clock className="h-3.5 w-3.5 text-[#BDBDBD]" strokeWidth={1.7} />
+            <span className="text-[9.5px] leading-none font-medium">Routines</span>
           </button>
 
           <button
@@ -642,14 +699,14 @@ function RailInner({
             }}
             title={
               installedPluginsCount > 0
-                ? `Extensions Studio (${installedPluginsCount} plugin terpasang)`
+                ? `Extensions Studio (${installedPluginsCount} plugins installed)`
                 : 'Extensions Studio (Plugins, MCP & Skills)'
             }
             aria-label="Open Extensions Studio"
             className="relative flex flex-col items-center justify-center gap-0.5 rounded-[8px] py-1.5 text-[#A6A6A6] transition-colors hover:bg-[#232323] hover:text-[#F4F4F4]"
           >
             <LayoutGrid className="h-3.5 w-3.5 text-[#BDBDBD]" strokeWidth={1.7} />
-            <span className="text-[10px] leading-none font-medium">Studio</span>
+            <span className="text-[9.5px] leading-none font-medium">Studio</span>
             {installedPluginsCount > 0 && (
               <span className="absolute top-1 right-1.5 h-1.5 w-1.5 rounded-full bg-[#0099FF]" />
             )}

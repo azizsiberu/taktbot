@@ -222,6 +222,7 @@ export interface Room {
   id: string;
   title: string;
   type: RoomType;
+  parentRoomId?: string | null;
   defaultBotId: string | null;
   participantBotIds: string[];
   autoRelay: boolean;
@@ -427,6 +428,7 @@ export interface UpsertSkillInput {
 export interface CreateRoomInput {
   title: string;
   type: RoomType;
+  parentRoomId?: string | null;
   defaultBotId?: string | null;
   participantBotIds?: string[];
   autoRelay?: boolean;
@@ -455,6 +457,55 @@ export interface SendMessageResponse {
     messageId: string;
     botMessage: Message;
   }>;
+}
+
+export type RoutineTriggerType = 'schedule' | 'webhook';
+export type RoutineTimingMode = 'flexible' | 'exact';
+export type RoutineReportTarget = 'room' | 'new_thread' | 'muted';
+
+export interface Routine {
+  id: string;
+  name: string;
+  botId: string;
+  roomId: string | null;
+  triggerType: RoutineTriggerType;
+  schedule: string | null; // e.g. "0 8 * * *" or "@every 2h"
+  timingMode: RoutineTimingMode;
+  reportTarget: RoutineReportTarget;
+  prompt: string;
+  enabled: boolean;
+  webhookToken: string;
+  lastRunAt: string | null;
+  nextRunAt: string | null;
+  lastStatus: 'ok' | 'error' | 'silent' | null;
+  lastError: string | null;
+  runCount: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface CreateRoutineInput {
+  name: string;
+  botId: string;
+  roomId?: string | null;
+  triggerType?: RoutineTriggerType;
+  schedule?: string | null;
+  timingMode?: RoutineTimingMode;
+  reportTarget?: RoutineReportTarget;
+  prompt: string;
+  enabled?: boolean;
+}
+
+export interface UpdateRoutineInput {
+  name?: string;
+  botId?: string;
+  roomId?: string | null;
+  triggerType?: RoutineTriggerType;
+  schedule?: string | null;
+  timingMode?: RoutineTimingMode;
+  reportTarget?: RoutineReportTarget;
+  prompt?: string;
+  enabled?: boolean;
 }
 
 /** Normalized Takt SSE events streamed from /api/runs/:runId/stream and /api/rooms/:id/events */

@@ -40,7 +40,7 @@ export function SecretRequestCard({
         <div className="min-w-0 flex-1">
           <span className="font-mono-tabular font-semibold text-[#E8F8EC]">{request.name}</span>{' '}
           {hintText && <span className="font-mono-tabular text-[#8BC99D]">({hintText})</span>}{' '}
-          <span>tersimpan aman di vault — bot tidak melihat nilainya.</span>
+          <span>saved securely to Vault — the bot never sees the value.</span>
         </div>
       </motion.div>
     );
@@ -56,7 +56,7 @@ export function SecretRequestCard({
         <X className="h-3.5 w-3.5 shrink-0 text-[#666666]" strokeWidth={1.8} />
         <span>
           <span className="font-mono-tabular text-[#BDBDBD]">{request.name}</span>{' '}
-          {request.status === 'expired' ? 'kedaluwarsa.' : 'dilewati.'}
+          {request.status === 'expired' ? 'expired.' : 'skipped.'}
         </span>
       </motion.div>
     );
@@ -111,7 +111,7 @@ export function SecretRequestCard({
             </div>
             <p className="mt-1 text-[12px] leading-[1.45] text-[#8E8E8E]">
               {request.description ||
-                `${bot ? `${bot.name} (${bot.handle})` : 'Bot'} membutuhkan secret ini.`}
+                `${bot ? `${bot.name} (${bot.handle})` : 'Bot'} requested this secret.`}
             </p>
           </div>
         </div>
@@ -123,7 +123,7 @@ export function SecretRequestCard({
             type={showValue ? 'text' : 'password'}
             value={value}
             onChange={(e) => setValue(e.target.value)}
-            placeholder={request.placeholder || `Masukkan nilai ${request.name}…`}
+            placeholder={request.placeholder || `Enter value for ${request.name}…`}
             autoComplete="off"
             spellCheck={false}
             autoFocus
@@ -133,8 +133,8 @@ export function SecretRequestCard({
           <button
             type="button"
             onClick={() => setShowValue((v) => !v)}
-            title={showValue ? 'Sembunyikan' : 'Tampilkan'}
-            aria-label={showValue ? 'Sembunyikan nilai' : 'Tampilkan nilai'}
+            title={showValue ? 'Hide' : 'Show'}
+            aria-label={showValue ? 'Hide value' : 'Show value'}
             className="absolute top-1/2 right-2.5 -translate-y-1/2 rounded p-1 text-[#7A7A7A] transition-colors hover:text-[#F4F4F4]"
           >
             {showValue ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
@@ -144,7 +144,7 @@ export function SecretRequestCard({
         <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
           <div className="flex items-center gap-1.5 text-[11px] text-[#7A7A7A]">
             <Lock className="h-3 w-3 shrink-0 text-[#8BE0A4]" strokeWidth={1.8} />
-            <span>Disimpan di luar workspace · tidak masuk chat · bot tidak lihat nilainya</span>
+            <span>Stored encrypted outside workspace · never logged in chat</span>
           </div>
 
           {request.botId && (
@@ -158,7 +158,7 @@ export function SecretRequestCard({
                     : 'text-[#8A8A8A] hover:text-[#D4D4D4]'
                 }`}
               >
-                {bot?.handle ?? 'Bot ini'}
+                {bot?.handle ?? 'This bot'}
               </button>
               <button
                 type="button"
@@ -169,7 +169,7 @@ export function SecretRequestCard({
                     : 'text-[#8A8A8A] hover:text-[#D4D4D4]'
                 }`}
               >
-                Semua bot
+                All bots
               </button>
             </div>
           )}
@@ -184,14 +184,14 @@ export function SecretRequestCard({
             onClick={() => void handleSkip()}
             className="rounded-[8px] px-3 py-1.5 text-[12.5px] font-medium text-[#A6A6A6] transition-colors hover:bg-[#222222] hover:text-[#F4F4F4] disabled:opacity-40"
           >
-            Batal
+            Cancel
           </button>
           <button
             type="submit"
             disabled={busy || !value.trim()}
-            className="rounded-[8px] bg-[#0099FF] px-3.5 py-1.5 text-[12.5px] font-medium text-white transition-colors hover:bg-[#19A3FF] disabled:opacity-40"
+            className="whitespace-nowrap rounded-[8px] bg-[#0099FF] px-3.5 py-1.5 text-[12.5px] font-medium text-white transition-colors hover:bg-[#19A3FF] disabled:opacity-40"
           >
-            {busy ? 'Menyimpan…' : 'Simpan ke Vault'}
+            {busy ? 'Saving…' : 'Save to Vault'}
           </button>
         </div>
       </form>
