@@ -482,7 +482,7 @@ describe('AgyRunner & Takt API integration', () => {
         webDistDir: path.join(tmpDir, 'no-dist'),
       };
 
-      const { app } = createTaktApp({ config, db });
+      const { app, runner } = createTaktApp({ config, db });
 
       // 1. Fresh instance requires setup and blocks unauthenticated API access
       const status1 = (await (await app.request('/api/auth/status')).json()) as {
@@ -605,7 +605,7 @@ describe('Remote SSH agy CLI connection', () => {
         webDistDir: path.join(tmpDir, 'no-dist'),
       };
 
-      const { app } = createTaktApp({ config, db });
+      const { app, runner } = createTaktApp({ config, db });
 
       // Invalid SSH config without host rejected
       const badRes = await app.request('/api/connection', {
@@ -703,7 +703,7 @@ describe('Workspace Document Viewer API', () => {
         webDistDir: path.join(tmpDir, 'no-dist'),
       };
 
-      const { app } = createTaktApp({ config, db });
+      const { app, runner } = createTaktApp({ config, db });
 
       // 1. Lookup by bare filename (just like broken [2026-11-30-sketsaemas-batch-1.md](http://localhost:5173/))
       const previewRes = await app.request(
@@ -736,6 +736,35 @@ describe('Workspace Document Viewer API', () => {
         `/api/bots/bot_chief/files/content?path=${encodeURIComponent(outsideSecret)}`
       );
       assert.equal(absOutsideRes.status, 404);
+
+      // 4. Reply to a specific message persists replyToMessageId and auto-targets that bot
+      const hqMsgsRes = await app.request('/api/rooms/room_hq/messages');
+      assert.equal(hqMsgsRes.status, 200);
+      const hqMsgs = (await hqMsgsRes.json()) as { messages: Array<{ id: string }> };
+      const targetMsgId = hqMsgs.messages[0]?.id;
+      assert.ok(targetMsgId);
+
+      const replyRes = await app.request('/api/rooms/room_hq/messages', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          content: 'Lanjut jelaskan poin pertama',
+          replyToMessageId: targetMsgId,
+        }),
+      });
+      assert.equal(replyRes.status, 201);
+      const replyData = (await replyRes.json()) as {
+        userMessage: { replyToMessageId: string | null };
+        runs: Array<{ botId: string }>;
+      };
+      assert.equal(replyData.userMessage.replyToMessageId, targetMsgId);
+      assert.equal(replyData.runs[0]?.botId, 'bot_chief');
+
+      // Wait for background mock run to finish before closing SQLite & removing tmpDir
+      for (let i = 0; i < 60; i++) {
+        await new Promise((r) => setTimeout(r, 100));
+        if (runner.listActiveRuns().length === 0) break;
+      }
 
       sqlite.close();
     } finally {

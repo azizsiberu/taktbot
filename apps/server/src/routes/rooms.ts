@@ -271,7 +271,12 @@ export function createRoomsRoutes(deps: {
     }
 
     try {
-      const result = deps.dispatcher.dispatch(id, body.content, body.targetBotIds);
+      const result = deps.dispatcher.dispatch(
+        id,
+        body.content,
+        body.targetBotIds,
+        body.replyToMessageId
+      );
       return c.json(result, 201);
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Failed to dispatch message';

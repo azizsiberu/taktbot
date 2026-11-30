@@ -75,6 +75,7 @@ export function App() {
   } | null>(null);
   const [roomModalOpen, setRoomModalOpen] = useState(false);
   const [composerFocusTick, setComposerFocusTick] = useState(0);
+  const [replyToMessage, setReplyToMessage] = useState<Message | null>(null);
   const [externalDraft, setExternalDraft] = useState<string | null>(null);
 
   const activeStreamsRef = useRef<Map<string, () => void>>(new Map());
@@ -463,9 +464,14 @@ export function App() {
 
   const handleSendMessage = async (content: string) => {
     if (!activeRoomId) return;
+    const replyTargetId = replyToMessage?.id ?? null;
     setSending(true);
     try {
-      const res = await api.sendMessage(activeRoomId, { content });
+      const res = await api.sendMessage(activeRoomId, {
+        content,
+        replyToMessageId: replyTargetId,
+      });
+      setReplyToMessage(null);
 
       setMessages((prev) => {
         const next = [...prev];
@@ -661,9 +667,11 @@ export function App() {
         onCloseMobile={() => setMobileMenuOpen(false)}
         onSelectRoom={(id) => {
           setActiveRoomId(id);
+          setReplyToMessage(null);
           setComposerFocusTick((n) => n + 1);
         }}
         onOpenBotDm={(bot) => {
+          setReplyToMessage(null);
           void handleOpenBotDm(bot);
           setComposerFocusTick((n) => n + 1);
         }}
@@ -706,6 +714,10 @@ export function App() {
           onCancelRun={(runId) => void handleCancelRun(runId)}
           onQuickPrompt={(prompt) => setExternalDraft(prompt)}
           onOpenFile={(botId, filePath, label) => setFileViewer({ botId, filePath, label })}
+          onReplyMessage={(msg) => {
+            setReplyToMessage(msg);
+            setComposerFocusTick((n) => n + 1);
+          }}
         />
 
         <ComposerDock
@@ -715,6 +727,15 @@ export function App() {
           models={models}
           roomActiveRuns={roomActiveRuns}
           sending={sending}
+          replyTo={
+            replyToMessage
+              ? {
+                  message: replyToMessage,
+                  bot: replyToMessage.botId ? botsById.get(replyToMessage.botId) : undefined,
+                }
+              : null
+          }
+          onCancelReply={() => setReplyToMessage(null)}
           focusTrigger={composerFocusTick}
           disableAutoFocus={
             paletteOpen ||

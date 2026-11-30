@@ -113,6 +113,7 @@ export class MessageDispatcher {
     recentMessages: Message[];
     botLookup: Map<string, Bot>;
     triggeredByBot?: Bot | null;
+    replyToMessage?: Message | null;
     relayHop: number;
   }): string {
     const identityParts = [
@@ -126,8 +127,21 @@ export class MessageDispatcher {
     const replyFirstHabit =
       '[Takt Habit — Reply-First: For simple questions about your role or casual chat, answer directly without running unnecessary tools. Whenever a task DOES require running tools/commands/edits/installs, ALWAYS write a brief, friendly 1–2 sentence opening reply FIRST explaining the steps you are about to do, then immediately execute the tools and close with a clear summary. Prefer built-in file tools (list_dir, view_file, grep_search) over shell commands for reading workspace files.]';
 
+    const replyContextLine = (() => {
+      if (!opts.replyToMessage) return '';
+      const replySender =
+        opts.replyToMessage.senderType === 'user'
+          ? 'User'
+          : opts.botLookup.get(opts.replyToMessage.botId ?? '')?.handle ?? 'Bot';
+      const replySnippet = opts.replyToMessage.contentMd.replace(/\s+/g, ' ').trim().slice(0, 800);
+      if (!replySnippet) return '';
+      return `[Replying to ${replySender}'s message: "${replySnippet}"]`;
+    })();
+
     if (opts.room.type !== 'group') {
-      return `${identityLine}\n${replyFirstHabit}\n\n${opts.promptText}`;
+      return [identityLine, replyFirstHabit, '', replyContextLine, opts.promptText]
+        .filter((line, idx, arr) => !(line === '' && idx > 0 && arr[idx - 1] === ''))
+        .join('\n');
     }
 
     const peerHandles = Array.from(opts.botLookup.values())
@@ -165,6 +179,9 @@ export class MessageDispatcher {
     }
 
     parts.push('');
+    if (replyContextLine) {
+      parts.push(replyContextLine);
+    }
     if (opts.triggeredByBot) {
       parts.push(`Handoff message from ${opts.triggeredByBot.handle}: ${opts.promptText}`);
     } else {
@@ -228,6 +245,7 @@ export class MessageDispatcher {
     recentMessages: Message[];
     botLookup: Map<string, Bot>;
     triggeredByBot?: Bot | null;
+    replyToMessage?: Message | null;
     relayHop: number;
     createdAtIso: string;
   }): { runId: string; botId: string; messageId: string; botMessage: Message } {
@@ -302,6 +320,7 @@ export class MessageDispatcher {
       recentMessages: opts.recentMessages,
       botLookup: opts.botLookup,
       triggeredByBot: opts.triggeredByBot,
+      replyToMessage: opts.replyToMessage,
       relayHop: opts.relayHop,
     });
 
@@ -439,7 +458,12 @@ export class MessageDispatcher {
     });
   }
 
-  dispatch(roomId: string, content: string, explicitTargetIds?: string[]): SendMessageResponse {
+  dispatch(
+    roomId: string,
+    content: string,
+    explicitTargetIds?: string[],
+    replyToMessageId?: string | null
+  ): SendMessageResponse {
     const roomRow = this.db.select().from(rooms).where(eq(rooms.id, roomId)).get();
     if (!roomRow) {
       throw new Error(`Room "${roomId}" not found`);
@@ -450,7 +474,29 @@ export class MessageDispatcher {
       throw new Error('Message content cannot be empty');
     }
 
-    const targetBots = this.resolveTargetBots(room, trimmed, explicitTargetIds);
+    // Resolve optional replied-to message within the same room
+    let replyToMessage: Message | null = null;
+    if (replyToMessageId && replyToMessageId.trim()) {
+      const replyRow = this.db
+        .select()
+        .from(messages)
+        .where(and(eq(messages.id, replyToMessageId.trim()), eq(messages.roomId, roomId)))
+        .get();
+      if (replyRow) {
+        replyToMessage = mapMessageRow(replyRow);
+      }
+    }
+
+    // If user replies directly to a bot message in a group room without @mentioning another bot,
+    // auto-route to that replied-to bot!
+    const effectiveExplicitTargets =
+      explicitTargetIds && explicitTargetIds.length > 0
+        ? explicitTargetIds
+        : replyToMessage?.senderType === 'bot' && replyToMessage.botId
+          ? [replyToMessage.botId]
+          : undefined;
+
+    const targetBots = this.resolveTargetBots(room, trimmed, effectiveExplicitTargets);
     if (targetBots.length === 0) {
       throw new Error('No active bots available to handle this message');
     }
@@ -472,6 +518,7 @@ export class MessageDispatcher {
         botId: null,
         runId: null,
         triggeredByBotId: null,
+        replyToMessageId: replyToMessage?.id ?? null,
         relayHop: 0,
         contentMd: trimmed,
         thoughts: null,
@@ -497,6 +544,7 @@ export class MessageDispatcher {
       botId: null,
       runId: null,
       triggeredByBotId: null,
+      replyToMessageId: replyToMessage?.id ?? null,
       relayHop: 0,
       contentMd: trimmed,
       thoughts: null,
@@ -525,6 +573,7 @@ export class MessageDispatcher {
         recentMessages,
         botLookup,
         triggeredByBot: null,
+        replyToMessage,
         relayHop: 0,
         createdAtIso: new Date(now.getTime() + idx + 1).toISOString(),
       })

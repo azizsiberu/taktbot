@@ -66,6 +66,7 @@ export const messages = sqliteTable('messages', {
   botId: text('bot_id').references(() => bots.id, { onDelete: 'set null' }),
   runId: text('run_id'),
   triggeredByBotId: text('triggered_by_bot_id').references(() => bots.id, { onDelete: 'set null' }),
+  replyToMessageId: text('reply_to_message_id'),
   relayHop: integer('relay_hop').notNull().default(0),
   contentMd: text('content_md').notNull().default(''),
   thoughts: text('thoughts'),

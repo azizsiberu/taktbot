@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Bot, Message, Room } from '@takt/shared';
 import { BotAvatar } from './BotAvatar';
 import { MessageBlock } from './MessageBlock';
@@ -11,6 +11,7 @@ interface MessageStreamProps {
   onCancelRun: (runId: string) => void;
   onQuickPrompt: (prompt: string) => void;
   onOpenFile: (botId: string, fileRef: string, label?: string) => void;
+  onReplyMessage: (message: Message) => void;
 }
 
 export function MessageStream({
@@ -21,8 +22,16 @@ export function MessageStream({
   onCancelRun,
   onQuickPrompt,
   onOpenFile,
+  onReplyMessage,
 }: MessageStreamProps) {
   const bottomRef = useRef<HTMLDivElement | null>(null);
+  const highlightTimerRef = useRef<number | null>(null);
+  const [highlightedId, setHighlightedId] = useState<string | null>(null);
+
+  const messagesById = useMemo(
+    () => new Map(messages.map((m) => [m.id, m])),
+    [messages]
+  );
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
@@ -31,6 +40,28 @@ export function MessageStream({
     messages[messages.length - 1]?.contentMd,
     messages[messages.length - 1]?.traces.length,
   ]);
+
+  useEffect(() => {
+    return () => {
+      if (highlightTimerRef.current !== null) {
+        window.clearTimeout(highlightTimerRef.current);
+      }
+    };
+  }, []);
+
+  const handleJumpToMessage = useCallback((messageId: string) => {
+    const el = document.querySelector(`[data-message-id="${CSS.escape(messageId)}"]`);
+    if (el) {
+      el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      setHighlightedId(messageId);
+      if (highlightTimerRef.current !== null) {
+        window.clearTimeout(highlightTimerRef.current);
+      }
+      highlightTimerRef.current = window.setTimeout(() => {
+        setHighlightedId(null);
+      }, 1600);
+    }
+  }, []);
 
   if (!room) {
     return (
@@ -96,20 +127,31 @@ export function MessageStream({
             </div>
           </div>
         ) : (
-          messages.map((msg) => (
-            <MessageBlock
-              key={msg.id}
-              message={msg}
-              bot={msg.botId ? botsById.get(msg.botId) : undefined}
-              triggeredByBot={
-                msg.triggeredByBotId ? botsById.get(msg.triggeredByBotId) : undefined
-              }
-              isGroupRoom={isGroup}
-              onSelectBot={onSelectBot}
-              onCancelRun={onCancelRun}
-              onOpenFile={onOpenFile}
-            />
-          ))
+          messages.map((msg) => {
+            const replyTarget = msg.replyToMessageId
+              ? messagesById.get(msg.replyToMessageId)
+              : undefined;
+            const replyBot = replyTarget?.botId ? botsById.get(replyTarget.botId) : undefined;
+            return (
+              <MessageBlock
+                key={msg.id}
+                message={msg}
+                bot={msg.botId ? botsById.get(msg.botId) : undefined}
+                triggeredByBot={
+                  msg.triggeredByBotId ? botsById.get(msg.triggeredByBotId) : undefined
+                }
+                replyToMessage={replyTarget}
+                replyToBot={replyBot}
+                highlighted={highlightedId === msg.id}
+                isGroupRoom={isGroup}
+                onSelectBot={onSelectBot}
+                onCancelRun={onCancelRun}
+                onOpenFile={onOpenFile}
+                onReply={onReplyMessage}
+                onJumpToMessage={handleJumpToMessage}
+              />
+            );
+          })
         )}
         <div ref={bottomRef} />
       </div>

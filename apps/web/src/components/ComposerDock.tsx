@@ -6,11 +6,20 @@ import {
   ChevronDown,
   Package,
   Plus,
+  Reply,
   Shield,
   SlidersHorizontal,
   Square,
+  X,
 } from 'lucide-react';
-import type { ActiveRunInfo, AgyModelOption, Bot, PermissionMode, Room } from '@takt/shared';
+import type {
+  ActiveRunInfo,
+  AgyModelOption,
+  Bot,
+  Message,
+  PermissionMode,
+  Room,
+} from '@takt/shared';
 import { BotAvatar } from './BotAvatar';
 
 interface ComposerDockProps {
@@ -20,6 +29,8 @@ interface ComposerDockProps {
   models: AgyModelOption[];
   roomActiveRuns: ActiveRunInfo[];
   sending: boolean;
+  replyTo?: { message: Message; bot?: Bot } | null;
+  onCancelReply?: () => void;
   focusTrigger?: number;
   disableAutoFocus?: boolean;
   onSend: (content: string) => void;
@@ -45,6 +56,8 @@ export function ComposerDock({
   models,
   roomActiveRuns,
   sending,
+  replyTo = null,
+  onCancelReply,
   focusTrigger = 0,
   disableAutoFocus = false,
   onSend,
@@ -78,7 +91,7 @@ export function ComposerDock({
       }
     });
     return () => cancelAnimationFrame(raf);
-  }, [room?.id, activeBot?.id, focusTrigger, disableAutoFocus]);
+  }, [room?.id, activeBot?.id, replyTo?.message.id, focusTrigger, disableAutoFocus]);
 
   useEffect(() => {
     if (externalDraft) {
@@ -179,6 +192,12 @@ export function ComposerDock({
         setValue((v) => v + ' ');
         return;
       }
+    }
+
+    if (e.key === 'Escape' && replyTo && onCancelReply) {
+      e.preventDefault();
+      onCancelReply();
+      return;
     }
 
     if (e.key === 'Enter' && !e.shiftKey) {
@@ -340,7 +359,50 @@ export function ComposerDock({
         )}
 
         {/* Antigravity-Desktop-Style Two-Row Composer Card */}
-        <div className="rounded-[22px] border border-[rgba(255,255,255,0.1)] bg-[#171717] transition-colors focus-within:border-[rgba(255,255,255,0.22)]">
+        <div className="overflow-hidden rounded-[22px] border border-[rgba(255,255,255,0.1)] bg-[#171717] transition-colors focus-within:border-[rgba(255,255,255,0.22)]">
+          {/* Quoted Reply Preview Bar */}
+          {replyTo && (
+            <div className="flex items-center justify-between gap-2.5 border-b border-[rgba(255,255,255,0.07)] bg-[#131313] px-3.5 py-2">
+              <div
+                className="flex min-w-0 flex-1 items-start gap-2 border-l-2 pl-2.5"
+                style={{
+                  borderLeftColor:
+                    replyTo.message.senderType === 'user'
+                      ? '#4285F4'
+                      : replyTo.bot?.color ?? '#8B7EC8',
+                }}
+              >
+                <Reply className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#7CC8FF]" strokeWidth={1.7} />
+                <div className="min-w-0 flex-1">
+                  <div className="truncate text-[11.5px] font-semibold text-[#E2E2E2]">
+                    Membalas{' '}
+                    {replyTo.message.senderType === 'user'
+                      ? 'pesanmu'
+                      : replyTo.bot?.name ?? 'Bot'}
+                  </div>
+                  <div className="truncate text-[11.5px] text-[#8A8A8A]">
+                    {replyTo.message.contentMd
+                      .replace(/```[\s\S]*?```/g, ' [code] ')
+                      .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
+                      .replace(/[*_`>#]/g, '')
+                      .replace(/\s+/g, ' ')
+                      .trim()
+                      .slice(0, 140) || 'Pesan'}
+                  </div>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={onCancelReply}
+                title="Batal balas (Esc)"
+                aria-label="Cancel reply"
+                className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[#7A7A7A] transition-colors hover:bg-[#242424] hover:text-[#F4F4F4]"
+              >
+                <X className="h-3.5 w-3.5" strokeWidth={1.7} />
+              </button>
+            </div>
+          )}
+
           {/* Top Row: Text Input */}
           <div className="px-4 pt-3 pb-1">
             <textarea

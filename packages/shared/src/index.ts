@@ -206,6 +206,7 @@ export interface Message {
   botId: string | null;
   runId: string | null;
   triggeredByBotId: string | null;
+  replyToMessageId?: string | null;
   relayHop: number;
   contentMd: string;
   thoughts: string | null;
@@ -345,6 +346,7 @@ export interface UpdateRoomInput {
 export interface SendMessageInput {
   content: string;
   targetBotIds?: string[];
+  replyToMessageId?: string | null;
 }
 
 export interface SendMessageResponse {
