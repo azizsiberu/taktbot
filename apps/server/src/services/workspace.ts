@@ -6,6 +6,8 @@ import type {
   McpServerConfig,
   PermissionMode,
   UpsertSkillInput,
+  WorkspaceFileKind,
+  WorkspaceFilePreview,
 } from '@takt/shared';
 
 export function sanitizeSlug(handleOrName: string): string {
@@ -72,7 +74,7 @@ export function scaffoldBotWorkspace(opts: {
     '1. **Answer directly for simple chat**: For greetings or questions about your role/capabilities, answer straight away without running unnecessary shell commands.',
     '2. **Reply before acting**: Whenever a request genuinely requires running tools, creating bots, installing packages/skills, editing files, or delegating work, ALWAYS write a brief, friendly opening reply FIRST (1–2 natural sentences in the user\'s language) acknowledging the request and stating the exact steps you are about to perform.',
     '3. **Execute immediately & prefer native tools**: Right after that opening reply, proceed straight into running the required tools (prefer built-in `list_dir`, `view_file`, `grep_search` over shell commands when inspecting files) — do NOT pause for permission unless an action is destructive/irreversible.',
-    '4. **Clear wrap-up**: Close with a crisp summary of everything completed (files, paths, bots created, or verification results).',
+    '4. **Clear wrap-up**: Close with a crisp summary of everything completed (files, paths, bots created, or verification results). When saving documents or reports for the user, save them under `./workspace/` and link them as `[filename.md](workspace/filename.md)` so Takt opens them directly in its built-in Document Viewer.',
     '',
     '## Multi-Bot Collaboration',
     'In Takt group rooms, you can collaborate directly with other bots by mentioning their `@handle` (e.g. `@chief`, `@coder`, `@ops`, `@research`, `@writer`) when handing off a task or requesting verification.',
@@ -417,5 +419,306 @@ export function inspectBotWorkspace(botId: string, cwd: string): BotWorkspaceMet
     mcpServers,
     workspaceFiles,
     rulesFile,
+  };
+}
+
+const MAX_PREVIEW_BYTES = 1024 * 1024; // 1 MiB inline text preview cap
+
+const CODE_LANG_BY_EXT: Record<string, string> = {
+  '.ts': 'typescript',
+  '.tsx': 'tsx',
+  '.js': 'javascript',
+  '.jsx': 'jsx',
+  '.mjs': 'javascript',
+  '.cjs': 'javascript',
+  '.json': 'json',
+  '.jsonc': 'jsonc',
+  '.yml': 'yaml',
+  '.yaml': 'yaml',
+  '.toml': 'toml',
+  '.html': 'html',
+  '.htm': 'html',
+  '.css': 'css',
+  '.scss': 'scss',
+  '.sql': 'sql',
+  '.sh': 'bash',
+  '.bash': 'bash',
+  '.zsh': 'bash',
+  '.ps1': 'powershell',
+  '.py': 'python',
+  '.go': 'go',
+  '.rs': 'rust',
+  '.java': 'java',
+  '.c': 'c',
+  '.cpp': 'cpp',
+  '.h': 'c',
+  '.php': 'php',
+  '.rb': 'ruby',
+  '.xml': 'xml',
+  '.csv': 'csv',
+  '.tsv': 'tsv',
+  '.ini': 'ini',
+  '.env': 'dotenv',
+  '.dockerfile': 'dockerfile',
+  '.graphql': 'graphql',
+  '.diff': 'diff',
+};
+
+const MIME_BY_EXT: Record<string, string> = {
+  '.md': 'text/markdown; charset=utf-8',
+  '.markdown': 'text/markdown; charset=utf-8',
+  '.mdx': 'text/markdown; charset=utf-8',
+  '.txt': 'text/plain; charset=utf-8',
+  '.log': 'text/plain; charset=utf-8',
+  '.csv': 'text/csv; charset=utf-8',
+  '.json': 'application/json; charset=utf-8',
+  '.html': 'text/html; charset=utf-8',
+  '.htm': 'text/html; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.js': 'application/javascript; charset=utf-8',
+  '.ts': 'text/plain; charset=utf-8',
+  '.xml': 'application/xml; charset=utf-8',
+  '.svg': 'image/svg+xml',
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.gif': 'image/gif',
+  '.webp': 'image/webp',
+  '.pdf': 'application/pdf',
+};
+
+const IMAGE_EXTS = new Set(['.png', '.jpg', '.jpeg', '.gif', '.webp', '.svg']);
+const MARKDOWN_EXTS = new Set(['.md', '.markdown', '.mdx']);
+const TEXT_EXTS = new Set(['.txt', '.log', '.env', '.gitignore', '.gitattributes']);
+
+export function getMimeTypeForFile(filePath: string): string {
+  const ext = path.extname(filePath).toLowerCase();
+  return MIME_BY_EXT[ext] ?? 'application/octet-stream';
+}
+
+function isInsideDir(targetPath: string, rootDir: string): boolean {
+  const resolvedRoot = path.resolve(rootDir);
+  const resolvedTarget = path.resolve(targetPath);
+  if (process.platform === 'win32') {
+    const a = resolvedTarget.toLowerCase();
+    const b = resolvedRoot.toLowerCase();
+    return a === b || a.startsWith(b + path.sep);
+  }
+  return resolvedTarget === resolvedRoot || resolvedTarget.startsWith(resolvedRoot + path.sep);
+}
+
+function isSafeExistingFile(candidate: string, allowedRoot: string): string | null {
+  try {
+    if (!fs.existsSync(candidate)) return null;
+    const stat = fs.statSync(candidate);
+    if (!stat.isFile()) return null;
+    const realTarget = fs.realpathSync(candidate);
+    const realRoot = fs.realpathSync(allowedRoot);
+    if (!isInsideDir(realTarget, realRoot)) return null;
+    return realTarget;
+  } catch {
+    return null;
+  }
+}
+
+function normalizeRequestedFileRef(rawRef: string): string {
+  let ref = rawRef.trim();
+  // Strip #L12-L20 anchor and ?query
+  ref = ref.split('#')[0].split('?')[0].trim();
+
+  if (ref.toLowerCase().startsWith('file://')) {
+    ref = ref.slice('file://'.length);
+    // Windows file:///H:/foo -> H:/foo
+    if (/^\/[a-zA-Z]:\//.test(ref)) {
+      ref = ref.slice(1);
+    }
+  }
+
+  try {
+    ref = decodeURIComponent(ref);
+  } catch {
+    // keep raw if malformed percent-encoding
+  }
+
+  return ref.trim();
+}
+
+function findFileByNameRecursive(
+  dir: string,
+  targetBaseName: string,
+  maxDepth = 5,
+  depth = 0
+): string | null {
+  if (depth > maxDepth) return null;
+  let entries: fs.Dirent[];
+  try {
+    entries = fs.readdirSync(dir, { withFileTypes: true });
+  } catch {
+    return null;
+  }
+
+  const targetLower = targetBaseName.toLowerCase();
+  for (const entry of entries) {
+    if (entry.isFile() && entry.name.toLowerCase() === targetLower) {
+      return path.join(dir, entry.name);
+    }
+  }
+
+  for (const entry of entries) {
+    if (!entry.isDirectory()) continue;
+    if (entry.name === 'node_modules' || entry.name === '.git') continue;
+    const found = findFileByNameRecursive(
+      path.join(dir, entry.name),
+      targetBaseName,
+      maxDepth,
+      depth + 1
+    );
+    if (found) return found;
+  }
+
+  return null;
+}
+
+export function resolveWorkspaceFile(opts: {
+  botCwd: string;
+  botsRoot: string;
+  requestedRef: string;
+}): { absolutePath: string; relativePath: string } | null {
+  const cleaned = normalizeRequestedFileRef(opts.requestedRef);
+  if (!cleaned || cleaned.includes('\0')) return null;
+
+  const resolvedBotCwd = path.resolve(opts.botCwd);
+  const resolvedBotsRoot = path.resolve(opts.botsRoot);
+
+  // 1. Direct absolute path (strictly contained inside botsRoot)
+  if (path.isAbsolute(cleaned)) {
+    const safeAbs = isSafeExistingFile(cleaned, resolvedBotsRoot);
+    if (safeAbs) {
+      const rel = isInsideDir(safeAbs, resolvedBotCwd)
+        ? path.relative(resolvedBotCwd, safeAbs)
+        : path.relative(resolvedBotsRoot, safeAbs);
+      return { absolutePath: safeAbs, relativePath: rel.replace(/\\/g, '/') };
+    }
+  }
+
+  // Strip leading ./ or / for relative lookup
+  const relClean = cleaned.replace(/^[./\\]+/, '');
+  if (!relClean) return null;
+
+  // 2. Relative inside botCwd and botCwd/workspace
+  const directCandidates = [
+    path.resolve(resolvedBotCwd, relClean),
+    path.resolve(resolvedBotCwd, 'workspace', relClean),
+    path.resolve(resolvedBotsRoot, relClean),
+  ];
+
+  for (const cand of directCandidates) {
+    const safe = isSafeExistingFile(cand, resolvedBotsRoot);
+    if (safe) {
+      const rel = isInsideDir(safe, resolvedBotCwd)
+        ? path.relative(resolvedBotCwd, safe)
+        : path.relative(resolvedBotsRoot, safe);
+      return { absolutePath: safe, relativePath: rel.replace(/\\/g, '/') };
+    }
+  }
+
+  // 3. Basename search inside botCwd, then across botsRoot (strictly inside botsRoot)
+  const baseName = path.basename(relClean);
+  if (baseName && baseName !== '.' && baseName !== '..') {
+    const inBot = findFileByNameRecursive(resolvedBotCwd, baseName, 5);
+    if (inBot) {
+      const safe = isSafeExistingFile(inBot, resolvedBotsRoot);
+      if (safe) {
+        return {
+          absolutePath: safe,
+          relativePath: path.relative(resolvedBotCwd, safe).replace(/\\/g, '/'),
+        };
+      }
+    }
+
+    const inRoot = findFileByNameRecursive(resolvedBotsRoot, baseName, 5);
+    if (inRoot) {
+      const safe = isSafeExistingFile(inRoot, resolvedBotsRoot);
+      if (safe) {
+        return {
+          absolutePath: safe,
+          relativePath: path.relative(resolvedBotsRoot, safe).replace(/\\/g, '/'),
+        };
+      }
+    }
+  }
+
+  return null;
+}
+
+export function readWorkspaceFilePreview(opts: {
+  botId: string;
+  absolutePath: string;
+  relativePath: string;
+}): WorkspaceFilePreview {
+  const stat = fs.statSync(opts.absolutePath);
+  const name = path.basename(opts.absolutePath);
+  const ext = path.extname(name).toLowerCase();
+
+  let kind: WorkspaceFileKind = 'binary';
+  let language: string | null = null;
+
+  if (MARKDOWN_EXTS.has(ext)) {
+    kind = 'markdown';
+    language = 'markdown';
+  } else if (IMAGE_EXTS.has(ext)) {
+    kind = 'image';
+  } else if (ext === '.pdf') {
+    kind = 'pdf';
+  } else if (ext in CODE_LANG_BY_EXT) {
+    kind = 'code';
+    language = CODE_LANG_BY_EXT[ext];
+  } else if (TEXT_EXTS.has(ext) || name.toLowerCase() === 'dockerfile' || name.toLowerCase() === 'makefile') {
+    kind = 'text';
+    language = 'text';
+  }
+
+  let content: string | null = null;
+  let truncated = false;
+
+  if (kind === 'markdown' || kind === 'code' || kind === 'text') {
+    if (stat.size > MAX_PREVIEW_BYTES) {
+      const fd = fs.openSync(opts.absolutePath, 'r');
+      try {
+        const buf = Buffer.alloc(MAX_PREVIEW_BYTES);
+        const bytesRead = fs.readSync(fd, buf, 0, MAX_PREVIEW_BYTES, 0);
+        content = buf.subarray(0, bytesRead).toString('utf8');
+        truncated = true;
+      } finally {
+        fs.closeSync(fd);
+      }
+    } else {
+      content = fs.readFileSync(opts.absolutePath, 'utf8');
+    }
+  } else if (kind === 'binary' && stat.size <= 256 * 1024) {
+    // Sniff small unknown-extension files to see if they are actually UTF-8 text
+    const raw = fs.readFileSync(opts.absolutePath);
+    if (!raw.includes(0)) {
+      kind = 'text';
+      language = 'text';
+      content = raw.toString('utf8');
+    }
+  }
+
+  const encodedPath = encodeURIComponent(opts.relativePath);
+  const encodedBotId = encodeURIComponent(opts.botId);
+
+  return {
+    botId: opts.botId,
+    name,
+    relativePath: opts.relativePath,
+    sizeBytes: stat.size,
+    updatedAt: stat.mtime.toISOString(),
+    kind,
+    language,
+    content,
+    truncated,
+    rawUrl: `/api/bots/${encodedBotId}/files/raw?path=${encodedPath}`,
+    downloadUrl: `/api/bots/${encodedBotId}/files/raw?path=${encodedPath}&download=1`,
   };
 }

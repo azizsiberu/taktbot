@@ -32,6 +32,7 @@ import { ExtensionsModal, type ExtensionsTab } from './components/ExtensionsModa
 import { UsageModal } from './components/UsageModal';
 import { ConnectionModal } from './components/ConnectionModal';
 import { ConnectionWarningBanner } from './components/ConnectionWarningBanner';
+import { FileViewerModal } from './components/FileViewerModal';
 
 export function App() {
   const [authState, setAuthState] = useState<'checking' | 'offline' | 'setup' | 'locked' | 'ready'>('checking');
@@ -67,7 +68,13 @@ export function App() {
   const [usage, setUsage] = useState<UsageResponse | null>(null);
   const [usageModalOpen, setUsageModalOpen] = useState(false);
   const [connectionModalOpen, setConnectionModalOpen] = useState(false);
+  const [fileViewer, setFileViewer] = useState<{
+    botId: string;
+    filePath: string;
+    label?: string;
+  } | null>(null);
   const [roomModalOpen, setRoomModalOpen] = useState(false);
+  const [composerFocusTick, setComposerFocusTick] = useState(0);
   const [externalDraft, setExternalDraft] = useState<string | null>(null);
 
   const activeStreamsRef = useRef<Map<string, () => void>>(new Map());
@@ -652,8 +659,14 @@ export function App() {
         installedPluginsCount={globalPlugins.filter((p) => p.enabled).length}
         mobileOpen={mobileMenuOpen}
         onCloseMobile={() => setMobileMenuOpen(false)}
-        onSelectRoom={(id) => setActiveRoomId(id)}
-        onOpenBotDm={(bot) => void handleOpenBotDm(bot)}
+        onSelectRoom={(id) => {
+          setActiveRoomId(id);
+          setComposerFocusTick((n) => n + 1);
+        }}
+        onOpenBotDm={(bot) => {
+          void handleOpenBotDm(bot);
+          setComposerFocusTick((n) => n + 1);
+        }}
         onOpenNewBot={() => setBotModalState({ open: true, bot: null })}
         onOpenNewRoom={() => setRoomModalOpen(true)}
         onOpenExtensions={() => setExtensionsModal({ open: true, tab: 'plugins-mcp' })}
@@ -692,16 +705,29 @@ export function App() {
           }}
           onCancelRun={(runId) => void handleCancelRun(runId)}
           onQuickPrompt={(prompt) => setExternalDraft(prompt)}
+          onOpenFile={(botId, filePath, label) => setFileViewer({ botId, filePath, label })}
         />
 
         <ComposerDock
           room={activeRoom}
           bots={bots}
           activeBot={selectedBot}
+          models={models}
           roomActiveRuns={roomActiveRuns}
           sending={sending}
+          focusTrigger={composerFocusTick}
+          disableAutoFocus={
+            paletteOpen ||
+            botModalState.open ||
+            usageModalOpen ||
+            connectionModalOpen ||
+            extensionsModal.open ||
+            roomModalOpen ||
+            Boolean(fileViewer)
+          }
           onSend={(content) => void handleSendMessage(content)}
           onCancelRun={(runId) => void handleCancelRun(runId)}
+          onSelectModel={(botId, model) => handleUpdateBot(botId, { model })}
           onOpenExtensions={() => setExtensionsModal({ open: true, tab: 'plugins-mcp' })}
           onToggleInspector={() => setInspectorOpen((v) => !v)}
           externalDraft={externalDraft}
@@ -723,6 +749,7 @@ export function App() {
             onEditBot={(bot) => setBotModalState({ open: true, bot })}
             onOpenExtensions={(tab) => setExtensionsModal({ open: true, tab })}
             onOpenUsage={() => setUsageModalOpen(true)}
+            onOpenFile={(botId, filePath, label) => setFileViewer({ botId, filePath, label })}
             onQuickUpdateBot={handleUpdateBot}
             onResetSession={handleResetSession}
             onCancelRun={(runId) => void handleCancelRun(runId)}
@@ -774,6 +801,16 @@ export function App() {
             onSaved={async () => {
               await loadWorkspace();
             }}
+          />
+        )}
+
+        {fileViewer && (
+          <FileViewerModal
+            botId={fileViewer.botId}
+            filePath={fileViewer.filePath}
+            label={fileViewer.label}
+            onClose={() => setFileViewer(null)}
+            onOpenFile={(botId, filePath, label) => setFileViewer({ botId, filePath, label })}
           />
         )}
 

@@ -1,4 +1,6 @@
 import crypto from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
 import { asc, eq } from 'drizzle-orm';
 import { Hono } from 'hono';
 import type {
@@ -14,9 +16,12 @@ import { bots, rooms } from '../db/schema.js';
 import {
   deleteBotMcpServer,
   deleteBotSkill,
+  getMimeTypeForFile,
   importSkillFromUrl,
   inspectBotWorkspace,
   normalizeHandle,
+  readWorkspaceFilePreview,
+  resolveWorkspaceFile,
   scaffoldBotWorkspace,
   upsertBotMcpServer,
   upsertBotSkill,
@@ -39,6 +44,80 @@ export function createBotsRoutes(deps: { db: TaktDb; botsDir: string }): Hono {
       return c.json({ error: 'Bot not found' }, 404);
     }
     return c.json(inspectBotWorkspace(row.id, row.cwd));
+  });
+
+  // Safe workspace document preview & raw download (strictly confined inside botsDir)
+  app.get('/:id/files/content', (c) => {
+    const id = c.req.param('id');
+    const requestedPath = (c.req.query('path') ?? '').trim();
+    if (!requestedPath) {
+      return c.json({ error: 'Query parameter "path" is required' }, 400);
+    }
+
+    const row = id === '_any' ? null : deps.db.select().from(bots).where(eq(bots.id, id)).get();
+    if (id !== '_any' && !row) {
+      return c.json({ error: 'Bot not found' }, 404);
+    }
+
+    const botCwd = row ? row.cwd : deps.botsDir;
+    const resolved = resolveWorkspaceFile({
+      botCwd,
+      botsRoot: deps.botsDir,
+      requestedRef: requestedPath,
+    });
+
+    if (!resolved) {
+      return c.json(
+        { error: `File "${requestedPath}" tidak ditemukan di workspace bot.` },
+        404
+      );
+    }
+
+    const preview = readWorkspaceFilePreview({
+      botId: row?.id ?? '_any',
+      absolutePath: resolved.absolutePath,
+      relativePath: resolved.relativePath,
+    });
+    return c.json(preview);
+  });
+
+  app.get('/:id/files/raw', (c) => {
+    const id = c.req.param('id');
+    const requestedPath = (c.req.query('path') ?? '').trim();
+    const forceDownload = c.req.query('download') === '1';
+    if (!requestedPath) {
+      return c.json({ error: 'Query parameter "path" is required' }, 400);
+    }
+
+    const row = id === '_any' ? null : deps.db.select().from(bots).where(eq(bots.id, id)).get();
+    if (id !== '_any' && !row) {
+      return c.json({ error: 'Bot not found' }, 404);
+    }
+
+    const botCwd = row ? row.cwd : deps.botsDir;
+    const resolved = resolveWorkspaceFile({
+      botCwd,
+      botsRoot: deps.botsDir,
+      requestedRef: requestedPath,
+    });
+
+    if (!resolved) {
+      return c.json({ error: 'File tidak ditemukan di workspace.' }, 404);
+    }
+
+    const fileName = path.basename(resolved.absolutePath).replace(/["\r\n]/g, '_');
+    const mime = getMimeTypeForFile(resolved.absolutePath);
+    const data = fs.readFileSync(resolved.absolutePath);
+
+    return new Response(data, {
+      status: 200,
+      headers: {
+        'Content-Type': mime,
+        'Content-Length': String(data.byteLength),
+        'X-Content-Type-Options': 'nosniff',
+        'Content-Disposition': `${forceDownload ? 'attachment' : 'inline'}; filename="${fileName}"`,
+      },
+    });
   });
 
   // Skills CRUD (.gemini/skills/<slug>/SKILL.md)

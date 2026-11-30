@@ -24,6 +24,7 @@ import type {
   UpdateRoomInput,
   UpsertSkillInput,
   UsageResponse,
+  WorkspaceFilePreview,
 } from '@takt/shared';
 
 async function request<T>(url: string, init?: RequestInit): Promise<T> {
@@ -96,6 +97,11 @@ export const api = {
 
   getBotWorkspace: (botId: string) =>
     request<BotWorkspaceMeta>(`/api/bots/${encodeURIComponent(botId)}/workspace`),
+
+  getBotFileContent: (botId: string, filePath: string) =>
+    request<WorkspaceFilePreview>(
+      `/api/bots/${encodeURIComponent(botId)}/files/content?path=${encodeURIComponent(filePath)}`
+    ),
 
   upsertBotSkill: (botId: string, input: UpsertSkillInput) =>
     request<{ skill: BotSkill; workspace: BotWorkspaceMeta }>(

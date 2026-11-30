@@ -667,3 +667,79 @@ describe('Remote SSH agy CLI connection', () => {
     }
   });
 });
+
+describe('Workspace Document Viewer API', () => {
+  it('previews and downloads markdown files by basename/relative path and blocks traversal', async () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'takt-files-'));
+    try {
+      const dbPath = path.join(tmpDir, 'data', 'takt.db');
+      const botsDir = path.join(tmpDir, 'bots');
+      const { db, sqlite } = createDatabase(dbPath);
+      seedDefaultData(db, botsDir);
+
+      // Write a secret file OUTSIDE botsDir to verify path traversal is blocked
+      const outsideSecret = path.join(tmpDir, 'secret.txt');
+      fs.writeFileSync(outsideSecret, 'TOP_SECRET', 'utf8');
+
+      // Write a markdown doc inside @chief's workspace
+      const docPath = path.join(botsDir, 'chief', 'workspace', '2026-11-30-sketsaemas-batch-1.md');
+      fs.writeFileSync(docPath, '# Batch 1\n\nDokumen riset emas lengkap.', 'utf8');
+
+      const config: ServerConfig = {
+        port: 3001,
+        host: '127.0.0.1',
+        nodeEnv: 'test',
+        dataDir: path.join(tmpDir, 'data'),
+        dbPath,
+        botsDir,
+        agyBin: 'agy',
+        agyMode: 'mock',
+        printTimeout: '60s',
+        authPassword: '',
+        authToken: '',
+        disableAuth: true,
+        sessionSecret: 'test-secret-0123456789',
+        internalToken: 'internal-secret',
+        webDistDir: path.join(tmpDir, 'no-dist'),
+      };
+
+      const { app } = createTaktApp({ config, db });
+
+      // 1. Lookup by bare filename (just like broken [2026-11-30-sketsaemas-batch-1.md](http://localhost:5173/))
+      const previewRes = await app.request(
+        '/api/bots/bot_chief/files/content?path=2026-11-30-sketsaemas-batch-1.md'
+      );
+      assert.equal(previewRes.status, 200);
+      const preview = (await previewRes.json()) as {
+        name: string;
+        kind: string;
+        content: string;
+        downloadUrl: string;
+      };
+      assert.equal(preview.name, '2026-11-30-sketsaemas-batch-1.md');
+      assert.equal(preview.kind, 'markdown');
+      assert.ok(preview.content.includes('Dokumen riset emas lengkap.'));
+
+      // 2. Download endpoint sets attachment header
+      const dlRes = await app.request(preview.downloadUrl);
+      assert.equal(dlRes.status, 200);
+      assert.ok((dlRes.headers.get('content-disposition') ?? '').includes('attachment;'));
+      assert.ok((await dlRes.text()).includes('# Batch 1'));
+
+      // 3. Traversal outside botsDir is strictly blocked with 404
+      const travRes = await app.request(
+        '/api/bots/bot_chief/files/content?path=../../secret.txt'
+      );
+      assert.equal(travRes.status, 404);
+
+      const absOutsideRes = await app.request(
+        `/api/bots/bot_chief/files/content?path=${encodeURIComponent(outsideSecret)}`
+      );
+      assert.equal(absOutsideRes.status, 404);
+
+      sqlite.close();
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+});

@@ -161,6 +161,22 @@ export interface BotWorkspaceMeta {
   rulesFile: string | null;
 }
 
+export type WorkspaceFileKind = 'markdown' | 'code' | 'text' | 'image' | 'pdf' | 'binary';
+
+export interface WorkspaceFilePreview {
+  botId: string;
+  name: string;
+  relativePath: string;
+  sizeBytes: number;
+  updatedAt: string;
+  kind: WorkspaceFileKind;
+  language: string | null;
+  content: string | null;
+  truncated: boolean;
+  rawUrl: string;
+  downloadUrl: string;
+}
+
 export interface RoomBotSession {
   roomId: string;
   botId: string;

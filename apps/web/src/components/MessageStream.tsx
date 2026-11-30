@@ -10,6 +10,7 @@ interface MessageStreamProps {
   onSelectBot: (botId: string) => void;
   onCancelRun: (runId: string) => void;
   onQuickPrompt: (prompt: string) => void;
+  onOpenFile: (botId: string, fileRef: string, label?: string) => void;
 }
 
 export function MessageStream({
@@ -19,6 +20,7 @@ export function MessageStream({
   onSelectBot,
   onCancelRun,
   onQuickPrompt,
+  onOpenFile,
 }: MessageStreamProps) {
   const bottomRef = useRef<HTMLDivElement | null>(null);
 
@@ -105,6 +107,7 @@ export function MessageStream({
               isGroupRoom={isGroup}
               onSelectBot={onSelectBot}
               onCancelRun={onCancelRun}
+              onOpenFile={onOpenFile}
             />
           ))
         )}

@@ -12,6 +12,7 @@ interface MessageBlockProps {
   isGroupRoom?: boolean;
   onSelectBot?: (botId: string) => void;
   onCancelRun?: (runId: string) => void;
+  onOpenFile?: (botId: string, fileRef: string, label?: string) => void;
 }
 
 type RenderGroup =
@@ -59,6 +60,7 @@ export function MessageBlock({
   isGroupRoom = false,
   onSelectBot,
   onCancelRun,
+  onOpenFile,
 }: MessageBlockProps) {
   const isUser = message.senderType === 'user';
   const isLive = message.status === 'queued' || message.status === 'streaming';
@@ -135,7 +137,14 @@ export function MessageBlock({
               key={item.id}
               className="w-fit max-w-full rounded-[20px] rounded-bl-[6px] border border-[rgba(255,255,255,0.06)] bg-[#171717] px-4 py-3"
             >
-              <MarkdownRenderer content={item.contentMd} />
+              <MarkdownRenderer
+                content={item.contentMd}
+                onOpenFile={
+                  onOpenFile
+                    ? (ref, lbl) => onOpenFile(bot?.id ?? message.botId ?? '_any', ref, lbl)
+                    : undefined
+                }
+              />
             </div>
           );
         })}

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { motion } from 'motion/react';
-import { Activity, Download, Plug, RotateCcw, SlidersHorizontal, Square, X } from 'lucide-react';
+import { Activity, Download, FileText, Plug, RotateCcw, SlidersHorizontal, Square, X } from 'lucide-react';
 import type {
   ActiveRunInfo,
   AgyModelOption,
@@ -28,6 +28,7 @@ interface RightInspectorProps {
   onEditBot: (bot: Bot) => void;
   onOpenExtensions: (tab: 'plugins-mcp' | 'skills') => void;
   onOpenUsage: () => void;
+  onOpenFile: (botId: string, fileRef: string, label?: string) => void;
   onQuickUpdateBot: (botId: string, patch: UpdateBotInput) => Promise<void>;
   onResetSession: (roomId: string, botId: string) => Promise<void>;
   onCancelRun: (runId: string) => void;
@@ -52,6 +53,7 @@ function InspectorBody({
   onEditBot,
   onOpenExtensions,
   onOpenUsage,
+  onOpenFile,
   onQuickUpdateBot,
   onResetSession,
   onCancelRun,
@@ -286,6 +288,37 @@ function InspectorBody({
               </button>
             )}
           </section>
+
+          {/* Workspace Files (Click to preview in Document Viewer) */}
+          {workspaceMeta && workspaceMeta.workspaceFiles.filter((f) => !f.endsWith('/')).length > 0 && (
+            <section className="p-4">
+              <div className="mb-2.5 flex items-center justify-between">
+                <span className="font-mono-tabular text-[10.5px] uppercase tracking-[0.08em] text-[#5C5C5C]">
+                  Workspace Files
+                </span>
+                <span className="font-mono-tabular text-[10px] text-[#555555]">
+                  {workspaceMeta.workspaceFiles.filter((f) => !f.endsWith('/')).length}
+                </span>
+              </div>
+              <div className="space-y-1 font-mono-tabular text-[11.5px]">
+                {workspaceMeta.workspaceFiles
+                  .filter((f) => !f.endsWith('/'))
+                  .slice(0, 12)
+                  .map((fileName) => (
+                    <button
+                      key={fileName}
+                      type="button"
+                      onClick={() => onOpenFile(bot.id, `workspace/${fileName}`, fileName)}
+                      title={`Buka ${fileName}`}
+                      className="flex w-full items-center gap-2 rounded-[5px] border border-[rgba(255,255,255,0.06)] bg-[#0D0D0D] px-2.5 py-1.5 text-left text-[#D4D4D4] transition-colors hover:border-[rgba(66,133,244,0.4)] hover:bg-[#141A24] hover:text-white"
+                    >
+                      <FileText className="h-3.5 w-3.5 shrink-0 text-[#7CC8FF]" strokeWidth={1.6} />
+                      <span className="truncate">{fileName}</span>
+                    </button>
+                  ))}
+              </div>
+            </section>
+          )}
 
           {/* Usage Telemetry */}
           <section className="p-4">

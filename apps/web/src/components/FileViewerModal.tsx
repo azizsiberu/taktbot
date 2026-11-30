@@ -1,0 +1,296 @@
+import { useEffect, useState } from 'react';
+import { motion } from 'motion/react';
+import {
+  AlertCircle,
+  Check,
+  Code2,
+  Copy,
+  Download,
+  Eye,
+  FileCode2,
+  FileText,
+  Image as ImageIcon,
+  Loader2,
+  X,
+} from 'lucide-react';
+import type { WorkspaceFilePreview } from '@takt/shared';
+import { api } from '../lib/api';
+import { MarkdownRenderer } from './MarkdownRenderer';
+
+interface FileViewerModalProps {
+  botId: string;
+  filePath: string;
+  label?: string;
+  onClose: () => void;
+  onOpenFile: (botId: string, filePath: string, label?: string) => void;
+}
+
+function formatBytes(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+}
+
+export function FileViewerModal({
+  botId,
+  filePath,
+  label,
+  onClose,
+  onOpenFile,
+}: FileViewerModalProps) {
+  const [file, setFile] = useState<WorkspaceFilePreview | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [viewMode, setViewMode] = useState<'preview' | 'raw'>('preview');
+  const [copied, setCopied] = useState(false);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [onClose]);
+
+  useEffect(() => {
+    let active = true;
+    setLoading(true);
+    setError(null);
+    setFile(null);
+    setViewMode('preview');
+
+    void api
+      .getBotFileContent(botId, filePath)
+      .then((res) => {
+        if (!active) return;
+        setFile(res);
+      })
+      .catch((err) => {
+        if (!active) return;
+        setError(err instanceof Error ? err.message : 'Gagal memuat isi dokumen');
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [botId, filePath]);
+
+  const handleCopy = async () => {
+    if (!file?.content) return;
+    try {
+      await navigator.clipboard.writeText(file.content);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1800);
+    } catch {
+      // ignore clipboard errors
+    }
+  };
+
+  const displayName = file?.name || label || filePath;
+  const HeaderIcon =
+    file?.kind === 'image' ? ImageIcon : file?.kind === 'code' ? FileCode2 : FileText;
+
+  return (
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label={`Document viewer: ${displayName}`}
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-2.5 sm:p-5"
+      onMouseDown={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
+      <motion.div
+        initial={{ opacity: 0, scale: 0.97, y: 8 }}
+        animate={{ opacity: 1, scale: 1, y: 0 }}
+        exit={{ opacity: 0, scale: 0.97, y: 8 }}
+        transition={{ type: 'spring', stiffness: 450, damping: 36 }}
+        className="flex h-[88dvh] w-full max-w-[880px] flex-col overflow-hidden rounded-[14px] border border-[rgba(255,255,255,0.14)] bg-[#121212] shadow-2xl"
+      >
+        {/* Header */}
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[rgba(255,255,255,0.08)] bg-[#141414] px-4 py-3 sm:px-5">
+          <div className="flex min-w-0 flex-1 items-center gap-2.5">
+            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[8px] border border-[rgba(255,255,255,0.08)] bg-[#1B1B1B] text-[#7CC8FF]">
+              <HeaderIcon className="h-4 w-4" strokeWidth={1.6} />
+            </div>
+            <div className="min-w-0">
+              <h2 className="truncate font-display text-[14.5px] font-semibold text-[#F4F4F4]">
+                {displayName}
+              </h2>
+              <div className="flex flex-wrap items-center gap-x-2 font-mono-tabular text-[11px] text-[#7A7A7A]">
+                <span className="truncate">{file?.relativePath || filePath}</span>
+                {file && <span>· {formatBytes(file.sizeBytes)}</span>}
+              </div>
+            </div>
+          </div>
+
+          <div className="flex shrink-0 items-center gap-1.5">
+            {file?.kind === 'markdown' && (
+              <div className="flex items-center rounded-[7px] border border-[rgba(255,255,255,0.1)] bg-[#0E0E0E] p-0.5 font-mono-tabular text-[11px]">
+                <button
+                  type="button"
+                  onClick={() => setViewMode('preview')}
+                  className={`inline-flex items-center gap-1 rounded-[5px] px-2 py-1 transition-colors ${
+                    viewMode === 'preview'
+                      ? 'bg-[#222222] text-[#F4F4F4]'
+                      : 'text-[#8A8A8A] hover:text-[#D4D4D4]'
+                  }`}
+                >
+                  <Eye className="h-3 w-3" strokeWidth={1.6} />
+                  <span>Preview</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setViewMode('raw')}
+                  className={`inline-flex items-center gap-1 rounded-[5px] px-2 py-1 transition-colors ${
+                    viewMode === 'raw'
+                      ? 'bg-[#222222] text-[#F4F4F4]'
+                      : 'text-[#8A8A8A] hover:text-[#D4D4D4]'
+                  }`}
+                >
+                  <Code2 className="h-3 w-3" strokeWidth={1.6} />
+                  <span>Raw</span>
+                </button>
+              </div>
+            )}
+
+            {file?.content !== null && file?.content !== undefined && (
+              <button
+                type="button"
+                onClick={() => void handleCopy()}
+                title="Salin isi dokumen"
+                className="inline-flex items-center gap-1.5 rounded-[7px] border border-[rgba(255,255,255,0.1)] bg-[#181818] px-2.5 py-1.5 font-mono-tabular text-[11.5px] text-[#D4D4D4] transition-colors hover:border-[rgba(255,255,255,0.22)] hover:text-white"
+              >
+                {copied ? (
+                  <>
+                    <Check className="h-3.5 w-3.5 text-[#8BE0A4]" strokeWidth={1.7} />
+                    <span className="text-[#8BE0A4]">Tersalin</span>
+                  </>
+                ) : (
+                  <>
+                    <Copy className="h-3.5 w-3.5" strokeWidth={1.6} />
+                    <span className="hidden sm:inline">Copy</span>
+                  </>
+                )}
+              </button>
+            )}
+
+            {file && (
+              <a
+                href={file.downloadUrl}
+                download={file.name}
+                title="Download file ini"
+                className="inline-flex items-center gap-1.5 rounded-[7px] bg-[#4285F4] px-3 py-1.5 font-mono-tabular text-[11.5px] font-medium text-white transition-colors hover:bg-[#5390F5]"
+              >
+                <Download className="h-3.5 w-3.5" strokeWidth={1.7} />
+                <span>Download</span>
+              </a>
+            )}
+
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Tutup viewer"
+              className="rounded-[7px] p-1.5 text-[#7A7A7A] transition-colors hover:bg-[#1E1E1E] hover:text-[#F4F4F4]"
+            >
+              <X className="h-4 w-4" strokeWidth={1.6} />
+            </button>
+          </div>
+        </div>
+
+        {/* Body */}
+        <div className="flex-1 overflow-y-auto bg-[#0D0D0D] p-4 sm:p-6">
+          {loading && (
+            <div className="flex h-full items-center justify-center gap-2 text-[13px] text-[#8A8A8A]">
+              <Loader2 className="h-4 w-4 animate-spin text-[#4285F4]" />
+              <span>Memuat dokumen…</span>
+            </div>
+          )}
+
+          {!loading && error && (
+            <div className="mx-auto mt-10 max-w-[460px] rounded-[12px] border border-[rgba(234,67,53,0.35)] bg-[rgba(234,67,53,0.08)] p-5 text-center">
+              <AlertCircle className="mx-auto h-6 w-6 text-[#F28B82]" strokeWidth={1.6} />
+              <div className="mt-2.5 text-[14px] font-semibold text-[#FAD2CF]">
+                Dokumen tidak dapat dibuka
+              </div>
+              <p className="mt-1 font-mono-tabular text-[12px] text-[#E6A7A1]">{error}</p>
+            </div>
+          )}
+
+          {!loading && file && (
+            <>
+              {file.truncated && (
+                <div className="mb-4 flex items-center justify-between gap-2 rounded-[8px] border border-[rgba(251,188,4,0.3)] bg-[rgba(251,188,4,0.08)] px-3 py-2 text-[12px] text-[#FDE69E]">
+                  <span>File lebih besar dari 1 MB — preview dipotong. Gunakan tombol Download untuk melihat file utuh.</span>
+                </div>
+              )}
+
+              {file.kind === 'markdown' && file.content !== null && (
+                viewMode === 'preview' ? (
+                  <div className="mx-auto max-w-[740px] rounded-[12px] border border-[rgba(255,255,255,0.06)] bg-[#141414] px-5 py-5 sm:px-8 sm:py-7">
+                    <MarkdownRenderer
+                      content={file.content}
+                      onOpenFile={(ref, lbl) => onOpenFile(file.botId, ref, lbl)}
+                    />
+                  </div>
+                ) : (
+                  <pre className="overflow-x-auto rounded-[10px] border border-[rgba(255,255,255,0.08)] bg-[#121212] p-4 font-mono-tabular text-[12.5px] leading-[1.6] text-[#DCDCDC]">
+                    <code>{file.content}</code>
+                  </pre>
+                )
+              )}
+
+              {(file.kind === 'code' || file.kind === 'text') && file.content !== null && (
+                <div className="mx-auto max-w-[820px]">
+                  <MarkdownRenderer
+                    content={`\`\`\`${file.language || 'text'}\n${file.content}\n\`\`\``}
+                  />
+                </div>
+              )}
+
+              {file.kind === 'image' && (
+                <div className="flex h-full min-h-[300px] items-center justify-center rounded-[10px] border border-[rgba(255,255,255,0.08)] bg-[#121212] p-4">
+                  <img
+                    src={file.rawUrl}
+                    alt={file.name}
+                    className="max-h-[72dvh] max-w-full rounded-[6px] object-contain"
+                  />
+                </div>
+              )}
+
+              {file.kind === 'pdf' && (
+                <iframe
+                  src={file.rawUrl}
+                  title={file.name}
+                  className="h-full min-h-[68dvh] w-full rounded-[8px] border border-[rgba(255,255,255,0.08)] bg-white"
+                />
+              )}
+
+              {file.kind === 'binary' && (
+                <div className="mx-auto mt-12 max-w-[440px] rounded-[12px] border border-[rgba(255,255,255,0.08)] bg-[#141414] p-6 text-center">
+                  <FileText className="mx-auto h-8 w-8 text-[#7A7A7A]" strokeWidth={1.5} />
+                  <h3 className="mt-3 text-[15px] font-semibold text-[#F4F4F4]">{file.name}</h3>
+                  <p className="mt-1 text-[12.5px] text-[#8A8A8A]">
+                    Format file biner ({formatBytes(file.sizeBytes)}) tidak bisa di-preview langsung
+                    di browser.
+                  </p>
+                  <a
+                    href={file.downloadUrl}
+                    download={file.name}
+                    className="mt-4 inline-flex items-center gap-1.5 rounded-[8px] bg-[#4285F4] px-4 py-2 text-[13px] font-medium text-white transition-colors hover:bg-[#5390F5]"
+                  >
+                    <Download className="h-4 w-4" strokeWidth={1.7} />
+                    <span>Download File</span>
+                  </a>
+                </div>
+              )}
+            </>
+          )}
+        </div>
+      </motion.div>
+    </div>
+  );
+}
