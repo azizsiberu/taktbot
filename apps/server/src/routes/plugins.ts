@@ -286,6 +286,64 @@ export function createPluginsRoutes(deps: { db: TaktDb; runner: AgyRunner }): Ho
     }
   });
 
+  // Manual OAuth callback completion (used when Takt is hosted on a remote domain/VPS IP
+  // and Google OAuth redirects to http://127.0.0.1/oauth2callback?code=...&state=...)
+  app.post('/oauth/complete', async (c) => {
+    const body = (await c.req.json().catch(() => ({}))) as {
+      callbackUrl?: string;
+      code?: string;
+      state?: string;
+    };
+
+    let code = body.code?.trim() ?? '';
+    let state = body.state?.trim() ?? '';
+
+    if (body.callbackUrl?.trim()) {
+      try {
+        const parsed = new URL(body.callbackUrl.trim());
+        const errParam = parsed.searchParams.get('error');
+        const errDesc = parsed.searchParams.get('error_description');
+        if (errParam) {
+          return c.json({ error: errDesc || errParam }, 400);
+        }
+        code = parsed.searchParams.get('code')?.trim() ?? code;
+        state = parsed.searchParams.get('state')?.trim() ?? state;
+      } catch {
+        return c.json(
+          { error: 'URL redirect tidak valid. Copy seluruh URL dari address bar browser.' },
+          400
+        );
+      }
+    }
+
+    if (!code || !state) {
+      return c.json(
+        { error: 'Parameter code atau state tidak ditemukan di URL redirect.' },
+        400
+      );
+    }
+
+    try {
+      const result = await completePluginOAuth({
+        db: deps.db,
+        runner: deps.runner,
+        code,
+        state,
+      });
+      const plugins = await listInstalledPlugins(deps.db, deps.runner);
+      return c.json({
+        ok: true,
+        ...result,
+        plugins,
+      });
+    } catch (err) {
+      return c.json(
+        { error: err instanceof Error ? err.message : 'OAuth token exchange failed' },
+        400
+      );
+    }
+  });
+
   app.post('/install', async (c) => {
     const status = deps.runner.detectStatus();
     if (!status.available) {

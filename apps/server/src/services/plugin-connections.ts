@@ -750,7 +750,7 @@ export async function startPluginOAuth(opts: {
   overrideServerUrl?: string;
   redirectUri: string;
   loginHint?: string;
-}): Promise<{ authUrl: string; state: string; serverUrl: string }> {
+}): Promise<{ authUrl: string; state: string; serverUrl: string; manualCallback?: boolean }> {
   cleanupPendingOAuth();
 
   // 1. Check if plugin ships native `auth.json` (e.g. Google Workspace: gmail, gdrive, gdocs, ...)
@@ -790,9 +790,29 @@ export async function startPluginOAuth(opts: {
     const state = crypto.randomBytes(24).toString('hex');
 
     const authUrl = new URL(oauth2.authorizeUrl!);
+    const isGoogleOAuth = authUrl.hostname.includes('accounts.google.com');
+
+    let effectiveRedirectUri = opts.redirectUri;
+    let manualCallback = false;
+    if (isGoogleOAuth) {
+      try {
+        const parsedRedirect = new URL(opts.redirectUri);
+        const host = parsedRedirect.hostname.toLowerCase();
+        const isLoopback = host === 'localhost' || host === '127.0.0.1' || host === '[::1]';
+        if (!isLoopback) {
+          // Google Desktop/Installed App OAuth clients only accept loopback redirect URIs.
+          // When Takt is accessed via a public domain/VPS IP, use loopback + manual paste callback.
+          effectiveRedirectUri = 'http://127.0.0.1/oauth2callback';
+          manualCallback = true;
+        }
+      } catch {
+        // keep original
+      }
+    }
+
     authUrl.searchParams.set('response_type', 'code');
     authUrl.searchParams.set('client_id', oauth2.clientId!);
-    authUrl.searchParams.set('redirect_uri', opts.redirectUri);
+    authUrl.searchParams.set('redirect_uri', effectiveRedirectUri);
     authUrl.searchParams.set('code_challenge', codeChallenge);
     authUrl.searchParams.set('code_challenge_method', 'S256');
     authUrl.searchParams.set('state', state);
@@ -802,7 +822,7 @@ export async function startPluginOAuth(opts: {
     }
 
     // Google OAuth requires offline + consent so a persistent refresh_token is always issued
-    if (authUrl.hostname.includes('accounts.google.com')) {
+    if (isGoogleOAuth) {
       authUrl.searchParams.set('access_type', 'offline');
       authUrl.searchParams.set('prompt', 'consent');
       if (opts.loginHint && opts.loginHint.includes('@')) {
@@ -816,7 +836,7 @@ export async function startPluginOAuth(opts: {
       pluginName: opts.pluginName.toLowerCase(),
       coveredPlugins: Array.from(coveredPlugins),
       serverUrl: oauth2.authorizeUrl!,
-      redirectUri: opts.redirectUri,
+      redirectUri: effectiveRedirectUri,
       codeVerifier,
       tokenEndpoint: oauth2.tokenUrl!,
       clientId: oauth2.clientId!,
@@ -832,6 +852,7 @@ export async function startPluginOAuth(opts: {
       authUrl: authUrl.toString(),
       state,
       serverUrl: oauth2.authorizeUrl!,
+      manualCallback,
     };
   }
 

@@ -107,7 +107,9 @@ export function ExtensionsModal({
     pluginName: string;
     authUrl: string;
     state: string;
+    manualCallback?: boolean;
   } | null>(null);
+  const [manualCallbackUrl, setManualCallbackUrl] = useState('');
 
   const oauthPopupRef = useRef<Window | null>(null);
 
@@ -401,7 +403,9 @@ export function ExtensionsModal({
         pluginName: plugin.name,
         authUrl: res.authUrl,
         state: res.state,
+        manualCallback: res.manualCallback,
       });
+      setManualCallbackUrl('');
 
       const w = 540;
       const h = 680;
@@ -472,6 +476,38 @@ export function ExtensionsModal({
     const target = gwsNeedsAuthPlugins[0] ?? gwsInstalledPlugins[0];
     if (!target) return;
     await handleStartOAuth(target);
+  };
+
+  const handleCompleteManualOAuth = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!manualCallbackUrl.trim()) return;
+    setError(null);
+    setNotice(null);
+    setBusyKey('oauth-manual-complete');
+    try {
+      const res = await api.completePluginOAuth({
+        callbackUrl: manualCallbackUrl.trim(),
+      });
+      onPluginsChange(res.plugins);
+      setOauthPending(null);
+      setManualCallbackUrl('');
+      setReconnectMode(false);
+      const parts: string[] = [];
+      if (res.accountLabel) parts.push(res.accountLabel);
+      if (res.coveredPlugins.length > 1) {
+        parts.push(`plugin aktif: ${res.coveredPlugins.join(', ')}`);
+      }
+      const suffix = parts.length > 0 ? ` (${parts.join(' · ')})` : '';
+      setNotice(
+        `${formatPluginDisplayName(res.pluginName)} berhasil terhubung${suffix}!`
+      );
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : 'Gagal menyelesaikan OAuth dari URL redirect'
+      );
+    } finally {
+      setBusyKey(null);
+    }
   };
 
   const handleConnectCredentials = async (
@@ -1137,31 +1173,75 @@ export function ExtensionsModal({
                                       </p>
 
                                       {isOAuthWaiting && oauthPending ? (
-                                        <div className="flex flex-wrap items-center justify-between gap-2 rounded-[6px] border border-[rgba(0,153,255,0.3)] bg-[rgba(0,153,255,0.08)] px-3 py-2">
-                                          <div className="flex items-center gap-2 font-mono-tabular text-[11.5px] text-[#8AD0FF]">
-                                            <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                                            <span>
-                                              Menunggu persetujuan di browser…
-                                            </span>
+                                        <div className="space-y-2.5 rounded-[6px] border border-[rgba(0,153,255,0.3)] bg-[rgba(0,153,255,0.08)] px-3 py-2.5">
+                                          <div className="flex flex-wrap items-center justify-between gap-2">
+                                            <div className="flex items-center gap-2 font-mono-tabular text-[11.5px] text-[#8AD0FF]">
+                                              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                                              <span>
+                                                {oauthPending.manualCallback
+                                                  ? 'Mode remote/domain: klik Allow di Google, lalu paste URL redirect di bawah'
+                                                  : 'Menunggu persetujuan di browser…'}
+                                              </span>
+                                            </div>
+                                            <div className="flex items-center gap-2">
+                                              <a
+                                                href={oauthPending.authUrl}
+                                                target="_blank"
+                                                rel="noopener noreferrer"
+                                                className="inline-flex items-center gap-1 font-mono-tabular text-[11px] text-[#5CC2FF] underline hover:text-white"
+                                              >
+                                                <span>Buka ulang link</span>
+                                                <ExternalLink className="h-3 w-3" />
+                                              </a>
+                                              <button
+                                                type="button"
+                                                onClick={() => {
+                                                  setOauthPending(null);
+                                                  setManualCallbackUrl('');
+                                                }}
+                                                className="font-mono-tabular text-[11px] text-[#8A8A8A] hover:text-[#F4F4F4]"
+                                              >
+                                                Batal
+                                              </button>
+                                            </div>
                                           </div>
-                                          <div className="flex items-center gap-2">
-                                            <a
-                                              href={oauthPending.authUrl}
-                                              target="_blank"
-                                              rel="noopener noreferrer"
-                                              className="inline-flex items-center gap-1 font-mono-tabular text-[11px] text-[#5CC2FF] underline hover:text-white"
+
+                                          {oauthPending.manualCallback && (
+                                            <form
+                                              onSubmit={(e) => void handleCompleteManualOAuth(e)}
+                                              className="space-y-1.5 border-t border-[rgba(0,153,255,0.2)] pt-2"
                                             >
-                                              <span>Buka ulang link</span>
-                                              <ExternalLink className="h-3 w-3" />
-                                            </a>
-                                            <button
-                                              type="button"
-                                              onClick={() => setOauthPending(null)}
-                                              className="font-mono-tabular text-[11px] text-[#8A8A8A] hover:text-[#F4F4F4]"
-                                            >
-                                              Batal
-                                            </button>
-                                          </div>
+                                              <p className="text-[11.5px] leading-[1.45] text-[#B8D8F0]">
+                                                Setelah klik <strong>Allow</strong>, browser akan pindah ke{' '}
+                                                <code className="font-mono-tabular text-[#E8F4FF]">
+                                                  http://127.0.0.1/oauth2callback?...
+                                                </code>{' '}
+                                                (halaman error / gagal muat itu <strong>normal</strong>). Copy seluruh URL dari address bar lalu paste di sini:
+                                              </p>
+                                              <div className="flex flex-col gap-2 sm:flex-row">
+                                                <input
+                                                  type="url"
+                                                  value={manualCallbackUrl}
+                                                  onChange={(e) => setManualCallbackUrl(e.target.value)}
+                                                  placeholder="http://127.0.0.1/oauth2callback?state=...&code=..."
+                                                  className="min-w-0 flex-1 rounded-[6px] border border-[rgba(255,255,255,0.14)] bg-[#0E0E0E] px-2.5 py-1.5 font-mono-tabular text-[11.5px] text-[#F4F4F4] placeholder-[#5C5C5C] focus:border-[#0099FF] focus:outline-none"
+                                                />
+                                                <button
+                                                  type="submit"
+                                                  disabled={
+                                                    busyKey === 'oauth-manual-complete' ||
+                                                    !manualCallbackUrl.trim()
+                                                  }
+                                                  className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-[6px] bg-[#0099FF] px-3 py-1.5 text-[12px] font-medium text-white transition-colors hover:bg-[#19A3FF] disabled:opacity-40"
+                                                >
+                                                  {busyKey === 'oauth-manual-complete' && (
+                                                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                                                  )}
+                                                  <span>Selesaikan Login</span>
+                                                </button>
+                                              </div>
+                                            </form>
+                                          )}
                                         </div>
                                       ) : (
                                         <div className="flex flex-wrap items-center gap-2">
@@ -1411,31 +1491,75 @@ export function ExtensionsModal({
                     </div>
 
                     {isGwsCategory && isGwsOAuthPending && oauthPending && (
-                      <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2 rounded-[6px] border border-[rgba(0,153,255,0.3)] bg-[rgba(0,153,255,0.08)] px-3 py-2">
-                        <div className="flex items-center gap-2 font-mono-tabular text-[11.5px] text-[#8AD0FF]">
-                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                          <span>
-                            Menunggu persetujuan Google Workspace di browser (1x login untuk semua plugin terinstall)…
-                          </span>
+                      <div className="mb-2.5 space-y-2.5 rounded-[6px] border border-[rgba(0,153,255,0.3)] bg-[rgba(0,153,255,0.08)] px-3 py-2.5">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div className="flex items-center gap-2 font-mono-tabular text-[11.5px] text-[#8AD0FF]">
+                            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                            <span>
+                              {oauthPending.manualCallback
+                                ? 'Mode remote/domain: klik Allow di Google, lalu paste URL redirect di bawah'
+                                : 'Menunggu persetujuan Google Workspace di browser (1x login untuk semua plugin terinstall)…'}
+                            </span>
+                          </div>
+                          <div className="flex items-center gap-2">
+                            <a
+                              href={oauthPending.authUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="inline-flex items-center gap-1 font-mono-tabular text-[11px] text-[#5CC2FF] underline hover:text-white"
+                            >
+                              <span>Buka Google Sign-In</span>
+                              <ExternalLink className="h-3 w-3" />
+                            </a>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setOauthPending(null);
+                                setManualCallbackUrl('');
+                              }}
+                              className="font-mono-tabular text-[11px] text-[#8A8A8A] hover:text-[#F4F4F4]"
+                            >
+                              Batal
+                            </button>
+                          </div>
                         </div>
-                        <div className="flex items-center gap-2">
-                          <a
-                            href={oauthPending.authUrl}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="inline-flex items-center gap-1 font-mono-tabular text-[11px] text-[#5CC2FF] underline hover:text-white"
+
+                        {oauthPending.manualCallback && (
+                          <form
+                            onSubmit={(e) => void handleCompleteManualOAuth(e)}
+                            className="space-y-1.5 border-t border-[rgba(0,153,255,0.2)] pt-2"
                           >
-                            <span>Buka Google Sign-In</span>
-                            <ExternalLink className="h-3 w-3" />
-                          </a>
-                          <button
-                            type="button"
-                            onClick={() => setOauthPending(null)}
-                            className="font-mono-tabular text-[11px] text-[#8A8A8A] hover:text-[#F4F4F4]"
-                          >
-                            Batal
-                          </button>
-                        </div>
+                            <p className="text-[11.5px] leading-[1.45] text-[#B8D8F0]">
+                              Setelah klik <strong>Allow</strong>, browser akan pindah ke{' '}
+                              <code className="font-mono-tabular text-[#E8F4FF]">
+                                http://127.0.0.1/oauth2callback?...
+                              </code>{' '}
+                              (halaman error itu <strong>normal</strong>). Copy seluruh URL dari address bar lalu paste di sini:
+                            </p>
+                            <div className="flex flex-col gap-2 sm:flex-row">
+                              <input
+                                type="url"
+                                value={manualCallbackUrl}
+                                onChange={(e) => setManualCallbackUrl(e.target.value)}
+                                placeholder="http://127.0.0.1/oauth2callback?state=...&code=..."
+                                className="min-w-0 flex-1 rounded-[6px] border border-[rgba(255,255,255,0.14)] bg-[#0E0E0E] px-2.5 py-1.5 font-mono-tabular text-[11.5px] text-[#F4F4F4] placeholder-[#5C5C5C] focus:border-[#0099FF] focus:outline-none"
+                              />
+                              <button
+                                type="submit"
+                                disabled={
+                                  busyKey === 'oauth-manual-complete' ||
+                                  !manualCallbackUrl.trim()
+                                }
+                                className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-[6px] bg-[#0099FF] px-3 py-1.5 text-[12px] font-medium text-white transition-colors hover:bg-[#19A3FF] disabled:opacity-40"
+                              >
+                                {busyKey === 'oauth-manual-complete' && (
+                                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                                )}
+                                <span>Selesaikan Login</span>
+                              </button>
+                            </div>
+                          </form>
+                        )}
                       </div>
                     )}
                     <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">

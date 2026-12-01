@@ -312,13 +312,26 @@ export const api = {
     ),
 
   startPluginOAuth: (name: string, input?: { redirectUri?: string; serverUrl?: string }) =>
-    request<{ authUrl: string; state: string; serverUrl: string }>(
+    request<{ authUrl: string; state: string; serverUrl: string; manualCallback?: boolean }>(
       `/api/plugins/${encodeURIComponent(name)}/oauth/start`,
       {
         method: 'POST',
         body: JSON.stringify(input ?? {}),
       }
     ),
+
+  completePluginOAuth: (input: { callbackUrl: string }) =>
+    request<{
+      ok: boolean;
+      pluginName: string;
+      coveredPlugins: string[];
+      toolCount: number | null;
+      accountLabel: string | null;
+      plugins: AgyPlugin[];
+    }>('/api/plugins/oauth/complete', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    }),
 
   connectPlugin: (
     name: string,
