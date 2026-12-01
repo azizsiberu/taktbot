@@ -87,6 +87,9 @@ body,
   font-size: 14.5px;
   line-height: 1.65;
   color: var(--text-primary);
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
   word-break: break-word;
 }
 
@@ -174,6 +177,8 @@ body,
   padding: 1px 5px;
   border-radius: 4px;
   color: #EAEAEA;
+  overflow-wrap: anywhere;
+  word-break: break-word;
 }
 
 .takt-shiki pre {

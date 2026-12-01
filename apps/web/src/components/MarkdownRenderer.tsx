@@ -287,7 +287,7 @@ function CodeBlock({
   };
 
   return (
-    <div className="my-3 overflow-hidden rounded-[8px] border border-[rgba(255,255,255,0.09)] bg-[#0E0E0E]">
+    <div className="my-3 w-full min-w-0 max-w-full overflow-hidden rounded-[8px] border border-[rgba(255,255,255,0.09)] bg-[#0E0E0E]">
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[rgba(255,255,255,0.08)] bg-[#131313] px-3 py-1.5">
         <div className="flex items-center gap-2">
           <span className="font-mono-tabular text-[11px] uppercase tracking-[0.04em] text-[#7A7A7A]">
@@ -392,6 +392,13 @@ export function MarkdownRenderer({
           pre({ children }) {
             return <>{children}</>;
           },
+          table({ children }) {
+            return (
+              <div className="my-3 w-full max-w-full overflow-x-auto">
+                <table>{children}</table>
+              </div>
+            );
+          },
           img({ src, alt }) {
             const rawSrc = (src ?? '').trim();
             if (!rawSrc) return null;
@@ -494,10 +501,10 @@ export function MarkdownRenderer({
                     type="button"
                     onClick={() => onOpenFile(fileRef, label || fileRef)}
                     title={`Buka "${label || fileRef}" di Document Viewer`}
-                    className="mx-0.5 inline-flex items-center gap-1.5 rounded-[7px] border border-[rgba(66,133,244,0.35)] bg-[rgba(66,133,244,0.12)] px-2 py-0.5 align-baseline font-mono-tabular text-[12.5px] font-medium text-[#8AC4FF] no-underline transition-colors hover:border-[rgba(66,133,244,0.65)] hover:bg-[rgba(66,133,244,0.22)] hover:text-white"
+                    className="mx-0.5 inline-flex max-w-full items-center gap-1.5 overflow-hidden rounded-[7px] border border-[rgba(66,133,244,0.35)] bg-[rgba(66,133,244,0.12)] px-2 py-0.5 align-baseline font-mono-tabular text-[12.5px] font-medium text-[#8AC4FF] no-underline transition-colors hover:border-[rgba(66,133,244,0.65)] hover:bg-[rgba(66,133,244,0.22)] hover:text-white"
                   >
                     <FileText className="h-3.5 w-3.5 shrink-0" strokeWidth={1.7} />
-                    <span className="max-w-[320px] truncate">{children}</span>
+                    <span className="min-w-0 max-w-[320px] truncate">{children}</span>
                   </button>
                 );
               }
@@ -537,10 +544,10 @@ export function MarkdownRenderer({
                 href={href}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex items-center gap-0.5 text-[#7CC8FF] underline decoration-[rgba(124,200,255,0.4)] underline-offset-2 hover:text-[#A6DAFF]"
+                className="break-words [overflow-wrap:anywhere] text-[#7CC8FF] underline decoration-[rgba(124,200,255,0.4)] underline-offset-2 hover:text-[#A6DAFF]"
               >
                 <span>{children}</span>
-                <ExternalLink className="inline h-3 w-3 opacity-70" strokeWidth={1.6} />
+                <ExternalLink className="ml-0.5 inline h-3 w-3 shrink-0 align-middle opacity-70" strokeWidth={1.6} />
               </a>
             );
           },

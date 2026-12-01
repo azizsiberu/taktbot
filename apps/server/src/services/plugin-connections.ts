@@ -749,6 +749,7 @@ export async function startPluginOAuth(opts: {
   allInstalledPlugins?: AgyPlugin[];
   overrideServerUrl?: string;
   redirectUri: string;
+  loginHint?: string;
 }): Promise<{ authUrl: string; state: string; serverUrl: string }> {
   cleanupPendingOAuth();
 
@@ -804,6 +805,9 @@ export async function startPluginOAuth(opts: {
     if (authUrl.hostname.includes('accounts.google.com')) {
       authUrl.searchParams.set('access_type', 'offline');
       authUrl.searchParams.set('prompt', 'consent');
+      if (opts.loginHint && opts.loginHint.includes('@')) {
+        authUrl.searchParams.set('login_hint', opts.loginHint);
+      }
     }
 
     pendingOAuthSessions.set(state, {

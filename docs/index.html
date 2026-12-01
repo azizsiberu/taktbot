@@ -45,13 +45,19 @@
       padding: 0;
     }
 
+    html {
+      overflow-x: clip;
+      max-width: 100%;
+    }
+
     body {
       background: var(--bg);
       color: var(--text);
       font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
       line-height: 1.6;
       -webkit-font-smoothing: antialiased;
-      overflow-x: hidden;
+      overflow-x: clip;
+      max-width: 100%;
     }
 
     .font-display {
@@ -436,6 +442,8 @@
       border: 1px solid var(--border);
       background: var(--surface);
       padding: 22px;
+      min-width: 0;
+      max-width: 100%;
       transition: border-color 0.16s ease, transform 0.16s ease;
     }
 
@@ -485,11 +493,14 @@
       display: flex;
       flex-direction: column;
       gap: 12px;
+      min-width: 0;
+      max-width: 100%;
     }
 
     .deploy-card h3 {
       font-size: 15.5px;
       display: flex;
+      flex-wrap: wrap;
       align-items: center;
       justify-content: space-between;
       gap: 8px;
@@ -512,6 +523,9 @@
       font-size: 11.5px;
       color: #d8e8ff;
       overflow-x: auto;
+      -webkit-overflow-scrolling: touch;
+      max-width: 100%;
+      min-width: 0;
       line-height: 1.6;
       flex: 1;
     }
@@ -543,10 +557,32 @@
     @media (max-width: 900px) {
       .grid-3,
       .deploy-grid {
-        grid-template-columns: 1fr;
+        grid-template-columns: minmax(0, 1fr);
       }
       .nav-links {
         display: none;
+      }
+    }
+
+    @media (max-width: 520px) {
+      .container {
+        padding: 0 14px;
+      }
+      .nav {
+        gap: 8px;
+      }
+      .nav-actions {
+        gap: 6px;
+      }
+      .nav-actions .btn {
+        padding: 7px 12px;
+        font-size: 12.5px;
+      }
+      .install-tabs {
+        flex-wrap: wrap;
+      }
+      .install-tab-group {
+        flex-wrap: wrap;
       }
     }
   </style>

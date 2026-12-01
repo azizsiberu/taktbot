@@ -1,5 +1,7 @@
 import { useState } from 'react';
 import {
+  ChevronDown,
+  ChevronRight,
   CornerDownRight,
   Download,
   ExternalLink,
@@ -48,7 +50,7 @@ function AttachmentGallery({
   const others = attachments.filter((a) => a.kind !== 'image');
 
   return (
-    <div className={`flex flex-col gap-2 ${alignRight ? 'items-end' : 'items-start'}`}>
+    <div className={`flex w-full min-w-0 max-w-full flex-col gap-2 ${alignRight ? 'items-end' : 'items-start'}`}>
       {images.length > 0 && (
         <div
           className={`grid gap-1.5 ${
@@ -128,7 +130,7 @@ function AttachmentGallery({
         return (
           <div
             key={att.id}
-            className="flex max-w-[360px] items-center gap-2.5 rounded-[14px] border border-[rgba(255,255,255,0.12)] bg-[#1B1B1B] px-3 py-2"
+            className="flex w-full min-w-0 max-w-full items-center gap-2.5 overflow-hidden rounded-[14px] border border-[rgba(255,255,255,0.12)] bg-[#1B1B1B] px-3 py-2 sm:max-w-[360px]"
           >
             <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[9px] bg-[#262626] text-[#8AC4FF]">
               {att.kind === 'pdf' ? (
@@ -169,19 +171,111 @@ function AttachmentGallery({
   );
 }
 
+const TASK_STATUS_LABEL: Record<NonNullable<MessageDelegation['taskStatus']>, string> = {
+  queued: 'Queued',
+  in_progress: 'In progress',
+  completed: 'Completed',
+  failed: 'Failed',
+  canceled: 'Canceled',
+};
+
+const TASK_STATUS_DOT: Record<NonNullable<MessageDelegation['taskStatus']>, string> = {
+  queued: 'bg-[#D4A359]',
+  in_progress: 'bg-[#0099FF] animate-takt-pulse',
+  completed: 'bg-[#5FA777]',
+  failed: 'bg-[#D9534F]',
+  canceled: 'bg-[#666666]',
+};
+
+function isCollapsibleTaskReceipt(delegation?: MessageDelegation | null): boolean {
+  return Boolean(delegation && ['sent', 'task', 'report'].includes(delegation.kind));
+}
+
 function DelegationBadge({
   delegation,
   botsById,
   align,
+  collapsible = false,
+  expanded = false,
+  onToggleExpand,
 }: {
   delegation: MessageDelegation;
   botsById?: Map<string, Bot>;
   align: 'start' | 'end';
+  collapsible?: boolean;
+  expanded?: boolean;
+  onToggleExpand?: () => void;
 }) {
   const parts = delegationBadgeParts(delegation, (id) => {
     const named = botsById?.get(id);
     return named?.name || named?.handle || 'bot';
   });
+
+  if (collapsible) {
+    const peerBotId =
+      delegation.kind === 'sent' ? delegation.targetBotId : delegation.sourceBotId;
+    const peerBot = botsById?.get(peerBotId);
+    const peerName = peerBot?.name || peerBot?.handle || 'bot';
+    const verb =
+      delegation.kind === 'sent'
+        ? 'Messaged'
+        : delegation.kind === 'task'
+          ? 'Task from'
+          : 'Report from';
+    const statusLabel = delegation.taskStatus
+      ? TASK_STATUS_LABEL[delegation.taskStatus]
+      : null;
+    const statusDot = delegation.taskStatus
+      ? TASK_STATUS_DOT[delegation.taskStatus]
+      : null;
+
+    return (
+      <div className={`flex flex-wrap items-center gap-1.5 ${expanded ? 'mb-1.5' : ''} ${align === 'end' ? 'justify-end' : 'justify-start'}`}>
+        <button
+          type="button"
+          onClick={onToggleExpand}
+          aria-expanded={expanded}
+          title={expanded ? 'Sembunyikan isi pesan' : 'Klik untuk lihat isi pesan'}
+          className="inline-flex max-w-full items-center gap-1.5 rounded-full border border-[rgba(255,255,255,0.08)] bg-[#141414] px-2.5 py-1 text-[12px] text-[#B8B8B8] transition-colors hover:border-[rgba(255,255,255,0.2)] hover:bg-[#1B1B1B] hover:text-[#F4F4F4]"
+        >
+          <span className="font-medium text-[#9A9A9A]">{verb}</span>
+          {peerBot && (
+            <BotAvatar
+              id={peerBot.id}
+              name={peerBot.name}
+              color={peerBot.color}
+              isChief={peerBot.id === 'bot_chief'}
+              size={16}
+            />
+          )}
+          <span className="max-w-[180px] truncate font-semibold text-[#EAEAEA]">{peerName}</span>
+          {statusLabel && statusDot && (
+            <span className="inline-flex items-center gap-1 font-mono-tabular text-[10.5px] text-[#8E8E8E]">
+              <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${statusDot}`} />
+              <span>{statusLabel}</span>
+            </span>
+          )}
+          {expanded ? (
+            <ChevronDown className="h-3.5 w-3.5 shrink-0 text-[#7A7A7A]" strokeWidth={1.8} />
+          ) : (
+            <ChevronRight className="h-3.5 w-3.5 shrink-0 text-[#7A7A7A]" strokeWidth={1.8} />
+          )}
+        </button>
+
+        {delegation.taskRoomId && delegation.kind !== 'task' && (
+          <a
+            href={`/?room=${encodeURIComponent(delegation.taskRoomId)}`}
+            title="Buka thread task personal"
+            className="inline-flex items-center gap-1 rounded-full border border-[rgba(255,255,255,0.08)] bg-[#121212] px-2 py-1 font-mono-tabular text-[10.5px] text-[#8A8A8A] transition-colors hover:border-[rgba(0,153,255,0.35)] hover:text-[#7CC8FF]"
+          >
+            <span>Open task</span>
+            <ExternalLink className="h-2.5 w-2.5" strokeWidth={1.7} />
+          </a>
+        )}
+      </div>
+    );
+  }
+
   return (
     <div className={`mb-1.5 flex ${align === 'end' ? 'justify-end' : 'justify-start'}`}>
       <span
@@ -192,7 +286,7 @@ function DelegationBadge({
         <span>{parts.primary}</span>
         <span className="font-medium text-[#8FCFFF]">· {parts.secondary}</span>
         {delegation.taskStatus && (
-          <span className="font-medium text-[#8FCFFF]">· {({ queued: 'Queued', in_progress: 'In progress', completed: 'Completed', failed: 'Failed', canceled: 'Canceled' })[delegation.taskStatus]}</span>
+          <span className="font-medium text-[#8FCFFF]">· {TASK_STATUS_LABEL[delegation.taskStatus]}</span>
         )}
         {delegation.taskRoomId && (
           <a href={`/?room=${encodeURIComponent(delegation.taskRoomId)}`} className="underline" title="Continue in personal chat">Open task</a>
@@ -319,33 +413,49 @@ export function MessageBlock({
   onJumpToMessage,
 }: MessageBlockProps) {
   const [lightboxAtt, setLightboxAtt] = useState<MessageAttachment | null>(null);
+  const [delegationExpanded, setDelegationExpanded] = useState(false);
   const isUser = message.senderType === 'user';
   const isLive = message.status === 'queued' || message.status === 'streaming';
   const attachments = message.attachments ?? [];
 
   if (isUser) {
     const userEmbed = message.contentMd ? extractFirstEmbedUrl(message.contentMd) : null;
+    const collapsibleReceipt = isCollapsibleTaskReceipt(message.delegation);
+    const isIncomingReceipt = Boolean(
+      message.delegation &&
+        (message.delegation.kind === 'task' || message.delegation.kind === 'report')
+    );
+    const receiptAlign: 'start' | 'end' = isIncomingReceipt ? 'start' : 'end';
+    const showReceiptBody = !collapsibleReceipt || delegationExpanded || highlighted;
 
     return (
       <div
         data-message-id={message.id}
-        className={`group flex flex-col items-end rounded-[16px] transition-all duration-300 ${
+        className={`group flex flex-col ${isIncomingReceipt ? 'items-start' : 'items-end'} rounded-[16px] transition-all duration-300 ${
           highlighted ? 'bg-[rgba(66,133,244,0.12)] p-1.5 ring-1 ring-[rgba(66,133,244,0.45)]' : ''
         }`}
       >
         {message.delegation && (
-          <DelegationBadge delegation={message.delegation} botsById={botsById} align="end" />
+          <DelegationBadge
+            delegation={message.delegation}
+            botsById={botsById}
+            align={receiptAlign}
+            collapsible={collapsibleReceipt}
+            expanded={showReceiptBody}
+            onToggleExpand={() => setDelegationExpanded((v) => !v)}
+          />
         )}
 
-        {replyToMessage && (
+        {showReceiptBody && replyToMessage && (
           <ReplyQuoteBanner
             replyToMessage={replyToMessage}
             replyToBot={replyToBot}
-            alignRight
+            alignRight={!isIncomingReceipt}
             onJump={() => onJumpToMessage?.(replyToMessage.id)}
           />
         )}
 
+        {showReceiptBody && (
         <div className="flex max-w-[85%] items-start gap-1.5 sm:max-w-[74%]">
           {onReply && (
             <button
@@ -368,17 +478,17 @@ export function MessageBlock({
             )}
 
             {message.contentMd.trim().length > 0 && (
-              <div className="rounded-[22px] rounded-br-[6px] bg-[#262626] px-4 py-2.5 text-[14.5px] leading-[1.55] text-[#F4F4F4]">
+              <div className="min-w-0 max-w-full overflow-hidden rounded-[22px] rounded-br-[6px] bg-[#262626] px-4 py-2.5 text-[14.5px] leading-[1.55] text-[#F4F4F4]">
                 {message.delegation && ['task', 'report', 'sent'].includes(message.delegation.kind)
                   ? <MarkdownRenderer content={message.contentMd}
                       botId={message.delegation.sourceBotId}
                       onOpenFile={onOpenFile ? (ref, label) => onOpenFile(message.delegation!.sourceBotId, ref, label) : undefined} />
-                  : <div className="whitespace-pre-wrap break-words">{message.contentMd}</div>}
+                  : <div className="whitespace-pre-wrap break-words [overflow-wrap:anywhere]">{message.contentMd}</div>}
               </div>
             )}
 
             {userEmbed && (
-              <div className="w-full min-w-[280px] max-w-[460px] overflow-hidden rounded-[12px] border border-[rgba(255,255,255,0.1)] bg-[#101010]">
+              <div className="w-full max-w-full overflow-hidden rounded-[12px] border border-[rgba(255,255,255,0.1)] bg-[#101010] sm:min-w-[280px] sm:max-w-[460px]">
                 <div className="flex items-center justify-between gap-2 border-b border-[rgba(255,255,255,0.07)] bg-[#151515] px-3 py-1 text-[11px] text-[#BDBDBD]">
                   <span>{userEmbed.spec.provider}</span>
                   <a
@@ -403,10 +513,13 @@ export function MessageBlock({
             )}
           </div>
         </div>
+        )}
 
+        {showReceiptBody && (
         <span className="mt-1 pr-1 font-mono-tabular text-[10.5px] text-[#555555] opacity-0 transition-opacity group-hover:opacity-100">
           {formatClock(message.createdAt)}
         </span>
+        )}
 
         {lightboxAtt && (
           <ImageLightbox
@@ -471,7 +584,7 @@ export function MessageBlock({
       )}
 
       {/* Chronological Multi-Bubble Stack (Grok Bot style: opening reply -> tool pill -> final summary) */}
-      <div className="flex w-full max-w-[94%] flex-col items-start gap-2 sm:max-w-[80%]">
+      <div className="flex w-full min-w-0 max-w-[94%] flex-col items-start gap-2 sm:max-w-[80%]">
         {message.thoughts && !hasAnyTools && (
           <div className="w-full max-w-[520px]">
             <ExecutionTrace traces={[]} thoughts={message.thoughts} isStreaming={isLive} />
@@ -494,7 +607,7 @@ export function MessageBlock({
           return (
             <div
               key={item.id}
-              className="w-fit max-w-full rounded-[20px] rounded-bl-[6px] border border-[rgba(255,255,255,0.06)] bg-[#171717] px-4 py-3"
+              className="w-fit min-w-0 max-w-full overflow-hidden rounded-[20px] rounded-bl-[6px] border border-[rgba(255,255,255,0.06)] bg-[#171717] px-4 py-3"
             >
               <MarkdownRenderer
                 content={item.contentMd}

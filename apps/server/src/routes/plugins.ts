@@ -352,6 +352,12 @@ export function createPluginsRoutes(deps: { db: TaktDb; runner: AgyRunner }): Ho
 
     const installed = await listInstalledPlugins(deps.db, deps.runner);
     const plugin = installed.find((p) => p.name.toLowerCase() === name.toLowerCase());
+    const existingGoogleEmail = installed.find(
+      (p) =>
+        p.connection?.status === 'connected' &&
+        p.connection.accountLabel &&
+        p.connection.accountLabel.includes('@')
+    )?.connection?.accountLabel ?? undefined;
 
     try {
       const started = await startPluginOAuth({
@@ -361,6 +367,7 @@ export function createPluginsRoutes(deps: { db: TaktDb; runner: AgyRunner }): Ho
         allInstalledPlugins: installed,
         overrideServerUrl: body.serverUrl,
         redirectUri,
+        loginHint: existingGoogleEmail,
       });
       return c.json(started);
     } catch (err) {

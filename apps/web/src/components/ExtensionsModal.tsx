@@ -170,7 +170,11 @@ export function ExtensionsModal({
         setError(null);
         const toolSuffix =
           typeof data.toolCount === 'number' ? ` (${data.toolCount} MCP tools aktif)` : '';
-        setNotice(`${formatPluginDisplayName(data.plugin || 'Plugin')} terhubung!${toolSuffix}`);
+        setNotice(
+          data.detail
+            ? data.detail
+            : `${formatPluginDisplayName(data.plugin || 'Plugin')} terhubung!${toolSuffix}`
+        );
         void api
           .getPlugins()
           .then((res) => onPluginsChange(res.plugins))
@@ -239,6 +243,38 @@ export function ExtensionsModal({
   const installedPluginsByName = useMemo(
     () => new Map(plugins.map((p) => [p.name.toLowerCase(), p])),
     [plugins]
+  );
+
+  const gwsCatalogItems = useMemo(
+    () => catalog.filter((item) => item.category === 'Google Workspace'),
+    [catalog]
+  );
+
+  const gwsNameSet = useMemo(
+    () => new Set(gwsCatalogItems.map((item) => item.name.toLowerCase())),
+    [gwsCatalogItems]
+  );
+
+  const gwsInstalledPlugins = useMemo(
+    () =>
+      gwsCatalogItems
+        .map((item) => installedPluginsByName.get(item.name.toLowerCase()))
+        .filter((p): p is AgyPlugin => Boolean(p)),
+    [gwsCatalogItems, installedPluginsByName]
+  );
+
+  const gwsUninstalledItems = useMemo(
+    () => gwsCatalogItems.filter((item) => !installedPluginsByName.has(item.name.toLowerCase())),
+    [gwsCatalogItems, installedPluginsByName]
+  );
+
+  const gwsNeedsAuthPlugins = useMemo(
+    () => gwsInstalledPlugins.filter((p) => p.connection?.status === 'needs_auth'),
+    [gwsInstalledPlugins]
+  );
+
+  const isGwsOAuthPending = Boolean(
+    oauthPending && gwsNameSet.has(oauthPending.pluginName.toLowerCase())
   );
 
   const installedSkillSlugs = useMemo(
@@ -382,6 +418,60 @@ export function ExtensionsModal({
     } finally {
       setBusyKey(null);
     }
+  };
+
+  const handleInstallAndConnectGoogleWorkspace = async () => {
+    if (!agyAvailable || gwsUninstalledItems.length === 0) return;
+    setError(null);
+    setNotice(null);
+    setBusyKey('gws-batch');
+
+    let latestPlugins = plugins;
+    const failed: string[] = [];
+
+    try {
+      for (let i = 0; i < gwsUninstalledItems.length; i++) {
+        const item = gwsUninstalledItems[i]!;
+        setNotice(
+          `Menginstall ${item.displayName} (${i + 1}/${gwsUninstalledItems.length})…`
+        );
+        try {
+          const res = await api.installPlugin(item.target);
+          latestPlugins = res.plugins;
+          onPluginsChange(res.plugins);
+        } catch (err) {
+          failed.push(
+            `${item.displayName}: ${err instanceof Error ? err.message : 'gagal install'}`
+          );
+        }
+      }
+
+      const installedGws = latestPlugins.filter((p) =>
+        gwsNameSet.has(p.name.toLowerCase())
+      );
+      const primaryGws =
+        installedGws.find((p) => p.connection?.status === 'needs_auth') ??
+        installedGws[0];
+
+      if (failed.length > 0) {
+        setError(`Sebagian gagal diinstall: ${failed.join(' · ')}`);
+      }
+
+      if (primaryGws) {
+        setNotice(
+          `Semua plugin Google Workspace siap (${installedGws.length} terinstall). Membuka Google OAuth untuk gabung semua scope…`
+        );
+        await handleStartOAuth(primaryGws);
+      }
+    } finally {
+      setBusyKey(null);
+    }
+  };
+
+  const handleConnectAllGoogleWorkspace = async () => {
+    const target = gwsNeedsAuthPlugins[0] ?? gwsInstalledPlugins[0];
+    if (!target) return;
+    await handleStartOAuth(target);
   };
 
   const handleConnectCredentials = async (
@@ -1258,11 +1348,96 @@ export function ExtensionsModal({
               {CATEGORIES.map((category) => {
                 const items = filteredCatalog.filter((c) => c.category === category);
                 if (items.length === 0) return null;
+                const isGwsCategory = category === 'Google Workspace';
+                const isGwsBusy =
+                  busyKey === 'gws-batch' ||
+                  (busyKey !== null &&
+                    busyKey.startsWith('oauth:') &&
+                    gwsNameSet.has(busyKey.slice('oauth:'.length).toLowerCase()));
                 return (
                   <section key={category}>
-                    <div className="mb-2 font-mono-tabular text-[10.5px] uppercase tracking-[0.08em] text-[#5C5C5C]">
-                      {category}
+                    <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                      <span className="font-mono-tabular text-[10.5px] uppercase tracking-[0.08em] text-[#5C5C5C]">
+                        {category}
+                      </span>
+
+                      {isGwsCategory && agyAvailable && (
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          {gwsUninstalledItems.length > 0 && (
+                            <button
+                              type="button"
+                              disabled={busyKey !== null}
+                              onClick={() => void handleInstallAndConnectGoogleWorkspace()}
+                              className="inline-flex items-center gap-1.5 rounded-[5px] border border-[rgba(0,153,255,0.45)] bg-[rgba(0,153,255,0.14)] px-2.5 py-1 font-mono-tabular text-[11px] font-medium text-[#5CC2FF] transition-colors hover:bg-[#0099FF] hover:text-white disabled:opacity-40"
+                            >
+                              {busyKey === 'gws-batch' ? (
+                                <Loader2 className="h-3 w-3 animate-spin" />
+                              ) : (
+                                <Download className="h-3 w-3" strokeWidth={1.75} />
+                              )}
+                              <span>
+                                Install &amp; Connect All ({gwsUninstalledItems.length})
+                              </span>
+                            </button>
+                          )}
+
+                          {gwsInstalledPlugins.length > 0 && (
+                            <button
+                              type="button"
+                              disabled={busyKey !== null}
+                              onClick={() => void handleConnectAllGoogleWorkspace()}
+                              className={`inline-flex items-center gap-1.5 rounded-[5px] border px-2.5 py-1 font-mono-tabular text-[11px] font-medium transition-colors disabled:opacity-40 ${
+                                gwsNeedsAuthPlugins.length > 0
+                                  ? 'border-[rgba(0,153,255,0.45)] bg-[#0099FF] text-white hover:bg-[#19A3FF]'
+                                  : 'border-[rgba(255,255,255,0.12)] bg-[#161616] text-[#CCCCCC] hover:border-[rgba(255,255,255,0.24)] hover:text-[#F4F4F4]'
+                              }`}
+                            >
+                              {isGwsBusy && busyKey !== 'gws-batch' ? (
+                                <Loader2 className="h-3 w-3 animate-spin" />
+                              ) : gwsNeedsAuthPlugins.length > 0 ? (
+                                <Link2 className="h-3 w-3" strokeWidth={1.75} />
+                              ) : (
+                                <RefreshCw className="h-3 w-3" strokeWidth={1.75} />
+                              )}
+                              <span>
+                                {gwsNeedsAuthPlugins.length > 0
+                                  ? `Connect All (${gwsInstalledPlugins.length})`
+                                  : `Reconnect All (${gwsInstalledPlugins.length})`}
+                              </span>
+                            </button>
+                          )}
+                        </div>
+                      )}
                     </div>
+
+                    {isGwsCategory && isGwsOAuthPending && oauthPending && (
+                      <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2 rounded-[6px] border border-[rgba(0,153,255,0.3)] bg-[rgba(0,153,255,0.08)] px-3 py-2">
+                        <div className="flex items-center gap-2 font-mono-tabular text-[11.5px] text-[#8AD0FF]">
+                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                          <span>
+                            Menunggu persetujuan Google Workspace di browser (1x login untuk semua plugin terinstall)…
+                          </span>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <a
+                            href={oauthPending.authUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1 font-mono-tabular text-[11px] text-[#5CC2FF] underline hover:text-white"
+                          >
+                            <span>Buka Google Sign-In</span>
+                            <ExternalLink className="h-3 w-3" />
+                          </a>
+                          <button
+                            type="button"
+                            onClick={() => setOauthPending(null)}
+                            className="font-mono-tabular text-[11px] text-[#8A8A8A] hover:text-[#F4F4F4]"
+                          >
+                            Batal
+                          </button>
+                        </div>
+                      </div>
+                    )}
                     <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                       {items.map((item) => {
                         const installed = installedPluginsByName.get(item.name.toLowerCase());
