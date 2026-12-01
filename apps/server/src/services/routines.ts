@@ -271,12 +271,12 @@ export class RoutineScheduler {
       const baseRow = this.db.select().from(rooms).where(eq(rooms.id, baseRoomId)).get();
       const baseRoom = baseRow ? mapRoomRow(baseRow) : null;
       if (baseRoom && !botMayReplyInRoom(baseRoom, bot.id)) {
-        return this.ownPersonalRoomId(bot.id);
+        return this.fallbackRoomId(bot.id);
       }
       const rootId = baseRoom ? (baseRoom.parentRoomId ?? baseRoom.id) : null;
       const newId = `room_${crypto.randomUUID().slice(0, 8)}`;
       const now = new Date().toISOString();
-      const dateLabel = new Date().toLocaleDateString('id-ID', {
+      const dateLabel = new Date().toLocaleDateString('en-US', {
         day: '2-digit',
         month: 'short',
         hour: '2-digit',
@@ -307,16 +307,27 @@ export class RoutineScheduler {
       if (row) {
         const room = mapRoomRow(row);
         if (!botMayReplyInRoom(room, bot.id)) {
-          return this.ownPersonalRoomId(bot.id);
+          return this.fallbackRoomId(bot.id);
         }
         return row.id;
       }
     }
 
-    const ownDm = this.ownPersonalRoomId(bot.id);
+    return this.fallbackRoomId(bot.id);
+  }
+
+  /**
+   * Where a routine reports when its configured room is missing or off-limits:
+   * the bot's own personal chat, else #hq if the bot may speak there, else nowhere
+   * (the run is then recorded as an undelivered error instead of being dropped silently).
+   */
+  private fallbackRoomId(botId: string): string | null {
+    const ownDm = this.ownPersonalRoomId(botId);
     if (ownDm) return ownDm;
 
-    return 'room_hq';
+    const hqRow = this.db.select().from(rooms).where(eq(rooms.id, 'room_hq')).get();
+    if (hqRow && botMayReplyInRoom(mapRoomRow(hqRow), botId)) return hqRow.id;
+    return null;
   }
 
   async executeRoutine(
@@ -325,17 +336,17 @@ export class RoutineScheduler {
     webhookPayload?: unknown
   ): Promise<{ status: 'ok' | 'silent' | 'error'; messageId?: string; error?: string }> {
     if (this.runningIds.has(routineId)) {
-      return { status: 'error', error: 'Routine sedang berjalan' };
+      return { status: 'error', error: 'Routine is already running' };
     }
     const row = this.db.select().from(routines).where(eq(routines.id, routineId)).get();
     if (!row) {
-      return { status: 'error', error: 'Routine tidak ditemukan' };
+      return { status: 'error', error: 'Routine not found' };
     }
 
     const routine = mapRoutineRow(row);
     const botRow = this.db.select().from(bots).where(eq(bots.id, routine.botId)).get();
     if (!botRow) {
-      return { status: 'error', error: 'Bot untuk routine tidak ditemukan' };
+      return { status: 'error', error: 'Routine bot was not found' };
     }
     const bot = mapBotRow(botRow);
 
@@ -481,13 +492,25 @@ export class RoutineScheduler {
         ? computeNextRunAt(routine.triggerType, routine.schedule, routine.timingMode, new Date())
         : null;
 
+      // A report that had content but no room it was allowed to land in must not vanish quietly.
+      const undelivered =
+        !silent && !postedMessageId && result.status !== 'error' && result.contentMd.trim().length > 0;
+      const status: 'ok' | 'error' | 'silent' = silent
+        ? 'silent'
+        : result.status === 'error' || undelivered
+          ? 'error'
+          : 'ok';
+      const errorText = undelivered
+        ? `Report not delivered: ${bot.name} has no room it is allowed to post in. Pick a group room or the bot's own personal chat as the target.`
+        : result.errorMessage;
+
       this.db
         .update(routines)
         .set({
           lastRunAt: startedIso,
           nextRunAt,
-          lastStatus: silent ? 'silent' : result.status === 'error' ? 'error' : 'ok',
-          lastError: result.errorMessage,
+          lastStatus: status,
+          lastError: errorText,
           runCount: routine.runCount + 1,
           updatedAt: finishedIso,
         })
@@ -495,12 +518,12 @@ export class RoutineScheduler {
         .run();
 
       return {
-        status: silent ? 'silent' : result.status === 'error' ? 'error' : 'ok',
+        status,
         messageId: postedMessageId,
-        error: result.errorMessage ?? undefined,
+        error: errorText ?? undefined,
       };
     } catch (err) {
-      const errMsg = err instanceof Error ? err.message : 'Routine gagal dijalankan';
+      const errMsg = err instanceof Error ? err.message : 'Routine failed to run';
       const nowIso = new Date().toISOString();
       const nextRunAt = routine.enabled
         ? computeNextRunAt(routine.triggerType, routine.schedule, routine.timingMode, new Date())

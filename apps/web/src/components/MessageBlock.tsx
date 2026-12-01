@@ -446,7 +446,7 @@ export function MessageBlock({
           {triggeredByBot && !message.delegation && (
             <span className="inline-flex items-center gap-1 rounded-full bg-[rgba(0,153,255,0.1)] px-2 py-0.5 font-mono-tabular text-[10.5px] text-[#7CC8FF]">
               <CornerDownRight className="h-2.5 w-2.5" strokeWidth={1.6} />
-              <span>dari {triggeredByBot.handle}</span>
+              <span>from {triggeredByBot.handle}</span>
             </span>
           )}
         </div>

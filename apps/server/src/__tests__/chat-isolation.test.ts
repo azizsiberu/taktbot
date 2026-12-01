@@ -412,7 +412,7 @@ describe('personal chat isolation and delegation markers', () => {
           delegationSourceBotId: 'bot_chief',
         }),
       });
-      assert.equal(rejected.status, 400);
+      assert.equal(rejected.status, 403);
       const rejectedBody = (await rejected.json()) as { error: string };
       assert.match(rejectedBody.error, /isolated/i);
       const afterReject = await app.request(`/api/rooms/${coderDm.id}/messages`);
@@ -767,6 +767,223 @@ describe('personal chat isolation and delegation markers', () => {
       ).messages;
       assert.ok(opsMessages.some((message) => message.senderType === 'bot' && message.botId === ops.id));
       assert.ok(opsMessages.every((message) => message.botId === null || message.botId === ops.id));
+    } finally {
+      sqlite.close();
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+
+  it('rejects a bot token posting into a personal chat without a delegation source', async () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'takt-bot-origin-'));
+    const dbPath = path.join(tmpDir, 'data', 'takt.db');
+    const { db, sqlite } = createDatabase(dbPath);
+    seedDefaultData(db, path.join(tmpDir, 'bots'));
+    const { app, runner } = createTaktApp({ config: testConfig(tmpDir, dbPath), db });
+
+    try {
+      const before = sqlite
+        .prepare('select count(*) as n from messages where room_id = ?')
+        .get('room_dm_chief') as { n: number };
+      const injected = await app.request('/api/rooms/room_dm_chief/messages', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: 'Bearer test-internal',
+        },
+        body: JSON.stringify({ content: 'pretend the user asked for this' }),
+      });
+      assert.equal(injected.status, 403);
+      const body = (await injected.json()) as { error: string };
+      assert.match(body.error, /isolated/i);
+      const after = sqlite
+        .prepare('select count(*) as n from messages where room_id = ?')
+        .get('room_dm_chief') as { n: number };
+      assert.equal(after.n, before.n);
+
+      const groupRes = await app.request('/api/rooms', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          title: 'handoff',
+          type: 'group',
+          defaultBotId: 'bot_chief',
+          participantBotIds: ['bot_chief'],
+          autoRelay: true,
+          maxRelayHops: 3,
+        }),
+      });
+      assert.equal(groupRes.status, 201);
+      const group = ((await groupRes.json()) as { room: ApiRoom }).room;
+      const allowed = await app.request(`/api/rooms/${group.id}/messages`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: 'Bearer test-internal',
+        },
+        body: JSON.stringify({
+          content: 'status check',
+          delegationSourceBotId: 'bot_chief',
+        }),
+      });
+      assert.equal(allowed.status, 201);
+      await waitForIdle(runner);
+    } finally {
+      sqlite.close();
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+
+  it('stops a takt_delegate chain once the hop cap is reached', { timeout: 30_000 }, async () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'takt-delegate-cap-'));
+    const dbPath = path.join(tmpDir, 'data', 'takt.db');
+    const { db, sqlite } = createDatabase(dbPath);
+    seedDefaultData(db, path.join(tmpDir, 'bots'));
+    const { app, runner } = createTaktApp({ config: testConfig(tmpDir, dbPath), db });
+
+    try {
+      const groupRes = await app.request('/api/rooms', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          title: 'ping-pong',
+          type: 'group',
+          defaultBotId: 'bot_chief',
+          participantBotIds: ['bot_chief'],
+          autoRelay: false,
+          maxRelayHops: 3,
+        }),
+      });
+      assert.equal(groupRes.status, 201);
+      const group = ((await groupRes.json()) as { room: ApiRoom }).room;
+
+      const started = await app.request(`/api/rooms/${group.id}/messages`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ content: 'slow-test hold this run' }),
+      });
+      assert.equal(started.status, 201);
+
+      let activeId: string | null = null;
+      for (let i = 0; i < 40 && !activeId; i++) {
+        const row = sqlite
+          .prepare(
+            `select id from messages where room_id = ? and bot_id = ? and status in ('queued', 'streaming')`
+          )
+          .get(group.id, 'bot_chief') as { id: string } | undefined;
+        if (row) activeId = row.id;
+        else await new Promise((resolve) => setTimeout(resolve, 50));
+      }
+      assert.ok(activeId, 'chief should still be mid-run');
+      sqlite.prepare('update messages set relay_hop = 3 where id = ?').run(activeId);
+
+      const before = sqlite
+        .prepare('select count(*) as n from messages where room_id = ?')
+        .get(group.id) as { n: number };
+      const capped = await app.request(`/api/rooms/${group.id}/messages`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: 'Bearer test-internal',
+        },
+        body: JSON.stringify({
+          content: 'delegate again',
+          delegationSourceBotId: 'bot_chief',
+        }),
+      });
+      assert.equal(capped.status, 429);
+      const cappedBody = (await capped.json()) as { error: string };
+      assert.match(cappedBody.error, /limit/i);
+      const after = sqlite
+        .prepare('select count(*) as n from messages where room_id = ?')
+        .get(group.id) as { n: number };
+      assert.equal(after.n, before.n);
+
+      await waitForIdle(runner);
+    } finally {
+      sqlite.close();
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+
+  it('delivers a blocked routine to #hq, and records an error when nowhere is left', { timeout: 60_000 }, async () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'takt-routine-fallback-'));
+    const dbPath = path.join(tmpDir, 'data', 'takt.db');
+    const { db, sqlite } = createDatabase(dbPath);
+    seedDefaultData(db, path.join(tmpDir, 'bots'));
+    const { app, runner } = createTaktApp({ config: testConfig(tmpDir, dbPath), db });
+
+    try {
+      const createCoder = await app.request('/api/bots', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ handle: '@coder', name: 'Coder', permissionMode: 'workspace' }),
+      });
+      const coder = ((await createCoder.json()) as { bot: ApiBot }).bot;
+      const createOps = await app.request('/api/bots', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ handle: '@ops', name: 'Ops', permissionMode: 'sandbox' }),
+      });
+      const ops = ((await createOps.json()) as { bot: ApiBot }).bot;
+      const rooms = (
+        (await (await app.request('/api/rooms')).json()) as { rooms: ApiRoom[] }
+      ).rooms;
+      const coderDm = rooms.find((room) => room.type === 'direct' && room.defaultBotId === coder.id);
+      const opsDm = rooms.find((room) => room.type === 'direct' && room.defaultBotId === ops.id);
+      assert.ok(coderDm && opsDm);
+
+      const removed = await app.request(`/api/rooms/${opsDm.id}`, { method: 'DELETE' });
+      assert.equal(removed.status, 200);
+
+      const routineRes = await app.request('/api/routines', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          name: 'Ops nowhere',
+          botId: ops.id,
+          roomId: coderDm.id,
+          triggerType: 'schedule',
+          schedule: '@every 1h',
+          reportTarget: 'room',
+          prompt: 'Report the disk status',
+        }),
+      });
+      assert.equal(routineRes.status, 201);
+      const routineId = ((await routineRes.json()) as { routine: { id: string } }).routine.id;
+      const landed = await app.request(`/api/routines/${routineId}/run`, { method: 'POST' });
+      assert.equal(landed.status, 200);
+      const landedBody = (await landed.json()) as { status: string; messageId?: string };
+      assert.equal(landedBody.status, 'ok');
+      assert.ok(landedBody.messageId);
+
+      const hqMessages = (
+        (await (await app.request('/api/rooms/room_hq/messages')).json()) as {
+          messages: ApiMessage[];
+        }
+      ).messages;
+      assert.ok(
+        hqMessages.some((message) => message.id === landedBody.messageId && message.botId === ops.id)
+      );
+      const coderMessages = (
+        (await (await app.request(`/api/rooms/${coderDm.id}/messages`)).json()) as {
+          messages: ApiMessage[];
+        }
+      ).messages;
+      assert.equal(
+        coderMessages.some((message) => message.botId === ops.id),
+        false
+      );
+
+      const removedHq = await app.request('/api/rooms/room_hq', { method: 'DELETE' });
+      assert.equal(removedHq.status, 200);
+      const dropped = await app.request(`/api/routines/${routineId}/run`, { method: 'POST' });
+      assert.equal(dropped.status, 200);
+      const droppedBody = (await dropped.json()) as { status: string; error?: string; messageId?: string };
+      assert.equal(droppedBody.status, 'error');
+      assert.equal(droppedBody.messageId, undefined);
+      assert.match(droppedBody.error ?? '', /not delivered/i);
+
+      await waitForIdle(runner);
     } finally {
       sqlite.close();
       fs.rmSync(tmpDir, { recursive: true, force: true });

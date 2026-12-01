@@ -40,6 +40,27 @@ export function extractMentionedHandles(text: string, ignoreCode = false): strin
 
 const MAX_RELAY_TARGETS = 2;
 
+/** Max depth of a bot -> bot -> bot chain started through explicit delegation (takt_delegate). */
+export const MAX_DELEGATION_HOPS = 3;
+
+export class PersonalRoomIsolationError extends Error {
+  readonly status = 403;
+  constructor() {
+    super('Personal chats are isolated to their bot. Other bots cannot post or delegate into this thread.');
+    this.name = 'PersonalRoomIsolationError';
+  }
+}
+
+export class DelegationLimitError extends Error {
+  readonly status = 429;
+  constructor(limit: number) {
+    super(
+      `Delegation chain limit reached (${limit} hops). Finish the task yourself or report back to the user instead of delegating again.`
+    );
+    this.name = 'DelegationLimitError';
+  }
+}
+
 export function selectAutoRelayTargets(opts: {
   room: Pick<Room, 'type' | 'autoRelay' | 'maxRelayHops' | 'defaultBotId' | 'participantBotIds'>;
   sourceBotId: string;
@@ -835,13 +856,37 @@ export class MessageDispatcher {
     return mapBotRow(row);
   }
 
+  /**
+   * Hop depth of the work the delegating bot is doing right now. If the bot has an
+   * active (queued/streaming) bubble, its relayHop tells us how deep in a bot-to-bot
+   * chain we already are. A bot that is not mid-run (e.g. a routine) starts at 0.
+   */
+  private currentHopForBot(botId: string): number {
+    const activeRunnerIds = new Set(this.runner.listActiveRuns().map((r) => r.runId));
+    const active = this.db
+      .select({ relayHop: messages.relayHop, runId: messages.runId })
+      .from(messages)
+      .where(
+        and(
+          eq(messages.botId, botId),
+          eq(messages.senderType, 'bot'),
+          inArray(messages.status, ['queued', 'streaming'])
+        )
+      )
+      .all()
+      // Ignore orphaned bubbles left behind by a crash or restart.
+      .filter((row) => row.runId && (this.trackedRuns.has(row.runId) || activeRunnerIds.has(row.runId)));
+    return active.reduce((max, row) => Math.max(max, Number(row.relayHop ?? 0)), 0);
+  }
+
   dispatch(
     roomId: string,
     content: string,
     explicitTargetIds?: string[],
     replyToMessageId?: string | null,
     attachmentIds?: string[],
-    delegationSourceBotId?: string | null
+    delegationSourceBotId?: string | null,
+    options: { botOrigin?: boolean } = {}
   ): SendMessageResponse {
     const roomRow = this.db.select().from(rooms).where(eq(rooms.id, roomId)).get();
     if (!roomRow) {
@@ -859,10 +904,17 @@ export class MessageDispatcher {
     }
 
     const delegationSource = this.resolveDelegationSource(delegationSourceBotId);
-    if (room.type === 'direct' && delegationSource) {
-      throw new Error(
-        'Personal chats are isolated to their bot. Other bots cannot post or delegate into this thread.'
-      );
+    // botOrigin is derived server-side from the internal bot credential, so a bot
+    // cannot slip into a personal chat just by omitting delegationSourceBotId.
+    if (room.type === 'direct' && (delegationSource || options.botOrigin)) {
+      throw new PersonalRoomIsolationError();
+    }
+
+    // Explicit delegations continue the delegating bot's hop count so two bots
+    // cannot ping-pong work forever through takt_delegate.
+    const delegationHop = delegationSource ? this.currentHopForBot(delegationSource.id) + 1 : 0;
+    if (delegationSource && delegationHop > MAX_DELEGATION_HOPS) {
+      throw new DelegationLimitError(MAX_DELEGATION_HOPS);
     }
 
     // Clear any orphaned streaming/queued bubbles in this room before dispatching a new turn
@@ -922,7 +974,7 @@ export class MessageDispatcher {
         runId: null,
         triggeredByBotId: null,
         replyToMessageId: replyToMessage?.id ?? null,
-        relayHop: 0,
+        relayHop: delegationHop,
         ...delegationColumns(userDelegation),
         contentMd: trimmed,
         attachmentsJson: JSON.stringify(attachments),
@@ -942,6 +994,7 @@ export class MessageDispatcher {
         updatedAt: userCreatedAt,
         ...(room.parentRoomId &&
         (room.title === 'New conversation' ||
+          // Legacy default title from before the UI was English-only.
           room.title === 'Percakapan baru' ||
           room.title.startsWith('Percakapan baru'))
           ? {
@@ -967,7 +1020,7 @@ export class MessageDispatcher {
       runId: null,
       triggeredByBotId: null,
       replyToMessageId: replyToMessage?.id ?? null,
-      relayHop: 0,
+      relayHop: delegationHop,
       delegation: userDelegation,
       contentMd: trimmed,
       attachments,
@@ -1000,7 +1053,7 @@ export class MessageDispatcher {
           triggeredByBot: delegationSource,
           replyToMessage,
           attachmentRows,
-          relayHop: 0,
+          relayHop: delegationHop,
           delegation: delegationSource
             ? {
                 kind: 'from',

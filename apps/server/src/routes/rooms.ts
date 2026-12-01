@@ -11,6 +11,7 @@ import { bots, messages, roomBotSessions, rooms } from '../db/schema.js';
 import { clampDirectRoomFields } from '../services/room-policy.js';
 import type { StreamHub } from '../runner/stream-hub.js';
 import type { MessageDispatcher } from '../services/dispatcher.js';
+import { DelegationLimitError, PersonalRoomIsolationError } from '../services/dispatcher.js';
 import { countRoomUnread, ensureRoomRead, markRoomRead, unreadCountsByRoom } from '../services/room-reads.js';
 import {
   getRoomAttachment,
@@ -24,8 +25,17 @@ export function createRoomsRoutes(deps: {
   dispatcher: MessageDispatcher;
   streamHub: StreamHub;
   dataDir: string;
+  /** Bearer token handed only to bot MCP servers. Requests carrying it are bot-originated. */
+  internalToken?: string;
 }): Hono {
   const app = new Hono();
+
+  const isBotRequest = (authHeader: string | undefined): boolean => {
+    if (!deps.internalToken || !authHeader?.startsWith('Bearer ')) return false;
+    const token = Buffer.from(authHeader.slice('Bearer '.length).trim());
+    const expected = Buffer.from(deps.internalToken);
+    return token.length === expected.length && crypto.timingSafeEqual(token, expected);
+  };
 
   app.get('/', (c) => {
     const roomRows = deps.db.select().from(rooms).orderBy(desc(rooms.updatedAt)).all();
@@ -105,7 +115,7 @@ export function createRoomsRoutes(deps: {
     const parent = parentRow ? mapRoomRow(parentRow) : null;
     const canonicalParentId = parent ? (parent.parentRoomId ?? parent.id) : null;
 
-    const title = body.title?.trim() || (parent ? 'Percakapan baru' : '');
+    const title = body.title?.trim() || (parent ? 'New conversation' : '');
     if (!title) {
       return c.json({ error: 'Room title is required' }, 400);
     }
@@ -453,10 +463,14 @@ export function createRoomsRoutes(deps: {
         body.targetBotIds,
         body.replyToMessageId,
         attachmentIds,
-        body.delegationSourceBotId
+        body.delegationSourceBotId,
+        { botOrigin: isBotRequest(c.req.header('authorization')) }
       );
       return c.json(result, 201);
     } catch (err) {
+      if (err instanceof PersonalRoomIsolationError || err instanceof DelegationLimitError) {
+        return c.json({ error: err.message }, err.status);
+      }
       const msg = err instanceof Error ? err.message : 'Failed to dispatch message';
       const status = msg.includes('not found') ? 404 : 400;
       return c.json({ error: msg }, status);
