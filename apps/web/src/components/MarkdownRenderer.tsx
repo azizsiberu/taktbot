@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react';
-import ReactMarkdown from 'react-markdown';
+import { createContext, memo, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import ReactMarkdown, { type Components } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import {
   Check,
@@ -157,6 +157,7 @@ function EmbedCard({
           title={`${spec.provider} embed`}
           allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
           allowFullScreen
+          referrerPolicy="strict-origin-when-cross-origin"
           sandbox="allow-scripts allow-same-origin allow-popups allow-presentation"
           className={`block w-full border-0 bg-black ${spec.aspectClass}`}
         />
@@ -368,7 +369,199 @@ function CodeBlock({
   );
 }
 
-export function MarkdownRenderer({
+interface MarkdownRenderContextValue {
+  botId: string;
+  defaultCodeOnly: boolean;
+  hasOpenFile: boolean;
+  openFile: (fileRef: string, label?: string) => void;
+  openLightbox: (img: { src: string; alt?: string; downloadUrl?: string }) => void;
+}
+
+const MarkdownRenderContext = createContext<MarkdownRenderContextValue>({
+  botId: '_any',
+  defaultCodeOnly: false,
+  hasOpenFile: false,
+  openFile: () => {},
+  openLightbox: () => {},
+});
+
+const REMARK_PLUGINS = [remarkGfm];
+
+const MarkdownPre: Components['pre'] = ({ children }) => <>{children}</>;
+
+const MarkdownTable: Components['table'] = ({ children }) => (
+  <div className="my-3 w-full max-w-full overflow-x-auto">
+    <table>{children}</table>
+  </div>
+);
+
+const MarkdownImage: Components['img'] = ({ src, alt }) => {
+  const { botId, openLightbox } = useContext(MarkdownRenderContext);
+  const rawSrc = (src ?? '').trim();
+  if (!rawSrc) return null;
+  const isRemoteOrData = /^(https?:|data:image\/|\/api\/)/i.test(rawSrc);
+  const resolvedSrc = isRemoteOrData ? rawSrc : buildWorkspaceRawUrl(botId, rawSrc, false);
+  const downloadUrl = isRemoteOrData ? rawSrc : buildWorkspaceRawUrl(botId, rawSrc, true);
+
+  return (
+    <span className="my-2.5 inline-block max-w-full">
+      <button
+        type="button"
+        onClick={() => openLightbox({ src: resolvedSrc, alt: alt || rawSrc, downloadUrl })}
+        title="Klik untuk memperbesar gambar"
+        className="group relative block overflow-hidden rounded-[12px] border border-[rgba(255,255,255,0.1)] bg-[#0D0D0D] text-left transition-colors hover:border-[rgba(255,255,255,0.25)]"
+      >
+        <img
+          src={resolvedSrc}
+          alt={alt || 'Embedded image'}
+          loading="lazy"
+          className="block max-h-[420px] max-w-full object-contain"
+        />
+      </button>
+      {alt && (
+        <span className="mt-1 block text-[11.5px] text-[#8A8A8A]">{alt}</span>
+      )}
+    </span>
+  );
+};
+
+const MarkdownCode: Components['code'] = ({ className, children }) => {
+  const { defaultCodeOnly } = useContext(MarkdownRenderContext);
+  const match = /language-([\w-]+)/.exec(className || '');
+  const text = String(children).replace(/\n$/, '');
+  const isBlock = Boolean(match) || text.includes('\n');
+  if (!isBlock) {
+    return <code className="inline-code">{children}</code>;
+  }
+  return <CodeBlock language={match?.[1]} code={text} defaultCodeOnly={defaultCodeOnly} />;
+};
+
+const MarkdownLink: Components['a'] = ({ href, children }) => {
+  const { botId, hasOpenFile, openFile } = useContext(MarkdownRenderContext);
+  const label = extractTextFromChildren(children);
+  const fileRef = hasOpenFile ? resolveWorkspaceLinkRef(href, label) : null;
+
+  // Workspace video / audio inline player
+  if (fileRef) {
+    if (VIDEO_EXT_REGEX.test(fileRef)) {
+      const rawUrl = buildWorkspaceRawUrl(botId, fileRef, false);
+      const dlUrl = buildWorkspaceRawUrl(botId, fileRef, true);
+      return (
+        <span className="my-2.5 block overflow-hidden rounded-[12px] border border-[rgba(255,255,255,0.1)] bg-[#0E0E0E]">
+          <span className="flex items-center justify-between gap-2 border-b border-[rgba(255,255,255,0.07)] bg-[#141414] px-3 py-1.5 text-[11.5px] text-[#D4D4D4]">
+            <span className="flex min-w-0 items-center gap-1.5">
+              <Film className="h-3.5 w-3.5 shrink-0 text-[#7CC8FF]" strokeWidth={1.6} />
+              <span className="truncate font-mono-tabular">{label || fileRef}</span>
+            </span>
+            <a
+              href={dlUrl}
+              download
+              className="inline-flex shrink-0 items-center gap-1 rounded px-1.5 py-0.5 text-[11px] text-[#8AC4FF] hover:bg-[#222222]"
+            >
+              <Download className="h-3 w-3" strokeWidth={1.6} />
+              <span>Unduh</span>
+            </a>
+          </span>
+          <video
+            src={rawUrl}
+            controls
+            playsInline
+            preload="metadata"
+            className="block max-h-[420px] w-full bg-black"
+          />
+        </span>
+      );
+    }
+
+    if (AUDIO_EXT_REGEX.test(fileRef)) {
+      const rawUrl = buildWorkspaceRawUrl(botId, fileRef, false);
+      const dlUrl = buildWorkspaceRawUrl(botId, fileRef, true);
+      return (
+        <span className="my-2 block rounded-[12px] border border-[rgba(255,255,255,0.1)] bg-[#111111] p-2.5">
+          <span className="mb-1.5 flex items-center justify-between gap-2 text-[11.5px] text-[#D4D4D4]">
+            <span className="flex min-w-0 items-center gap-1.5">
+              <Music className="h-3.5 w-3.5 shrink-0 text-[#8BE0A4]" strokeWidth={1.6} />
+              <span className="truncate font-mono-tabular">{label || fileRef}</span>
+            </span>
+            <a
+              href={dlUrl}
+              download
+              className="inline-flex shrink-0 items-center gap-1 rounded px-1.5 py-0.5 text-[11px] text-[#8AC4FF] hover:bg-[#222222]"
+            >
+              <Download className="h-3 w-3" strokeWidth={1.6} />
+            </a>
+          </span>
+          <audio src={rawUrl} controls preload="metadata" className="block w-full" />
+        </span>
+      );
+    }
+
+    if (hasOpenFile) {
+      return (
+        <button
+          type="button"
+          onClick={() => openFile(fileRef, label || fileRef)}
+          title={`Buka "${label || fileRef}" di Document Viewer`}
+          className="mx-0.5 inline-flex max-w-full items-center gap-1.5 overflow-hidden rounded-[7px] border border-[rgba(66,133,244,0.35)] bg-[rgba(66,133,244,0.12)] px-2 py-0.5 align-baseline font-mono-tabular text-[12.5px] font-medium text-[#8AC4FF] no-underline transition-colors hover:border-[rgba(66,133,244,0.65)] hover:bg-[rgba(66,133,244,0.22)] hover:text-white"
+        >
+          <FileText className="h-3.5 w-3.5 shrink-0" strokeWidth={1.7} />
+          <span className="min-w-0 max-w-[320px] truncate">{children}</span>
+        </button>
+      );
+    }
+  }
+
+  // Direct remote video / audio URLs
+  if (href && /^https?:\/\//i.test(href) && VIDEO_EXT_REGEX.test(href)) {
+    return (
+      <span className="my-2.5 block overflow-hidden rounded-[12px] border border-[rgba(255,255,255,0.1)] bg-black">
+        <video
+          src={href}
+          controls
+          playsInline
+          preload="metadata"
+          className="block max-h-[420px] w-full bg-black"
+        />
+      </span>
+    );
+  }
+
+  if (href && /^https?:\/\//i.test(href) && AUDIO_EXT_REGEX.test(href)) {
+    return (
+      <span className="my-2 block rounded-[12px] border border-[rgba(255,255,255,0.1)] bg-[#111111] p-2.5">
+        <audio src={href} controls preload="metadata" className="block w-full" />
+      </span>
+    );
+  }
+
+  // Rich third-party embeds (YouTube, Vimeo, Loom, Figma, Spotify)
+  const embedSpec = resolveRichEmbedUrl(href);
+  if (embedSpec && href) {
+    return <EmbedCard spec={embedSpec} href={href} label={label} />;
+  }
+
+  return (
+    <a
+      href={href}
+      target="_blank"
+      rel="noopener noreferrer"
+      className="break-words [overflow-wrap:anywhere] text-[#7CC8FF] underline decoration-[rgba(124,200,255,0.4)] underline-offset-2 hover:text-[#A6DAFF]"
+    >
+      <span>{children}</span>
+      <ExternalLink className="ml-0.5 inline h-3 w-3 shrink-0 align-middle opacity-70" strokeWidth={1.6} />
+    </a>
+  );
+};
+
+const MARKDOWN_COMPONENTS: Components = {
+  pre: MarkdownPre,
+  table: MarkdownTable,
+  img: MarkdownImage,
+  code: MarkdownCode,
+  a: MarkdownLink,
+};
+
+export const MarkdownRenderer = memo(function MarkdownRenderer({
   content,
   botId = '_any',
   onOpenFile,
@@ -383,184 +576,53 @@ export function MarkdownRenderer({
     null
   );
 
-  const normalizedContent = content.replace(
-    /<plugin-card\s+[^>]*catalog-id=["']([^"']+)["'][^>]*>\s*<\/plugin-card>/gi,
-    (_m, id: string) =>
-      `\n> 🔌 **Plugin \`${id}\`** — buka **Extensions Studio** di sidebar untuk install / connect akun.\n`
+  const onOpenFileRef = useRef(onOpenFile);
+  onOpenFileRef.current = onOpenFile;
+
+  const openFile = useCallback((fileRef: string, label?: string) => {
+    onOpenFileRef.current?.(fileRef, label);
+  }, []);
+
+  const openLightbox = useCallback(
+    (img: { src: string; alt?: string; downloadUrl?: string }) => {
+      setLightbox(img);
+    },
+    []
+  );
+
+  const hasOpenFile = Boolean(onOpenFile);
+  const contextValue = useMemo<MarkdownRenderContextValue>(
+    () => ({
+      botId,
+      defaultCodeOnly,
+      hasOpenFile,
+      openFile,
+      openLightbox,
+    }),
+    [botId, defaultCodeOnly, hasOpenFile, openFile, openLightbox]
+  );
+
+  const normalizedContent = useMemo(
+    () =>
+      content.replace(
+        /<plugin-card\s+[^>]*catalog-id=["']([^"']+)["'][^>]*>\s*<\/plugin-card>/gi,
+        (_m, id: string) =>
+          `\n> 🔌 **Plugin \`${id}\`** — buka **Extensions Studio** di sidebar untuk install / connect akun.\n`
+      ),
+    [content]
   );
 
   return (
     <div className="takt-prose">
-      <ReactMarkdown
-        remarkPlugins={[remarkGfm]}
-        urlTransform={safeUrlTransform}
-        components={{
-          pre({ children }) {
-            return <>{children}</>;
-          },
-          table({ children }) {
-            return (
-              <div className="my-3 w-full max-w-full overflow-x-auto">
-                <table>{children}</table>
-              </div>
-            );
-          },
-          img({ src, alt }) {
-            const rawSrc = (src ?? '').trim();
-            if (!rawSrc) return null;
-            const isRemoteOrData = /^(https?:|data:image\/|\/api\/)/i.test(rawSrc);
-            const resolvedSrc = isRemoteOrData ? rawSrc : buildWorkspaceRawUrl(botId, rawSrc, false);
-            const downloadUrl = isRemoteOrData ? rawSrc : buildWorkspaceRawUrl(botId, rawSrc, true);
-
-            return (
-              <span className="my-2.5 inline-block max-w-full">
-                <button
-                  type="button"
-                  onClick={() => setLightbox({ src: resolvedSrc, alt: alt || rawSrc, downloadUrl })}
-                  title="Klik untuk memperbesar gambar"
-                  className="group relative block overflow-hidden rounded-[12px] border border-[rgba(255,255,255,0.1)] bg-[#0D0D0D] text-left transition-colors hover:border-[rgba(255,255,255,0.25)]"
-                >
-                  <img
-                    src={resolvedSrc}
-                    alt={alt || 'Embedded image'}
-                    loading="lazy"
-                    className="block max-h-[420px] max-w-full object-contain"
-                  />
-                </button>
-                {alt && (
-                  <span className="mt-1 block text-[11.5px] text-[#8A8A8A]">{alt}</span>
-                )}
-              </span>
-            );
-          },
-          code({ className, children }) {
-            const match = /language-([\w-]+)/.exec(className || '');
-            const text = String(children).replace(/\n$/, '');
-            const isBlock = Boolean(match) || text.includes('\n');
-            if (!isBlock) {
-              return <code className="inline-code">{children}</code>;
-            }
-            return <CodeBlock language={match?.[1]} code={text} defaultCodeOnly={defaultCodeOnly} />;
-          },
-          a({ href, children }) {
-            const label = extractTextFromChildren(children);
-            const fileRef = onOpenFile ? resolveWorkspaceLinkRef(href, label) : null;
-
-            // Workspace video / audio inline player
-            if (fileRef) {
-              if (VIDEO_EXT_REGEX.test(fileRef)) {
-                const rawUrl = buildWorkspaceRawUrl(botId, fileRef, false);
-                const dlUrl = buildWorkspaceRawUrl(botId, fileRef, true);
-                return (
-                  <span className="my-2.5 block overflow-hidden rounded-[12px] border border-[rgba(255,255,255,0.1)] bg-[#0E0E0E]">
-                    <span className="flex items-center justify-between gap-2 border-b border-[rgba(255,255,255,0.07)] bg-[#141414] px-3 py-1.5 text-[11.5px] text-[#D4D4D4]">
-                      <span className="flex min-w-0 items-center gap-1.5">
-                        <Film className="h-3.5 w-3.5 shrink-0 text-[#7CC8FF]" strokeWidth={1.6} />
-                        <span className="truncate font-mono-tabular">{label || fileRef}</span>
-                      </span>
-                      <a
-                        href={dlUrl}
-                        download
-                        className="inline-flex shrink-0 items-center gap-1 rounded px-1.5 py-0.5 text-[11px] text-[#8AC4FF] hover:bg-[#222222]"
-                      >
-                        <Download className="h-3 w-3" strokeWidth={1.6} />
-                        <span>Unduh</span>
-                      </a>
-                    </span>
-                    <video
-                      src={rawUrl}
-                      controls
-                      playsInline
-                      preload="metadata"
-                      className="block max-h-[420px] w-full bg-black"
-                    />
-                  </span>
-                );
-              }
-
-              if (AUDIO_EXT_REGEX.test(fileRef)) {
-                const rawUrl = buildWorkspaceRawUrl(botId, fileRef, false);
-                const dlUrl = buildWorkspaceRawUrl(botId, fileRef, true);
-                return (
-                  <span className="my-2 block rounded-[12px] border border-[rgba(255,255,255,0.1)] bg-[#111111] p-2.5">
-                    <span className="mb-1.5 flex items-center justify-between gap-2 text-[11.5px] text-[#D4D4D4]">
-                      <span className="flex min-w-0 items-center gap-1.5">
-                        <Music className="h-3.5 w-3.5 shrink-0 text-[#8BE0A4]" strokeWidth={1.6} />
-                        <span className="truncate font-mono-tabular">{label || fileRef}</span>
-                      </span>
-                      <a
-                        href={dlUrl}
-                        download
-                        className="inline-flex shrink-0 items-center gap-1 rounded px-1.5 py-0.5 text-[11px] text-[#8AC4FF] hover:bg-[#222222]"
-                      >
-                        <Download className="h-3 w-3" strokeWidth={1.6} />
-                      </a>
-                    </span>
-                    <audio src={rawUrl} controls preload="metadata" className="block w-full" />
-                  </span>
-                );
-              }
-
-              if (onOpenFile) {
-                return (
-                  <button
-                    type="button"
-                    onClick={() => onOpenFile(fileRef, label || fileRef)}
-                    title={`Buka "${label || fileRef}" di Document Viewer`}
-                    className="mx-0.5 inline-flex max-w-full items-center gap-1.5 overflow-hidden rounded-[7px] border border-[rgba(66,133,244,0.35)] bg-[rgba(66,133,244,0.12)] px-2 py-0.5 align-baseline font-mono-tabular text-[12.5px] font-medium text-[#8AC4FF] no-underline transition-colors hover:border-[rgba(66,133,244,0.65)] hover:bg-[rgba(66,133,244,0.22)] hover:text-white"
-                  >
-                    <FileText className="h-3.5 w-3.5 shrink-0" strokeWidth={1.7} />
-                    <span className="min-w-0 max-w-[320px] truncate">{children}</span>
-                  </button>
-                );
-              }
-            }
-
-            // Direct remote video / audio URLs
-            if (href && /^https?:\/\//i.test(href) && VIDEO_EXT_REGEX.test(href)) {
-              return (
-                <span className="my-2.5 block overflow-hidden rounded-[12px] border border-[rgba(255,255,255,0.1)] bg-black">
-                  <video
-                    src={href}
-                    controls
-                    playsInline
-                    preload="metadata"
-                    className="block max-h-[420px] w-full bg-black"
-                  />
-                </span>
-              );
-            }
-
-            if (href && /^https?:\/\//i.test(href) && AUDIO_EXT_REGEX.test(href)) {
-              return (
-                <span className="my-2 block rounded-[12px] border border-[rgba(255,255,255,0.1)] bg-[#111111] p-2.5">
-                  <audio src={href} controls preload="metadata" className="block w-full" />
-                </span>
-              );
-            }
-
-            // Rich third-party embeds (YouTube, Vimeo, Loom, Figma, Spotify)
-            const embedSpec = resolveRichEmbedUrl(href);
-            if (embedSpec && href) {
-              return <EmbedCard spec={embedSpec} href={href} label={label} />;
-            }
-
-            return (
-              <a
-                href={href}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="break-words [overflow-wrap:anywhere] text-[#7CC8FF] underline decoration-[rgba(124,200,255,0.4)] underline-offset-2 hover:text-[#A6DAFF]"
-              >
-                <span>{children}</span>
-                <ExternalLink className="ml-0.5 inline h-3 w-3 shrink-0 align-middle opacity-70" strokeWidth={1.6} />
-              </a>
-            );
-          },
-        }}
-      >
-        {normalizedContent}
-      </ReactMarkdown>
+      <MarkdownRenderContext.Provider value={contextValue}>
+        <ReactMarkdown
+          remarkPlugins={REMARK_PLUGINS}
+          urlTransform={safeUrlTransform}
+          components={MARKDOWN_COMPONENTS}
+        >
+          {normalizedContent}
+        </ReactMarkdown>
+      </MarkdownRenderContext.Provider>
 
       {lightbox && (
         <ImageLightbox
@@ -572,4 +634,4 @@ export function MarkdownRenderer({
       )}
     </div>
   );
-}
+});

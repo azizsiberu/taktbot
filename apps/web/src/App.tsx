@@ -183,6 +183,40 @@ export function App() {
     });
   }, []);
 
+  const handleSelectBotFromStream = useCallback((id: string) => {
+    setSelectedBotId(id);
+    setInspectorOpen(true);
+  }, []);
+
+  const handleOpenFileViewer = useCallback((botId: string, filePath: string, label?: string) => {
+    setFileViewer({ botId, filePath, label });
+  }, []);
+
+  const handleReplyFromStream = useCallback((msg: Message) => {
+    setReplyToMessage(msg);
+    setComposerFocusTick((n) => n + 1);
+  }, []);
+
+  const handleQuickPrompt = useCallback((prompt: string) => {
+    setExternalDraft(prompt);
+  }, []);
+
+  const handleSubmitSecretRequest = useCallback(
+    async (requestId: string, value: string, scope: SecretScope) => {
+      const res = await api.submitSecretRequest(requestId, { value, scope });
+      upsertSecretRequest(res.request);
+    },
+    [upsertSecretRequest]
+  );
+
+  const handleSkipSecretRequest = useCallback(
+    async (requestId: string) => {
+      const res = await api.skipSecretRequest(requestId);
+      upsertSecretRequest(res.request);
+    },
+    [upsertSecretRequest]
+  );
+
   const loadWorkspace = useCallback(async () => {
     try {
       const [healthRes, botsRes, roomsRes, pluginsRes, modelsRes, secretReqRes] = await Promise.all([
@@ -295,16 +329,35 @@ export function App() {
             }
             return false;
           });
-          setHealth(h);
-          setActiveRuns(h.activeRuns);
+          setHealth((prev) => {
+            if (
+              prev &&
+              prev.status === h.status &&
+              prev.agyMode === h.agyMode &&
+              prev.agyRequestedMode === h.agyRequestedMode &&
+              prev.agyTransport === h.agyTransport &&
+              prev.agyTargetLabel === h.agyTargetLabel &&
+              prev.agyAvailable === h.agyAvailable &&
+              prev.agyVersion === h.agyVersion &&
+              prev.authRequired === h.authRequired &&
+              JSON.stringify(prev.activeRuns) === JSON.stringify(h.activeRuns)
+            ) {
+              return prev;
+            }
+            return h;
+          });
+          setActiveRuns((prev) =>
+            JSON.stringify(prev) === JSON.stringify(h.activeRuns) ? prev : h.activeRuns
+          );
           void api
             .getRooms()
             .then((res) => {
               const openId = activeRoomIdRef.current;
-              setRooms(
-                res.rooms.map((room) =>
-                  room.id === openId ? { ...room, unreadCount: 0 } : room
-                )
+              const nextRooms = res.rooms.map((room) =>
+                room.id === openId ? { ...room, unreadCount: 0 } : room
+              );
+              setRooms((prev) =>
+                JSON.stringify(prev) === JSON.stringify(nextRooms) ? prev : nextRooms
               );
             })
             .catch(() => {});
@@ -1111,25 +1164,13 @@ export function App() {
           messages={messages}
           secretRequests={roomSecretRequests}
           botsById={botsById}
-          onSelectBot={(id) => {
-            setSelectedBotId(id);
-            setInspectorOpen(true);
-          }}
-          onCancelRun={(runId) => void handleCancelRun(runId)}
-          onQuickPrompt={(prompt) => setExternalDraft(prompt)}
-          onOpenFile={(botId, filePath, label) => setFileViewer({ botId, filePath, label })}
-          onReplyMessage={(msg) => {
-            setReplyToMessage(msg);
-            setComposerFocusTick((n) => n + 1);
-          }}
-          onSubmitSecretRequest={async (requestId, value, scope) => {
-            const res = await api.submitSecretRequest(requestId, { value, scope });
-            upsertSecretRequest(res.request);
-          }}
-          onSkipSecretRequest={async (requestId) => {
-            const res = await api.skipSecretRequest(requestId);
-            upsertSecretRequest(res.request);
-          }}
+          onSelectBot={handleSelectBotFromStream}
+          onCancelRun={handleCancelRun}
+          onQuickPrompt={handleQuickPrompt}
+          onOpenFile={handleOpenFileViewer}
+          onReplyMessage={handleReplyFromStream}
+          onSubmitSecretRequest={handleSubmitSecretRequest}
+          onSkipSecretRequest={handleSkipSecretRequest}
         />
 
         <ComposerDock

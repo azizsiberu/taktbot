@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { memo, useCallback, useState } from 'react';
 import {
   ChevronDown,
   ChevronRight,
@@ -398,7 +398,7 @@ function ReplyQuoteBanner({
   );
 }
 
-export function MessageBlock({
+export const MessageBlock = memo(function MessageBlock({
   message,
   bot,
   botsById,
@@ -417,6 +417,23 @@ export function MessageBlock({
   const isUser = message.senderType === 'user';
   const isLive = message.status === 'queued' || message.status === 'streaming';
   const attachments = message.attachments ?? [];
+
+  const resolvedBotId = bot?.id ?? message.botId ?? '_any';
+  const delegationSourceBotId = message.delegation?.sourceBotId ?? '_any';
+
+  const handleOpenBotFile = useCallback(
+    (ref: string, lbl?: string) => {
+      onOpenFile?.(resolvedBotId, ref, lbl);
+    },
+    [onOpenFile, resolvedBotId]
+  );
+
+  const handleOpenDelegationFile = useCallback(
+    (ref: string, lbl?: string) => {
+      onOpenFile?.(delegationSourceBotId, ref, lbl);
+    },
+    [onOpenFile, delegationSourceBotId]
+  );
 
   if (isUser) {
     const userEmbed = message.contentMd ? extractFirstEmbedUrl(message.contentMd) : null;
@@ -481,8 +498,8 @@ export function MessageBlock({
               <div className="min-w-0 max-w-full overflow-hidden rounded-[22px] rounded-br-[6px] bg-[#262626] px-4 py-2.5 text-[14.5px] leading-[1.55] text-[#F4F4F4]">
                 {message.delegation && ['task', 'report', 'sent'].includes(message.delegation.kind)
                   ? <MarkdownRenderer content={message.contentMd}
-                      botId={message.delegation.sourceBotId}
-                      onOpenFile={onOpenFile ? (ref, label) => onOpenFile(message.delegation!.sourceBotId, ref, label) : undefined} />
+                      botId={delegationSourceBotId}
+                      onOpenFile={onOpenFile ? handleOpenDelegationFile : undefined} />
                   : <div className="whitespace-pre-wrap break-words [overflow-wrap:anywhere]">{message.contentMd}</div>}
               </div>
             )}
@@ -506,6 +523,7 @@ export function MessageBlock({
                   title={`${userEmbed.spec.provider} embed`}
                   allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
                   allowFullScreen
+                  referrerPolicy="strict-origin-when-cross-origin"
                   sandbox="allow-scripts allow-same-origin allow-popups allow-presentation"
                   className={`block w-full border-0 bg-black ${userEmbed.spec.aspectClass}`}
                 />
@@ -611,12 +629,8 @@ export function MessageBlock({
             >
               <MarkdownRenderer
                 content={item.contentMd}
-                botId={bot?.id ?? message.botId ?? '_any'}
-                onOpenFile={
-                  onOpenFile
-                    ? (ref, lbl) => onOpenFile(bot?.id ?? message.botId ?? '_any', ref, lbl)
-                    : undefined
-                }
+                botId={resolvedBotId}
+                onOpenFile={onOpenFile ? handleOpenBotFile : undefined}
               />
             </div>
           );
@@ -667,4 +681,4 @@ export function MessageBlock({
       )}
     </div>
   );
-}
+});
