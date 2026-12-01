@@ -10,7 +10,7 @@ import type {
 } from '@takt/shared';
 import type { TaktDb } from '../db/index.js';
 import { mapRoutineRow } from '../db/index.js';
-import { bots, rooms, routines } from '../db/schema.js';
+import { bots, routines } from '../db/schema.js';
 import {
   computeNextRunAt,
   type RoutineScheduler,
@@ -40,11 +40,8 @@ export function createRoutinesRoutes(deps: {
     const bot = deps.db.select({ id: bots.id }).from(bots).where(eq(bots.id, botId)).get();
     if (!bot) return c.json({ error: 'Bot tidak ditemukan' }, 404);
 
-    const roomId = body.roomId?.trim() || null;
-    if (roomId) {
-      const room = deps.db.select({ id: rooms.id }).from(rooms).where(eq(rooms.id, roomId)).get();
-      if (!room) return c.json({ error: 'Room tujuan tidak ditemukan' }, 404);
-    }
+    // Routines always execute in the PIC bot's personal chat (DM), never in group chats.
+    const roomId: string | null = null;
 
     const triggerType: RoutineTriggerType = body.triggerType === 'webhook' ? 'webhook' : 'schedule';
     const timingMode: RoutineTimingMode = body.timingMode === 'exact' ? 'exact' : 'flexible';
@@ -104,7 +101,8 @@ export function createRoutinesRoutes(deps: {
     const body = (await c.req.json().catch(() => ({}))) as UpdateRoutineInput;
     const nextName = body.name !== undefined ? body.name.trim() || existing.name : existing.name;
     const nextBotId = body.botId !== undefined ? body.botId.trim() || existing.botId : existing.botId;
-    const nextRoomId = body.roomId !== undefined ? body.roomId?.trim() || null : existing.roomId;
+    // Routines always deliver to the PIC bot's personal chat (DM), never a group room.
+    const nextRoomId: string | null = null;
     const nextTrigger: RoutineTriggerType =
       body.triggerType !== undefined
         ? body.triggerType === 'webhook'

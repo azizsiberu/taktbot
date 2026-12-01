@@ -1640,6 +1640,15 @@ export async function getPluginRuntimeEnv(
   return env;
 }
 
+export function buildPluginAuthRuntimeHint(env: Record<string, string>): string | null {
+  if (!env.GCLI_ACCESS_TOKEN) return null;
+  return [
+    '[Takt Google Workspace Auth Active]',
+    'GCLI_ACCESS_TOKEN is already authenticated and auto-refreshed in your shell environment ($GCLI_ACCESS_TOKEN).',
+    'If bare plugin CLIs (gdrive, gmail, gdocs, gsheets, gslides, gcalendar) say "needs authentication (not signed in)", DO NOT emit <plugin-card> and DO NOT ask the user to sign in again — instead use $GCLI_ACCESS_TOKEN directly with Google Workspace REST APIs via curl/node/python (`Authorization: Bearer $GCLI_ACCESS_TOKEN`) or run the underlying plugin binary directly with GCLI_ACCESS_TOKEN.',
+  ].join(' ');
+}
+
 // --- Test & Disconnect ---
 
 export async function testPluginConnection(opts: {

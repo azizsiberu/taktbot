@@ -74,6 +74,7 @@ export function createTaktApp(opts: { config: ServerConfig; db: TaktDb }): TaktA
     db: opts.db,
     runner,
     streamHub,
+    dispatcher,
     printTimeout: opts.config.printTimeout,
     sessionSecret,
   });

@@ -383,6 +383,12 @@ export function MarkdownRenderer({
     null
   );
 
+  const normalizedContent = content.replace(
+    /<plugin-card\s+[^>]*catalog-id=["']([^"']+)["'][^>]*>\s*<\/plugin-card>/gi,
+    (_m, id: string) =>
+      `\n> 🔌 **Plugin \`${id}\`** — buka **Extensions Studio** di sidebar untuk install / connect akun.\n`
+  );
+
   return (
     <div className="takt-prose">
       <ReactMarkdown
@@ -553,7 +559,7 @@ export function MarkdownRenderer({
           },
         }}
       >
-        {content}
+        {normalizedContent}
       </ReactMarkdown>
 
       {lightbox && (

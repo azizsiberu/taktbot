@@ -107,6 +107,7 @@ interface LeftRailProps {
   onOpenExtensions: () => void;
   onOpenSecrets: () => void;
   onOpenRoutines: () => void;
+  failedRoutineCount?: number;
   onOpenUsage: () => void;
   onOpenConnection: () => void;
   onLogout?: () => void;
@@ -131,6 +132,7 @@ function RailInner({
   onOpenExtensions,
   onOpenSecrets,
   onOpenRoutines,
+  failedRoutineCount = 0,
   onOpenUsage,
   onOpenConnection,
   onLogout,
@@ -683,12 +685,24 @@ function RailInner({
               onCloseMobile?.();
               onOpenRoutines();
             }}
-            title="Routines & Schedules"
+            title={
+              failedRoutineCount > 0
+                ? `Routines & Schedules (${failedRoutineCount} gagal)`
+                : 'Routines & Schedules'
+            }
             aria-label="Open routines"
-            className="flex flex-col items-center justify-center gap-0.5 rounded-[8px] py-1.5 text-[#A6A6A6] transition-colors hover:bg-[#232323] hover:text-[#F4F4F4]"
+            className="relative flex flex-col items-center justify-center gap-0.5 rounded-[8px] py-1.5 text-[#A6A6A6] transition-colors hover:bg-[#232323] hover:text-[#F4F4F4]"
           >
-            <Clock className="h-3.5 w-3.5 text-[#BDBDBD]" strokeWidth={1.7} />
+            <Clock
+              className={`h-3.5 w-3.5 ${failedRoutineCount > 0 ? 'text-[#E68A87]' : 'text-[#BDBDBD]'}`}
+              strokeWidth={1.7}
+            />
             <span className="text-[9.5px] leading-none font-medium">Routines</span>
+            {failedRoutineCount > 0 && (
+              <span className="absolute top-0.5 right-1 flex h-3.5 min-w-[14px] items-center justify-center rounded-full bg-[#D9534F] px-1 font-mono-tabular text-[9px] font-bold text-white shadow">
+                {failedRoutineCount > 9 ? '9+' : failedRoutineCount}
+              </span>
+            )}
           </button>
 
           <button

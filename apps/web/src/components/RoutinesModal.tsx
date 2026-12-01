@@ -26,6 +26,7 @@ import { api } from '../lib/api';
 interface RoutinesModalProps {
   bots: Bot[];
   rooms: Room[];
+  onFailedCountChange?: (count: number) => void;
   onClose: () => void;
 }
 
@@ -36,18 +37,18 @@ const SCHEDULE_PRESETS = [
   { label: 'Mondays 09:00', value: '0 9 * * 1' },
 ];
 
-export function RoutinesModal({ bots, rooms, onClose }: RoutinesModalProps) {
+export function RoutinesModal({ bots, onFailedCountChange, onClose }: RoutinesModalProps) {
   const [routines, setRoutines] = useState<Routine[]>([]);
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [filterBotId, setFilterBotId] = useState<string>('all');
 
   const [editingId, setEditingId] = useState<string | null>(null);
   const [formOpen, setFormOpen] = useState(false);
   const [name, setName] = useState('');
   const [botId, setBotId] = useState(bots[0]?.id ?? '');
-  const [roomId, setRoomId] = useState<string>('');
   const [triggerType, setTriggerType] = useState<RoutineTriggerType>('schedule');
   const [schedule, setSchedule] = useState('0 8 * * *');
   const [timingMode, setTimingMode] = useState<RoutineTimingMode>('flexible');
@@ -64,11 +65,22 @@ export function RoutinesModal({ bots, rooms, onClose }: RoutinesModalProps) {
       .finally(() => setLoading(false));
   }, []);
 
-  const resetForm = () => {
+  useEffect(() => {
+    if (!loading && onFailedCountChange) {
+      onFailedCountChange(routines.filter((r) => r.lastStatus === 'error').length);
+    }
+  }, [routines, loading, onFailedCountChange]);
+
+  const resetForm = (preferredBotId?: string) => {
     setEditingId(null);
     setName('');
-    setBotId(bots[0]?.id ?? '');
-    setRoomId('');
+    setBotId(
+      preferredBotId && preferredBotId !== 'all'
+        ? preferredBotId
+        : filterBotId !== 'all'
+          ? filterBotId
+          : (bots[0]?.id ?? '')
+    );
     setTriggerType('schedule');
     setSchedule('0 8 * * *');
     setTimingMode('flexible');
@@ -81,7 +93,6 @@ export function RoutinesModal({ bots, rooms, onClose }: RoutinesModalProps) {
     setEditingId(r.id);
     setName(r.name);
     setBotId(r.botId);
-    setRoomId(r.roomId ?? '');
     setTriggerType(r.triggerType);
     setSchedule(r.schedule ?? '0 8 * * *');
     setTimingMode(r.timingMode);
@@ -99,7 +110,7 @@ export function RoutinesModal({ bots, rooms, onClose }: RoutinesModalProps) {
       const payload = {
         name: name.trim(),
         botId,
-        roomId: roomId || null,
+        roomId: null,
         triggerType,
         schedule: triggerType === 'schedule' ? schedule.trim() : null,
         timingMode,
@@ -178,7 +189,9 @@ export function RoutinesModal({ bots, rooms, onClose }: RoutinesModalProps) {
   };
 
   const botsById = new Map(bots.map((b) => [b.id, b]));
-  const rootRooms = rooms.filter((r) => !r.parentRoomId);
+  const selectedPicBot = botsById.get(botId) ?? bots[0] ?? null;
+  const visibleRoutines =
+    filterBotId === 'all' ? routines : routines.filter((r) => r.botId === filterBotId);
 
   return (
     <div
@@ -198,7 +211,7 @@ export function RoutinesModal({ bots, rooms, onClose }: RoutinesModalProps) {
           <div className="min-w-0 flex-1">
             <h2 className="font-display text-[16px] font-semibold text-[#F4F4F4]">Routines</h2>
             <p className="mt-1 text-[12px] leading-[1.45] text-[#848484]">
-              Run bots automatically in a fresh isolated session on a local schedule or external webhook.
+              Tiap bot punya routine sendiri — selalu jalan di personal chat (DM) PIC bot, bukan di grup.
             </p>
           </div>
           <div className="flex shrink-0 items-center gap-2 pt-0.5">
@@ -227,6 +240,41 @@ export function RoutinesModal({ bots, rooms, onClose }: RoutinesModalProps) {
         </div>
 
         <div className="flex-1 space-y-4 overflow-y-auto p-5">
+          {/* Per-bot filter pills */}
+          {bots.length > 0 && (
+            <div className="flex flex-wrap items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => setFilterBotId('all')}
+                className={`rounded-full border px-2.5 py-1 font-mono-tabular text-[11px] transition-colors ${
+                  filterBotId === 'all'
+                    ? 'border-[rgba(0,153,255,0.45)] bg-[rgba(0,153,255,0.14)] text-[#8AD0FF]'
+                    : 'border-[rgba(255,255,255,0.08)] bg-[#141414] text-[#8E8E8E] hover:text-[#EAEAEA]'
+                }`}
+              >
+                All Bots ({routines.length})
+              </button>
+              {bots.map((b) => {
+                const count = routines.filter((r) => r.botId === b.id).length;
+                const active = filterBotId === b.id;
+                return (
+                  <button
+                    key={b.id}
+                    type="button"
+                    onClick={() => setFilterBotId(b.id)}
+                    className={`rounded-full border px-2.5 py-1 font-mono-tabular text-[11px] transition-colors ${
+                      active
+                        ? 'border-[rgba(0,153,255,0.45)] bg-[rgba(0,153,255,0.14)] text-[#8AD0FF]'
+                        : 'border-[rgba(255,255,255,0.08)] bg-[#141414] text-[#8E8E8E] hover:text-[#EAEAEA]'
+                    }`}
+                  >
+                    {b.handle} ({count})
+                  </button>
+                );
+              })}
+            </div>
+          )}
+
           {error && (
             <div className="rounded-[8px] border border-[rgba(230,138,135,0.3)] bg-[rgba(230,138,135,0.08)] px-3 py-2 text-[12.5px] text-[#E68A87]">
               {error}
@@ -350,24 +398,16 @@ export function RoutinesModal({ bots, rooms, onClose }: RoutinesModalProps) {
                   onChange={(e) => setReportTarget(e.target.value as RoutineReportTarget)}
                   className="rounded-[7px] border border-[rgba(255,255,255,0.1)] bg-[#141414] px-3 py-2 text-[12.5px] text-[#F4F4F4] focus:border-[#0099FF] focus:outline-none"
                 >
-                  <option value="room">Post to target room</option>
-                  <option value="new_thread">New thread per run</option>
+                  <option value="room">Post ke personal chat PIC</option>
+                  <option value="new_thread">Thread baru di personal chat PIC</option>
                   <option value="muted">Muted (silent run)</option>
                 </select>
 
-                <select
-                  value={roomId}
-                  onChange={(e) => setRoomId(e.target.value)}
-                  disabled={reportTarget === 'muted'}
-                  className="rounded-[7px] border border-[rgba(255,255,255,0.1)] bg-[#141414] px-3 py-2 text-[12.5px] text-[#F4F4F4] focus:border-[#0099FF] focus:outline-none disabled:opacity-40"
-                >
-                  <option value="">Default (Bot DM)</option>
-                  {rootRooms.map((r) => (
-                    <option key={r.id} value={r.id}>
-                      {r.type === 'group' ? `#${r.title}` : r.title}
-                    </option>
-                  ))}
-                </select>
+                <div className="flex items-center rounded-[7px] border border-[rgba(255,255,255,0.08)] bg-[#121212] px-3 py-2 font-mono-tabular text-[12px] text-[#8E8E8E]">
+                  {reportTarget === 'muted'
+                    ? 'Silent — tidak kirim pesan'
+                    : `Tujuan: DM ${selectedPicBot?.handle ?? 'PIC bot'}`}
+                </div>
               </div>
 
               <textarea
@@ -403,41 +443,50 @@ export function RoutinesModal({ bots, rooms, onClose }: RoutinesModalProps) {
 
           {loading ? (
             <p className="py-8 text-center text-[12.5px] text-[#7A7A7A]">Loading routines…</p>
-          ) : routines.length === 0 && !formOpen ? (
+          ) : visibleRoutines.length === 0 && !formOpen ? (
             <div className="flex flex-col items-center rounded-[12px] border border-dashed border-[rgba(255,255,255,0.1)] bg-[#0E0E0E] px-5 py-8 text-center">
               <div className="flex h-10 w-10 items-center justify-center rounded-full bg-[#191919] text-[#7CC8FF]">
                 <Clock className="h-4.5 w-4.5" strokeWidth={1.6} />
               </div>
-              <p className="mt-3 text-[13.5px] font-semibold text-[#EAEAEA]">No routines yet</p>
+              <p className="mt-3 text-[13.5px] font-semibold text-[#EAEAEA]">
+                {filterBotId === 'all'
+                  ? 'No routines yet'
+                  : `Belum ada routine untuk ${botsById.get(filterBotId)?.handle ?? 'bot ini'}`}
+              </p>
               <p className="mt-1 max-w-[360px] text-[12px] leading-[1.5] text-[#848484]">
-                Schedule bots to run automatically on a cron/interval, or trigger them via webhook
-                from GitHub, Linear, or n8n. You can also ask{' '}
-                <span className="font-medium text-[#C8BFF4]">@chief</span> in chat.
+                Tiap routine dijalankan langsung di personal chat (DM) PIC bot secara terisolasi.
               </p>
               <button
                 type="button"
                 onClick={() => {
-                  resetForm();
+                  resetForm(filterBotId);
                   setFormOpen(true);
                 }}
                 className="mt-4 inline-flex h-8.5 items-center gap-1.5 whitespace-nowrap rounded-full bg-[#0099FF] px-4 text-[12.5px] font-medium text-white transition-colors hover:bg-[#19A3FF]"
               >
                 <Plus className="h-3.5 w-3.5 shrink-0" strokeWidth={2} />
-                <span>Create First Routine</span>
+                <span>
+                  {filterBotId === 'all'
+                    ? 'Create First Routine'
+                    : `Create Routine for ${botsById.get(filterBotId)?.handle ?? 'Bot'}`}
+                </span>
               </button>
             </div>
           ) : (
             <div className="space-y-2">
-              {routines.map((r) => {
+              {visibleRoutines.map((r) => {
                 const bot = botsById.get(r.botId);
                 const isBusy = busyId === r.id;
+                const isFailed = r.lastStatus === 'error';
                 return (
                   <div
                     key={r.id}
                     className={`rounded-[10px] border p-3.5 transition-colors ${
-                      r.enabled
-                        ? 'border-[rgba(255,255,255,0.1)] bg-[#161616]'
-                        : 'border-[rgba(255,255,255,0.06)] bg-[#111111] opacity-75'
+                      isFailed
+                        ? 'border-[rgba(217,83,79,0.45)] bg-[rgba(217,83,79,0.06)]'
+                        : r.enabled
+                          ? 'border-[rgba(255,255,255,0.1)] bg-[#161616]'
+                          : 'border-[rgba(255,255,255,0.06)] bg-[#111111] opacity-75'
                     }`}
                   >
                     <div className="flex items-start justify-between gap-3">
@@ -458,9 +507,21 @@ export function RoutinesModal({ bots, rooms, onClose }: RoutinesModalProps) {
                           >
                             {r.enabled ? 'Active' : 'Paused'}
                           </span>
+                          {isFailed && (
+                            <span className="inline-flex items-center gap-1 rounded-full border border-[rgba(217,83,79,0.45)] bg-[rgba(217,83,79,0.16)] px-2 py-0.5 font-mono-tabular text-[10px] font-semibold text-[#F09A97]">
+                              <span className="h-1.5 w-1.5 rounded-full bg-[#D9534F]" />
+                              <span>Failed</span>
+                            </span>
+                          )}
                         </div>
 
                         <p className="mt-1 line-clamp-2 text-[12px] text-[#9A9A9A]">{r.prompt}</p>
+
+                        {isFailed && r.lastError && (
+                          <div className="mt-2 rounded-[6px] border border-[rgba(217,83,79,0.3)] bg-[rgba(217,83,79,0.1)] px-2.5 py-1.5 font-mono-tabular text-[11px] leading-[1.45] text-[#F09A97] break-words">
+                            {r.lastError}
+                          </div>
+                        )}
 
                         <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 font-mono-tabular text-[11px] text-[#7A7A7A]">
                           <span>

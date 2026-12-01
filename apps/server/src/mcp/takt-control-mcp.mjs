@@ -162,13 +162,12 @@ const TOOLS = [
   {
     name: 'takt_create_routine',
     description:
-      'Create a scheduled or webhook-triggered routine for a bot. Each routine runs in a fresh isolated session with no prior chat history.',
+      'Create a scheduled or webhook-triggered routine for a specific PIC bot. Routines always run in that PIC bot’s own personal chat (DM) or a personal thread — never in group chats — in a fresh isolated session.',
     inputSchema: {
       type: 'object',
       properties: {
         name: { type: 'string', description: 'Short descriptive name (e.g. "Daily AI Digest")' },
-        bot: { type: 'string', description: 'Target bot handle (e.g. @research) or bot ID' },
-        room: { type: 'string', description: 'Optional destination room ID or title (defaults to bot DM)' },
+        bot: { type: 'string', description: 'PIC bot handle (e.g. @research) or bot ID' },
         triggerType: { type: 'string', enum: ['schedule', 'webhook'] },
         schedule: {
           type: 'string',
@@ -176,7 +175,7 @@ const TOOLS = [
         },
         timingMode: { type: 'string', enum: ['flexible', 'exact'] },
         reportTarget: { type: 'string', enum: ['room', 'new_thread', 'muted'] },
-        prompt: { type: 'string', description: 'Complete instruction prompt the bot runs each time' },
+        prompt: { type: 'string', description: 'Complete instruction prompt the PIC bot runs each time' },
       },
       required: ['name', 'bot', 'prompt'],
     },
@@ -377,13 +376,12 @@ async function executeTool(name, args = {}) {
 
     case 'takt_create_routine': {
       const targetBot = await resolveBotId(args.bot);
-      const targetRoom = args.room ? await resolveRoomId(args.room) : null;
       return await apiFetch('/api/routines', {
         method: 'POST',
         body: JSON.stringify({
           name: args.name,
           botId: targetBot.id,
-          roomId: targetRoom ? targetRoom.id : null,
+          roomId: null,
           triggerType: args.triggerType || 'schedule',
           schedule: args.schedule || '@every 1h',
           timingMode: args.timingMode || 'flexible',

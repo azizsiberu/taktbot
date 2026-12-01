@@ -75,6 +75,7 @@ export function App() {
   const [connectionModalOpen, setConnectionModalOpen] = useState(false);
   const [secretsModalOpen, setSecretsModalOpen] = useState(false);
   const [routinesModalOpen, setRoutinesModalOpen] = useState(false);
+  const [failedRoutineCount, setFailedRoutineCount] = useState(0);
   const [fileViewer, setFileViewer] = useState<{
     botId: string;
     filePath: string;
@@ -94,6 +95,27 @@ export function App() {
   messagesRef.current = messages;
 
   const botsById = useMemo(() => new Map(bots.map((b) => [b.id, b])), [bots]);
+
+  useEffect(() => {
+    if (authState !== 'ready') return;
+    let active = true;
+    const syncFailedRoutines = () => {
+      void api
+        .getRoutines()
+        .then((res) => {
+          if (!active) return;
+          const count = res.routines.filter((r) => r.lastStatus === 'error').length;
+          setFailedRoutineCount(count);
+        })
+        .catch(() => {});
+    };
+    syncFailedRoutines();
+    const timer = window.setInterval(syncFailedRoutines, 30_000);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+    };
+  }, [authState]);
 
   const activeRoom = useMemo(
     () => rooms.find((r) => r.id === activeRoomId) ?? null,
@@ -1019,6 +1041,7 @@ export function App() {
         onOpenExtensions={() => setExtensionsModal({ open: true, tab: 'plugins-mcp' })}
         onOpenSecrets={() => setSecretsModalOpen(true)}
         onOpenRoutines={() => setRoutinesModalOpen(true)}
+        failedRoutineCount={failedRoutineCount}
         onOpenUsage={() => setUsageModalOpen(true)}
         onOpenConnection={() => setConnectionModalOpen(true)}
         onLogout={() => void handleLogout()}
@@ -1233,6 +1256,7 @@ export function App() {
           <RoutinesModal
             bots={bots}
             rooms={rooms}
+            onFailedCountChange={setFailedRoutineCount}
             onClose={() => setRoutinesModalOpen(false)}
           />
         )}

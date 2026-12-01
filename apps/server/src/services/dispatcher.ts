@@ -13,7 +13,7 @@ import {
   stageAttachmentsForBot,
   type StagedBotAttachment,
 } from './attachments.js';
-import { getPluginRuntimeEnv } from './plugin-connections.js';
+import { buildPluginAuthRuntimeHint, getPluginRuntimeEnv } from './plugin-connections.js';
 import { listSecrets, resolveSecretsForBot } from './secrets.js';
 import { inspectBotWorkspace } from './workspace.js';
 
@@ -664,6 +664,10 @@ export class MessageDispatcher {
         const secretEnv = this.sessionSecret
           ? resolveSecretsForBot(this.db, this.sessionSecret, opts.bot.id)
           : {};
+        const pluginAuthHint = buildPluginAuthRuntimeHint(pluginRuntimeEnv);
+        const finalPromptForBot = pluginAuthHint
+          ? `${pluginAuthHint}\n\n${promptForBot}`
+          : promptForBot;
 
         if (this.canceledQueuedRuns.has(runId)) {
           this.db
@@ -680,7 +684,7 @@ export class MessageDispatcher {
           roomId: opts.room.id,
           messageId: botMsgId,
           bot: opts.bot,
-          prompt: promptForBot,
+          prompt: finalPromptForBot,
           conversationId: sessionRow?.agyConversationId ?? null,
           printTimeout: this.printTimeout,
           extraEnv: {
@@ -907,6 +911,25 @@ export class MessageDispatcher {
 
   private taskToken(runId: string): string {
     return crypto.createHmac('sha256', this.sessionSecret).update(`task:${runId}`).digest('hex');
+  }
+
+  /**
+   * Registers an external run (such as a Routine execution) so the bot can invoke
+   * `takt_delegate_task` and `takt_get_task` with valid run credentials.
+   */
+  registerExternalRun(
+    runId: string,
+    roomId: string,
+    botId: string,
+    messageId: string
+  ): { token: string; release: () => void } {
+    this.trackedRuns.set(runId, { roomId, botId, messageId });
+    return {
+      token: this.taskToken(runId),
+      release: () => {
+        this.trackedRuns.delete(runId);
+      },
+    };
   }
 
   private taskCaller(runId: string, token: string) {

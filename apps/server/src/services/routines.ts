@@ -12,7 +12,8 @@ import { mapBotRow, mapRoomRow, mapRoutineRow } from '../db/index.js';
 import { bots, messages, rooms, routines } from '../db/schema.js';
 import type { AgyRunner } from '../runner/agy-runner.js';
 import type { StreamHub } from '../runner/stream-hub.js';
-import { getPluginRuntimeEnv } from './plugin-connections.js';
+import type { MessageDispatcher } from './dispatcher.js';
+import { buildPluginAuthRuntimeHint, getPluginRuntimeEnv } from './plugin-connections.js';
 import { ensureRoomRead } from './room-reads.js';
 import { botMayReplyInRoom, personalRoomBotId } from './room-policy.js';
 import { resolveSecretsForBot } from './secrets.js';
@@ -185,10 +186,16 @@ function isSilentReply(contentMd: string): boolean {
   return /^(?:\[SILENT\]|NO_OP|SILENT)$/i.test(trimmed);
 }
 
+function isBlockedOrFailedReply(contentMd: string): boolean {
+  const trimmed = contentMd.trim();
+  return /^\[(?:BLOCKED|ROUTINE_ERROR|ERROR)\]/i.test(trimmed);
+}
+
 export class RoutineScheduler {
   private readonly db: TaktDb;
   private readonly runner: AgyRunner;
   private readonly streamHub: StreamHub;
+  private readonly dispatcher?: MessageDispatcher;
   private readonly printTimeout: string;
   private readonly sessionSecret: string;
   private readonly runningIds = new Set<string>();
@@ -198,12 +205,14 @@ export class RoutineScheduler {
     db: TaktDb;
     runner: AgyRunner;
     streamHub: StreamHub;
+    dispatcher?: MessageDispatcher;
     printTimeout: string;
     sessionSecret: string;
   }) {
     this.db = deps.db;
     this.runner = deps.runner;
     this.streamHub = deps.streamHub;
+    this.dispatcher = deps.dispatcher;
     this.printTimeout = deps.printTimeout;
     this.sessionSecret = deps.sessionSecret;
   }
@@ -266,14 +275,19 @@ export class RoutineScheduler {
   }
 
   private resolveTargetRoomId(routine: Routine, bot: Bot): string | null {
+    // Routines always belong to their PIC bot's personal chat — never post into group chats like #hq
+    // unless the bot's own personal chat was deleted (handled by fallbackRoomId).
+    const ownDmId = this.ownPersonalRoomId(bot.id);
+
     if (routine.reportTarget === 'new_thread') {
-      const baseRoomId = routine.roomId || `room_dm_${bot.id}`;
+      const baseRoomId = ownDmId ?? this.fallbackRoomId(bot.id);
+      if (!baseRoomId) return null;
       const baseRow = this.db.select().from(rooms).where(eq(rooms.id, baseRoomId)).get();
       const baseRoom = baseRow ? mapRoomRow(baseRow) : null;
-      if (baseRoom && !botMayReplyInRoom(baseRoom, bot.id)) {
-        return this.fallbackRoomId(bot.id);
+      if (!baseRoom || !botMayReplyInRoom(baseRoom, bot.id)) {
+        return null;
       }
-      const rootId = baseRoom ? (baseRoom.parentRoomId ?? baseRoom.id) : null;
+      const rootId = baseRoom.parentRoomId ?? baseRoom.id;
       const newId = `room_${crypto.randomUUID().slice(0, 8)}`;
       const now = new Date().toISOString();
       const dateLabel = new Date().toLocaleDateString('en-US', {
@@ -288,12 +302,12 @@ export class RoutineScheduler {
         .values({
           id: newId,
           title: `${routine.name} · ${dateLabel}`,
-          type: baseRoom?.type ?? 'direct',
+          type: 'direct',
           parentRoomId: rootId,
-          defaultBotId: baseRoom?.defaultBotId ?? bot.id,
-          participantBotIdsJson: JSON.stringify(baseRoom?.participantBotIds ?? [bot.id]),
-          autoRelay: baseRoom?.autoRelay ?? false,
-          maxRelayHops: baseRoom?.maxRelayHops ?? 0,
+          defaultBotId: bot.id,
+          participantBotIdsJson: JSON.stringify([bot.id]),
+          autoRelay: false,
+          maxRelayHops: 0,
           createdAt: now,
           updatedAt: now,
         })
@@ -302,15 +316,8 @@ export class RoutineScheduler {
       return newId;
     }
 
-    if (routine.roomId) {
-      const row = this.db.select().from(rooms).where(eq(rooms.id, routine.roomId)).get();
-      if (row) {
-        const room = mapRoomRow(row);
-        if (!botMayReplyInRoom(room, bot.id)) {
-          return this.fallbackRoomId(bot.id);
-        }
-        return row.id;
-      }
+    if (ownDmId) {
+      return ownDmId;
     }
 
     return this.fallbackRoomId(bot.id);
@@ -328,6 +335,91 @@ export class RoutineScheduler {
     const hqRow = this.db.select().from(rooms).where(eq(rooms.id, 'room_hq')).get();
     if (hqRow && botMayReplyInRoom(mapRoomRow(hqRow), botId)) return hqRow.id;
     return null;
+  }
+
+  private reportFailureToChief(
+    routine: Routine,
+    picBot: Bot,
+    errorSummary: string,
+    routineRoomId?: string | null
+  ): void {
+    const chiefDmId = this.ownPersonalRoomId('bot_chief');
+    if (!chiefDmId) return;
+    // Avoid duplicating if @chief is already the PIC and already posted in its own DM
+    if (picBot.id === 'bot_chief' && routineRoomId === chiefDmId) return;
+
+    const nowIso = new Date().toISOString();
+    const alertMsgId = `msg_${crypto.randomUUID()}`;
+    const roomLink = routineRoomId
+      ? `\n\n[Buka personal chat ${picBot.handle}](/?room=${encodeURIComponent(routineRoomId)})`
+      : '';
+    const alertMd = [
+      `⚠️ **Routine Gagal: \`${routine.name}\`**`,
+      `- **PIC**: ${picBot.name} (${picBot.handle})`,
+      `- **Error**: ${errorSummary.slice(0, 600)}`,
+    ].join('\n') + roomLink;
+
+    try {
+      this.db
+        .insert(messages)
+        .values({
+          id: alertMsgId,
+          roomId: chiefDmId,
+          senderType: 'bot',
+          botId: 'bot_chief',
+          runId: null,
+          triggeredByBotId: picBot.id,
+          relayHop: 0,
+          contentMd: alertMd,
+          attachmentsJson: '[]',
+          thoughts: null,
+          tracesJson: '[]',
+          segmentsJson: '[]',
+          usageJson: null,
+          durationSeconds: null,
+          status: 'done',
+          errorMessage: null,
+          createdAt: nowIso,
+          completedAt: nowIso,
+        })
+        .run();
+
+      this.db
+        .update(rooms)
+        .set({ updatedAt: nowIso })
+        .where(eq(rooms.id, chiefDmId))
+        .run();
+
+      const alertMsg: Message = {
+        id: alertMsgId,
+        roomId: chiefDmId,
+        senderType: 'bot',
+        botId: 'bot_chief',
+        runId: null,
+        triggeredByBotId: picBot.id,
+        relayHop: 0,
+        contentMd: alertMd,
+        attachments: [],
+        thoughts: null,
+        traces: [],
+        segments: [],
+        usage: null,
+        durationSeconds: null,
+        status: 'done',
+        errorMessage: null,
+        createdAt: nowIso,
+        completedAt: nowIso,
+      };
+
+      this.streamHub.publishRoom(chiefDmId, {
+        type: 'message.created',
+        roomId: chiefDmId,
+        message: alertMsg,
+        timestamp: nowIso,
+      });
+    } catch {
+      // never fail routine cleanup on notification error
+    }
   }
 
   async executeRoutine(
@@ -368,6 +460,7 @@ export class RoutineScheduler {
         '- This is a fresh automated session with NO prior chat history — rely on your workspace memory, skills, and connectors.',
         '- NEVER send emails/messages to external people, post publicly, or delete data UNLESS explicitly instructed in the routine prompt below.',
         '- If the prompt asks you to stay quiet when there are no updates/changes, reply ONLY with `[SILENT]` so no message is posted.',
+        '- If a required step fails or is blocked by missing auth/tools, start your reply with `[BLOCKED]` so Takt marks this routine as failed and notifies @chief.',
         ']',
       ].join('\n');
 
@@ -376,32 +469,43 @@ export class RoutineScheduler {
           ? `\n[Incoming Webhook Payload:\n${JSON.stringify(webhookPayload, null, 2).slice(0, 4000)}\n]`
           : '';
 
-      const fullPrompt = `${guardrail}${payloadBlock}\n\n${routine.prompt}`;
+      const pluginAuthHint = buildPluginAuthRuntimeHint(pluginRuntimeEnv);
+      const fullPrompt = [guardrail, pluginAuthHint, payloadBlock, routine.prompt]
+        .filter((part): part is string => Boolean(part && part.trim()))
+        .join('\n\n');
       const runId = `run_rtn_${crypto.randomUUID().slice(0, 8)}`;
       const msgId = `msg_${crypto.randomUUID()}`;
       const postRoomId = this.resolveTargetRoomId(routine, bot);
       const targetRoomId = postRoomId ?? `room_dm_${bot.id}`;
+      const taskCred = this.dispatcher?.registerExternalRun(runId, targetRoomId, bot.id, msgId);
 
       // Always start a fresh agy session (conversationId: null)
-      const result = await this.runner.run({
-        runId,
-        roomId: targetRoomId,
-        messageId: msgId,
-        bot,
-        prompt: fullPrompt,
-        conversationId: null,
-        printTimeout: this.printTimeout,
-        extraEnv: {
-          ...secretEnv,
-          ...pluginRuntimeEnv,
-          TAKT_BOT_ID: bot.id,
-          TAKT_ROOM_ID: targetRoomId,
-          TAKT_ROUTINE_ID: routine.id,
-        },
-        onEvent: () => {
-          // Routine runs silently until completion so [SILENT] / muted runs leave no empty bubble
-        },
-      });
+      let result;
+      try {
+        result = await this.runner.run({
+          runId,
+          roomId: targetRoomId,
+          messageId: msgId,
+          bot,
+          prompt: fullPrompt,
+          conversationId: null,
+          printTimeout: this.printTimeout,
+          extraEnv: {
+            ...secretEnv,
+            ...pluginRuntimeEnv,
+            TAKT_BOT_ID: bot.id,
+            TAKT_ROOM_ID: targetRoomId,
+            TAKT_ROUTINE_ID: routine.id,
+            TAKT_RUN_ID: runId,
+            ...(taskCred ? { TAKT_TASK_TOKEN: taskCred.token } : {}),
+          },
+          onEvent: () => {
+            // Routine runs silently until completion so [SILENT] / muted runs leave no empty bubble
+          },
+        });
+      } finally {
+        taskCred?.release();
+      }
 
       const finishedIso = new Date().toISOString();
       const silent =
@@ -495,14 +599,17 @@ export class RoutineScheduler {
       // A report that had content but no room it was allowed to land in must not vanish quietly.
       const undelivered =
         !silent && !postedMessageId && result.status !== 'error' && result.contentMd.trim().length > 0;
+      const blockedReply = !silent && result.status === 'done' && isBlockedOrFailedReply(result.contentMd);
       const status: 'ok' | 'error' | 'silent' = silent
         ? 'silent'
-        : result.status === 'error' || undelivered
+        : result.status === 'error' || undelivered || blockedReply
           ? 'error'
           : 'ok';
       const errorText = undelivered
         ? `Report not delivered: ${bot.name} has no room it is allowed to post in. Pick a group room or the bot's own personal chat as the target.`
-        : result.errorMessage;
+        : blockedReply
+          ? result.contentMd.trim().slice(0, 500)
+          : result.errorMessage;
 
       this.db
         .update(routines)
@@ -516,6 +623,15 @@ export class RoutineScheduler {
         })
         .where(eq(routines.id, routine.id))
         .run();
+
+      if (status === 'error') {
+        this.reportFailureToChief(
+          routine,
+          bot,
+          errorText || 'Routine gagal dieksekusi',
+          postedMessageId ? targetRoomId : postRoomId
+        );
+      }
 
       return {
         status,
@@ -540,6 +656,7 @@ export class RoutineScheduler {
         })
         .where(eq(routines.id, routine.id))
         .run();
+      this.reportFailureToChief(routine, bot, errMsg, null);
       return { status: 'error', error: errMsg };
     } finally {
       this.runningIds.delete(routineId);
