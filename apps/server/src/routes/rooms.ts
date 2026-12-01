@@ -446,6 +446,31 @@ export function createRoomsRoutes(deps: {
     });
   });
 
+  app.post('/:id/tasks', async (c) => {
+    try {
+      const body = await c.req.json();
+      if (typeof body.runId !== 'string' || typeof body.token !== 'string' ||
+          typeof body.targetBotId !== 'string' || typeof body.prompt !== 'string' || typeof body.requestKey !== 'string') {
+        return c.json({ error: 'runId, token, targetBotId, prompt and requestKey are required' }, 400);
+      }
+      const task = deps.dispatcher.createTask(body.runId, body.token, body, c.req.param('id'));
+      return c.json({ task }, 201);
+    } catch (err) {
+      const error = err instanceof Error ? err.message : 'Failed to delegate task';
+      return c.json({ error }, error.includes('credential') ? 403 : err instanceof DelegationLimitError ? 429 : 400);
+    }
+  });
+
+  app.post('/:id/tasks/:taskId/status', async (c) => {
+    try {
+      const body = await c.req.json();
+      if (typeof body.runId !== 'string' || typeof body.token !== 'string') return c.json({ error: 'Task credential is required' }, 403);
+      return c.json({ task: deps.dispatcher.getTask(body.runId, body.token, c.req.param('taskId'), c.req.param('id')) });
+    } catch (err) {
+      return c.json({ error: err instanceof Error ? err.message : 'Task was not found' }, 403);
+    }
+  });
+
   app.post('/:id/messages', async (c) => {
     const id = c.req.param('id');
     const body = (await c.req.json()) as Partial<SendMessageInput>;

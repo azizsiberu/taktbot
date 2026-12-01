@@ -406,6 +406,11 @@ export function wireBotVaultMcp(
     args: [TAKT_VAULT_MCP_PATH],
     env,
   });
+  upsertBotMcpServer(cwd, {
+    name: 'takt-tasks', transport: 'stdio', command: process.execPath,
+    args: [path.resolve(path.dirname(TAKT_VAULT_MCP_PATH), 'takt-control-mcp.mjs')],
+    env: { ...env, TAKT_TASK_ONLY: '1' },
+  });
 }
 
 export function deleteBotMcpServer(cwd: string, rawName: string): boolean {

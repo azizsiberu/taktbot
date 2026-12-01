@@ -113,6 +113,24 @@ export const routines = sqliteTable('routines', {
   updatedAt: text('updated_at').notNull(),
 });
 
+export const tasks = sqliteTable('tasks', {
+  id: text('id').primaryKey(),
+  sourceRoomId: text('source_room_id').notNull(),
+  sourceBotId: text('source_bot_id').notNull(),
+  targetRoomId: text('target_room_id').notNull(),
+  targetBotId: text('target_bot_id').notNull(),
+  sourceRunId: text('source_run_id').notNull(),
+  requestKey: text('request_key').notNull(),
+  prompt: text('prompt').notNull(),
+  messageId: text('message_id'),
+  sourceReceiptId: text('source_receipt_id'),
+  targetReceiptId: text('target_receipt_id'),
+  status: text('status').notNull().default('queued'),
+  reportMessageId: text('report_message_id'),
+  createdAt: text('created_at').notNull(),
+  completedAt: text('completed_at'),
+});
+
 export const messages = sqliteTable('messages', {
   id: text('id').primaryKey(),
   roomId: text('room_id')
@@ -129,6 +147,7 @@ export const messages = sqliteTable('messages', {
   delegationSourceBotId: text('delegation_source_bot_id'),
   delegationTargetBotId: text('delegation_target_bot_id'),
   delegationTargetsJson: text('delegation_targets_json'),
+  delegationTaskJson: text('delegation_task_json'),
   contentMd: text('content_md').notNull().default(''),
   attachmentsJson: text('attachments_json').notNull().default('[]'),
   thoughts: text('thoughts'),

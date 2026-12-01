@@ -296,7 +296,7 @@ export interface MessageAttachment {
 }
 
 /** Inter-bot handoff marker. Absent/null on ordinary user and bot messages. */
-export type DelegationKind = 'to' | 'from';
+export type DelegationKind = 'to' | 'from' | 'task' | 'report' | 'sent';
 
 export interface MessageDelegation {
   kind: DelegationKind;
@@ -304,6 +304,9 @@ export interface MessageDelegation {
   targetBotId: string;
   /** Every bot this handoff addresses. Always includes targetBotId. */
   targetBotIds: string[];
+  taskId?: string;
+  taskRoomId?: string;
+  taskStatus?: 'queued' | 'in_progress' | 'completed' | 'failed' | 'canceled';
 }
 
 export function delegationBadgeParts(
@@ -326,6 +329,9 @@ export function delegationBadgeParts(
     names.push(name);
   }
   const target = names.join(', ') || 'bot';
+  if (delegation.kind === 'sent') return { primary: `Task sent to ${target}`, secondary: `from ${source}` };
+  if (delegation.kind === 'task') return { primary: `Task from ${source}`, secondary: `to ${target}` };
+  if (delegation.kind === 'report') return { primary: `Report from ${source}`, secondary: `to ${target}` };
   if (delegation.kind === 'to') {
     return { primary: `Message to ${target}`, secondary: `from ${source}` };
   }

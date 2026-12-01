@@ -37,6 +37,16 @@ export function createDatabase(dbPath: string): { db: TaktDb; sqlite: Database.D
   sqlite.pragma('foreign_keys = ON');
 
   sqlite.exec(`
+    CREATE TABLE IF NOT EXISTS tasks (
+      id TEXT PRIMARY KEY, source_room_id TEXT NOT NULL, source_bot_id TEXT NOT NULL,
+      target_room_id TEXT NOT NULL, target_bot_id TEXT NOT NULL,
+      source_run_id TEXT NOT NULL, request_key TEXT NOT NULL, prompt TEXT NOT NULL,
+      message_id TEXT, source_receipt_id TEXT, target_receipt_id TEXT,
+      status TEXT NOT NULL DEFAULT 'queued', report_message_id TEXT,
+      created_at TEXT NOT NULL, completed_at TEXT,
+      UNIQUE(source_run_id, request_key)
+    );
+    CREATE INDEX IF NOT EXISTS idx_tasks_message ON tasks(message_id);
     CREATE TABLE IF NOT EXISTS users (
       id TEXT PRIMARY KEY,
       name TEXT NOT NULL,
@@ -194,6 +204,7 @@ export function createDatabase(dbPath: string): { db: TaktDb; sqlite: Database.D
   // Additive only. Existing rows stay NULL and keep rendering as normal messages.
   // Do not backfill or rewrite historical message content.
   ensureColumn(sqlite, 'messages', 'delegation_kind', 'TEXT');
+  ensureColumn(sqlite, 'messages', 'delegation_task_json', 'TEXT');
   ensureColumn(sqlite, 'messages', 'delegation_source_bot_id', 'TEXT');
   ensureColumn(sqlite, 'messages', 'delegation_target_bot_id', 'TEXT');
   ensureColumn(sqlite, 'messages', 'delegation_targets_json', 'TEXT');
@@ -259,20 +270,30 @@ export function mapMessageDelegation(row: {
   delegationSourceBotId?: string | null;
   delegationTargetBotId?: string | null;
   delegationTargetsJson?: string | null;
+  delegationTaskJson?: string | null;
 }): MessageDelegation | null {
   const kind = row.delegationKind;
-  if (kind !== 'to' && kind !== 'from') return null;
+  if (kind !== 'to' && kind !== 'from' && kind !== 'task' && kind !== 'report' && kind !== 'sent') return null;
   const sourceBotId = row.delegationSourceBotId ?? null;
   if (!sourceBotId) return null;
   const listed = parseIdList(row.delegationTargetsJson);
   const targetBotId = row.delegationTargetBotId || listed[0] || null;
   if (!targetBotId) return null;
   const targetBotIds = listed.includes(targetBotId) ? listed : [targetBotId, ...listed];
+  let task: Partial<MessageDelegation> = {};
+  try {
+    const meta = JSON.parse(row.delegationTaskJson || '{}');
+    if (typeof meta.taskId === 'string' && typeof meta.taskRoomId === 'string' &&
+        ['queued', 'in_progress', 'completed', 'failed', 'canceled'].includes(meta.taskStatus)) {
+      task = { taskId: meta.taskId, taskRoomId: meta.taskRoomId, taskStatus: meta.taskStatus };
+    }
+  } catch { /* Legacy messages have no task metadata. */ }
   return {
     kind: kind as DelegationKind,
     sourceBotId,
     targetBotId,
     targetBotIds,
+    ...task,
   };
 }
 

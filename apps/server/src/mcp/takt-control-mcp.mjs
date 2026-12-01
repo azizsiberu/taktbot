@@ -13,6 +13,20 @@ const INTERNAL_TOKEN = process.env.TAKT_INTERNAL_TOKEN || '';
 
 const TOOLS = [
   {
+    name: 'takt_delegate_task',
+    description: 'Assign a task to a bot in a separate personal thread, or hand off group work to your own personal chat by targeting yourself. Sends only the brief, never personal history. The final result is automatically reported to this source chat. Use this instead of takt_delegate for personal handoffs.',
+    inputSchema: { type: 'object', properties: {
+      bot: { type: 'string', description: 'Target bot handle, name or ID; use your own handle to continue in personal chat.' },
+      prompt: { type: 'string', description: 'Self-contained task brief, relevant context, references and acceptance criteria.' },
+      requestKey: { type: 'string', description: 'Stable unique key for this task. Reuse the same key when retrying to avoid duplicates.' },
+    }, required: ['bot', 'prompt', 'requestKey'] },
+  },
+  {
+    name: 'takt_get_task',
+    description: 'Check a task status in this chat: queued, in_progress, completed, failed or canceled. Does not read other personal chat history.',
+    inputSchema: { type: 'object', properties: { taskId: { type: 'string' } }, required: ['taskId'] },
+  },
+  {
     name: 'takt_list_bots',
     description: 'List all bots currently configured in Takt, including their handle, role, model, and permission policy.',
     inputSchema: { type: 'object', properties: {} },
@@ -130,7 +144,7 @@ const TOOLS = [
   {
     name: 'takt_delegate',
     description:
-      'Send a directive to one or more bots inside a group room. The room shows "Message to <bot>" on the handoff and "Message from <bot>" on the result. Personal/DM chats are isolated and reject delegation. Prefer an @mention when you are already in the group room.',
+      'Send a directive to one or more bots inside a group room. The room shows "Message to <bot>" on the handoff and "Message from <bot>" on the result. For specialist tasks or continuing in personal chat, use takt_delegate_task instead. Prefer an @mention when you are already in the group room.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -343,6 +357,20 @@ async function executeTool(name, args = {}) {
       });
     }
 
+    case 'takt_delegate_task': {
+      const target = await resolveBotId(args.bot);
+      return await apiFetch(`/api/rooms/${encodeURIComponent(process.env.TAKT_ROOM_ID || '')}/tasks`, {
+        method: 'POST', body: JSON.stringify({ runId: process.env.TAKT_RUN_ID,
+          token: process.env.TAKT_TASK_TOKEN, targetBotId: target.id, prompt: args.prompt, requestKey: args.requestKey }),
+      });
+    }
+
+    case 'takt_get_task': {
+      return await apiFetch(`/api/rooms/${encodeURIComponent(process.env.TAKT_ROOM_ID || '')}/tasks/${encodeURIComponent(args.taskId)}/status`, {
+        method: 'POST', body: JSON.stringify({ runId: process.env.TAKT_RUN_ID, token: process.env.TAKT_TASK_TOKEN }),
+      });
+    }
+
     case 'takt_list_routines': {
       return await apiFetch('/api/routines');
     }
@@ -419,7 +447,10 @@ rl.on('line', async (line) => {
   }
 
   if (method === 'tools/list') {
-    send({ jsonrpc: '2.0', id, result: { tools: TOOLS } });
+    const tools = process.env.TAKT_TASK_ONLY === '1'
+      ? TOOLS.filter((tool) => ['takt_list_bots', 'takt_delegate_task', 'takt_get_task'].includes(tool.name))
+      : TOOLS;
+    send({ jsonrpc: '2.0', id, result: { tools } });
     return;
   }
 
@@ -427,6 +458,9 @@ rl.on('line', async (line) => {
     const toolName = params?.name;
     const toolArgs = params?.arguments || {};
     try {
+      if (process.env.TAKT_TASK_ONLY === '1' && !['takt_list_bots', 'takt_delegate_task', 'takt_get_task'].includes(toolName)) {
+        throw new Error('This task server only supports task handoffs and status checks');
+      }
       const output = await executeTool(toolName, toolArgs);
       send({
         jsonrpc: '2.0',

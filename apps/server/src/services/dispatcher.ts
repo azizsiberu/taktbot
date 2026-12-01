@@ -3,7 +3,7 @@ import { and, desc, eq, inArray } from 'drizzle-orm';
 import type { Bot, Message, MessageDelegation, Room, SendMessageResponse, TaktSseEvent } from '@takt/shared';
 import type { TaktDb } from '../db/index.js';
 import { mapBotRow, mapMessageRow, mapRoomRow } from '../db/index.js';
-import { bots, messages, roomBotSessions, rooms, type RoomAttachmentRow } from '../db/schema.js';
+import { bots, messages, roomBotSessions, rooms, tasks, type RoomAttachmentRow } from '../db/schema.js';
 import { botMayReplyInRoom, personalRoomBotId, roomAllowsAutoRelay } from './room-policy.js';
 import type { AgyRunner } from '../runner/agy-runner.js';
 import type { SessionQueue } from '../runner/queue.js';
@@ -46,7 +46,7 @@ export const MAX_DELEGATION_HOPS = 3;
 export class PersonalRoomIsolationError extends Error {
   readonly status = 403;
   constructor() {
-    super('Personal chats are isolated to their bot. Other bots cannot post or delegate into this thread.');
+    super('Personal chats are isolated to their bot. Ordinary bot posts are not allowed. Use takt_delegate_task to hand off work in a separate personal thread.');
     this.name = 'PersonalRoomIsolationError';
   }
 }
@@ -99,6 +99,7 @@ function delegationColumns(delegation: MessageDelegation | null | undefined): {
   delegationSourceBotId: string | null;
   delegationTargetBotId: string | null;
   delegationTargetsJson: string | null;
+  delegationTaskJson: string | null;
 } {
   if (!delegation) {
     return {
@@ -106,6 +107,7 @@ function delegationColumns(delegation: MessageDelegation | null | undefined): {
       delegationSourceBotId: null,
       delegationTargetBotId: null,
       delegationTargetsJson: null,
+      delegationTaskJson: null,
     };
   }
   return {
@@ -113,6 +115,8 @@ function delegationColumns(delegation: MessageDelegation | null | undefined): {
     delegationSourceBotId: delegation.sourceBotId,
     delegationTargetBotId: delegation.targetBotId,
     delegationTargetsJson: JSON.stringify(delegation.targetBotIds),
+    delegationTaskJson: delegation.taskId ? JSON.stringify({ taskId: delegation.taskId,
+      taskRoomId: delegation.taskRoomId, taskStatus: delegation.taskStatus }) : null,
   };
 }
 
@@ -191,6 +195,12 @@ export class MessageDispatcher {
       }
     }
 
+    // Recover reports interrupted by a restart, including tasks whose result was
+    // persisted just before the process stopped.
+    const unfinishedTasks = this.db.select().from(tasks).all().filter((task) => !task.reportMessageId);
+    for (const task of unfinishedTasks) {
+      if (task.messageId) this.finishTask(task.messageId);
+    }
     return reconciled;
   }
 
@@ -347,6 +357,8 @@ export class MessageDispatcher {
     const secretVaultHabit =
       '[Takt Habit — Secret Vault: NEVER ask the user to paste API keys, tokens, or passwords directly in chat. Check `takt_list_secrets` first; if missing, call `takt_request_secret` (with env variable name, short title, and placeholder like `sk-...`) to open a masked secret card in chat. Takt saves it outside your workspace and returns only `{ status, name, filePath }` — read it from `filePath` directly in commands without ever printing, logging, writing it to workspace files, or putting it in chat. If `skipped`, do not insist.]';
 
+    const taskHabit = '[Takt Task Handoff: Use takt_delegate_task to assign work to a specialist or continue group work in your own personal chat (target yourself). Supply a self-contained brief with relevant decisions, references and acceptance criteria; never copy unrelated private history. Each task gets a separate personal thread and automatically reports the final result to this source chat. Only the destination bot works in that thread. Do not claim personal handoff is impossible. Use a stable requestKey for retries. Use takt_get_task to check status.]';
+
     const workspaceToolsLine = (() => {
       const ws = inspectBotWorkspace(opts.targetBot.id, opts.targetBot.cwd);
       const activeMcps = ws.mcpServers.filter((m) => !m.disabled).map((m) => m.name);
@@ -401,6 +413,7 @@ export class MessageDispatcher {
         workspaceToolsLine,
         replyFirstHabit,
         secretVaultHabit,
+        taskHabit,
         '',
         replyContextLine,
         attachmentsBlock,
@@ -433,6 +446,7 @@ export class MessageDispatcher {
       workspaceToolsLine,
       replyFirstHabit,
       secretVaultHabit,
+      taskHabit,
     ];
 
     if (opts.room.autoRelay && peerHandles) {
@@ -521,6 +535,7 @@ export class MessageDispatcher {
     attachmentRows?: RoomAttachmentRow[];
     relayHop: number;
     delegation?: MessageDelegation | null;
+    suppressAutoRelay?: boolean;
     createdAtIso: string;
   }): { runId: string; botId: string; messageId: string; botMessage: Message } | null {
     if (!botMayReplyInRoom(opts.room, opts.bot.id)) {
@@ -638,6 +653,10 @@ export class MessageDispatcher {
           .where(eq(messages.id, botMsgId))
           .run();
 
+        this.db.update(tasks).set({ status: 'in_progress' }).where(eq(tasks.messageId, botMsgId)).run();
+        const activeTask = this.db.select().from(tasks).where(eq(tasks.messageId, botMsgId)).get();
+        if (activeTask) this.updateTaskMarkers(activeTask.id, 'in_progress');
+
         // Auto-refresh expiring OAuth tokens & collect env-delivered plugin tokens (e.g. Gmail/Google Workspace)
         const pluginRuntimeEnv = await getPluginRuntimeEnv(this.db, this.runner).catch(
           () => ({} as Record<string, string>)
@@ -669,6 +688,8 @@ export class MessageDispatcher {
             ...pluginRuntimeEnv,
             TAKT_BOT_ID: opts.bot.id,
             TAKT_ROOM_ID: opts.room.id,
+            TAKT_RUN_ID: runId,
+            TAKT_TASK_TOKEN: this.taskToken(runId),
           },
           onEvent: (event) => {
             if (event.type === 'run.init' && event.conversationId) {
@@ -718,7 +739,8 @@ export class MessageDispatcher {
         }
 
         // Bot-to-Bot Auto-Relay: check if this bot explicitly @mentioned another bot in a group room
-        if (result.status === 'done' && result.contentMd.trim().length > 0) {
+        const explicitlyHandedOff = this.db.select({ id: tasks.id }).from(tasks).where(eq(tasks.sourceRunId, runId)).get();
+        if (!opts.suppressAutoRelay && !explicitlyHandedOff && result.status === 'done' && result.contentMd.trim().length > 0) {
           this.maybeTriggerBotRelay({
             roomId: opts.room.id,
             sourceBot: opts.bot,
@@ -757,8 +779,12 @@ export class MessageDispatcher {
           timestamp: errorAt,
         });
       } finally {
-        this.trackedRuns.delete(runId);
-        this.canceledQueuedRuns.delete(runId);
+        try {
+          this.finishTask(botMsgId);
+        } finally {
+          this.trackedRuns.delete(runId);
+          this.canceledQueuedRuns.delete(runId);
+        }
       }
     });
 
@@ -877,6 +903,130 @@ export class MessageDispatcher {
       // Ignore orphaned bubbles left behind by a crash or restart.
       .filter((row) => row.runId && (this.trackedRuns.has(row.runId) || activeRunnerIds.has(row.runId)));
     return active.reduce((max, row) => Math.max(max, Number(row.relayHop ?? 0)), 0);
+  }
+
+  private taskToken(runId: string): string {
+    return crypto.createHmac('sha256', this.sessionSecret).update(`task:${runId}`).digest('hex');
+  }
+
+  private taskCaller(runId: string, token: string) {
+    const expected = Buffer.from(this.taskToken(runId));
+    const supplied = Buffer.from(token);
+    const caller = this.trackedRuns.get(runId);
+    if (!caller || expected.length !== supplied.length || !crypto.timingSafeEqual(expected, supplied)) {
+      throw new Error('Invalid or expired task credential');
+    }
+    return caller;
+  }
+
+  private taskReceipt(roomId: string, content: string, delegation: MessageDelegation): Message {
+    const id = `msg_${crypto.randomUUID()}`;
+    const createdAt = new Date().toISOString();
+    this.db.insert(messages).values({
+      id, roomId, senderType: 'user', contentMd: content, createdAt,
+      ...delegationColumns(delegation),
+    }).run();
+    this.db.update(rooms).set({ updatedAt: createdAt }).where(eq(rooms.id, roomId)).run();
+    const message = mapMessageRow(this.db.select().from(messages).where(eq(messages.id, id)).get()!);
+    this.streamHub.publishRoom(roomId, { type: 'message.created', roomId, message, timestamp: createdAt });
+    return message;
+  }
+
+  createTask(runId: string, token: string, input: { targetBotId: string; prompt: string; requestKey: string }, sourceRoomId: string) {
+    const caller = this.taskCaller(runId, token);
+    if (sourceRoomId !== caller.roomId) throw new Error('Task credential belongs to another chat');
+    if (!input.prompt?.trim() || !input.requestKey?.trim() || !input.targetBotId?.trim()) {
+      throw new Error('targetBotId, prompt and requestKey are required');
+    }
+    const existing = this.db.select().from(tasks).where(and(eq(tasks.sourceRunId, runId), eq(tasks.requestKey, input.requestKey))).get();
+    if (existing) {
+      if (existing.prompt !== input.prompt.trim() || existing.targetBotId !== input.targetBotId) {
+        throw new Error('Task request key already belongs to a different task');
+      }
+      return existing;
+    }
+    const source = this.resolveDelegationSource(caller.botId)!;
+    const target = this.resolveDelegationSource(input.targetBotId)!;
+    const sourceMessage = this.db.select().from(messages).where(eq(messages.id, caller.messageId)).get()!;
+    const hop = sourceMessage.relayHop + 1;
+    if (hop > MAX_DELEGATION_HOPS) throw new DelegationLimitError(MAX_DELEGATION_HOPS);
+    const root = this.db.select().from(rooms).where(eq(rooms.type, 'direct')).all()
+      .find((r) => !r.parentRoomId && personalRoomBotId(mapRoomRow(r)) === target.id);
+    if (!root) throw new Error('Target bot personal chat was not found');
+    const id = `task_${crypto.randomUUID()}`;
+    const targetRoomId = `room_${crypto.randomUUID()}`;
+    const createdAt = new Date().toISOString();
+    this.db.transaction(() => {
+      this.db.insert(rooms).values({ id: targetRoomId, title: input.prompt.trim().replace(/\s+/g, ' ').slice(0, 60),
+        type: 'direct', parentRoomId: root.id, defaultBotId: target.id, participantBotIdsJson: JSON.stringify([target.id]),
+        autoRelay: false, maxRelayHops: 0, createdAt, updatedAt: createdAt }).run();
+      this.db.insert(tasks).values({ id, sourceRoomId: caller.roomId, sourceBotId: source.id,
+        sourceRunId: runId, requestKey: input.requestKey, targetRoomId, targetBotId: target.id,
+        prompt: input.prompt.trim(), createdAt }).run();
+    });
+    const marker = { sourceBotId: source.id, targetBotId: target.id, targetBotIds: [target.id],
+      taskId: id, taskRoomId: targetRoomId, taskStatus: 'queued' as const };
+    const sent = this.taskReceipt(caller.roomId, `${input.prompt.trim()}\n\n[Continue in personal chat](/?room=${encodeURIComponent(targetRoomId)})`, { kind: 'sent', ...marker });
+    const received = this.taskReceipt(targetRoomId, input.prompt.trim(), { kind: 'task', ...marker });
+    this.db.update(tasks).set({ sourceReceiptId: sent.id, targetReceiptId: received.id }).where(eq(tasks.id, id)).run();
+    const room = mapRoomRow(this.db.select().from(rooms).where(eq(rooms.id, targetRoomId)).get()!);
+    const run = this.scheduleBotRun({ room, bot: target, promptText:
+      `[Delegated task ${id} from ${source.name}. Work only from the supplied brief. Your final response is reported automatically to the source chat. Do not send a second delegation to report back.]\n${input.prompt.trim()}`,
+      recentMessages: [], botLookup: new Map([[target.id, target], [source.id, source]]),
+      triggeredByBot: source, relayHop: hop, createdAtIso: new Date(Date.now() + 1).toISOString() });
+    if (run) this.db.update(tasks).set({ messageId: run.messageId }).where(eq(tasks.id, id)).run();
+    return this.db.select().from(tasks).where(eq(tasks.id, id)).get()!;
+  }
+
+  getTask(runId: string, token: string, taskId: string, roomId: string) {
+    const caller = this.taskCaller(runId, token);
+    if (roomId !== caller.roomId) throw new Error('Task credential belongs to another chat');
+    const task = this.db.select().from(tasks).where(eq(tasks.id, taskId)).get();
+    if (!task || (task.sourceRoomId !== caller.roomId && task.targetRoomId !== caller.roomId)) {
+      throw new Error('Task was not found in this chat');
+    }
+    return task;
+  }
+
+  private finishTask(messageId: string): void {
+    const task = this.db.select().from(tasks).where(eq(tasks.messageId, messageId)).get();
+    if (!task || task.reportMessageId) return;
+    const result = this.db.select().from(messages).where(eq(messages.id, messageId)).get();
+    if (!result || !['done', 'error', 'canceled'].includes(result.status)) return;
+    const sourceRow = this.db.select().from(bots).where(eq(bots.id, task.sourceBotId)).get();
+    const targetRow = this.db.select().from(bots).where(eq(bots.id, task.targetBotId)).get();
+    const source = sourceRow ? mapBotRow(sourceRow) : null;
+    const target = targetRow ? mapBotRow(targetRow) : null;
+    const sourceRoom = this.db.select().from(rooms).where(eq(rooms.id, task.sourceRoomId)).get();
+    if (!sourceRoom || !source || !target) return;
+    const status = result.status === 'done' ? 'completed' : result.status === 'error' ? 'failed' : 'canceled';
+    const fallback = status === 'completed' ? 'Task completed without a text response.'
+      : status === 'failed' ? 'Task failed.' : 'Task canceled.';
+    const content = [result.contentMd, result.errorMessage].filter(Boolean).join('\n\n') || fallback;
+    this.db.transaction(() => {
+      const receipt = this.taskReceipt(task.sourceRoomId, content, { kind: 'report', sourceBotId: target.id,
+        targetBotId: source.id, targetBotIds: [source.id], taskId: task.id, taskRoomId: task.targetRoomId, taskStatus: status });
+      this.db.update(tasks).set({ status, completedAt: new Date().toISOString(), reportMessageId: receipt.id })
+        .where(eq(tasks.id, task.id)).run();
+    });
+    this.updateTaskMarkers(task.id, status);
+    // Only the source bot runs in its chat. The specialist never enters that session.
+    if (source.isActive) this.scheduleBotRun({ room: mapRoomRow(sourceRoom), bot: source,
+      promptText: `[Task ${task.id}: ${status}. Report from ${target.name}. Brief: ${task.prompt}\nSummarize this report for the user. Do not repeat the completed task or delegate it again. Deliverable paths belong to ${target.handle}'s workspace, not yours.]\n${content}`,
+      recentMessages: [], botLookup: new Map([[source.id, source], [target.id, target]]),
+      relayHop: result.relayHop, suppressAutoRelay: true, createdAtIso: new Date(Date.now() + 1).toISOString() });
+  }
+
+  private updateTaskMarkers(taskId: string, status: NonNullable<MessageDelegation['taskStatus']>): void {
+    const task = this.db.select().from(tasks).where(eq(tasks.id, taskId)).get();
+    if (!task) return;
+    const receiptIds = [task.sourceReceiptId, task.targetReceiptId, task.reportMessageId].filter((id): id is string => !!id);
+    if (!receiptIds.length) return;
+    const rows = this.db.select().from(messages).where(inArray(messages.id, receiptIds)).all();
+    for (const row of rows) {
+      const marker = mapMessageRow(row).delegation;
+      if (marker?.taskId === taskId) this.persistDelegation(row.id, { ...marker, taskStatus: status });
+    }
   }
 
   dispatch(

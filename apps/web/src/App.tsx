@@ -201,6 +201,8 @@ export function App() {
 
       setActiveRoomId((prev) => {
         if (prev && roomsRes.rooms.some((r) => r.id === prev)) return prev;
+        const linkedRoom = new URLSearchParams(window.location.search).get('room');
+        if (linkedRoom && roomsRes.rooms.some((r) => r.id === linkedRoom)) return linkedRoom;
         const hq = roomsRes.rooms.find((r) => r.id === 'room_hq');
         return hq?.id ?? roomsRes.rooms[0]?.id ?? null;
       });

@@ -191,6 +191,12 @@ function DelegationBadge({
         <CornerDownRight className="h-3 w-3 shrink-0 text-[#7CC8FF]" strokeWidth={1.8} />
         <span>{parts.primary}</span>
         <span className="font-medium text-[#8FCFFF]">· {parts.secondary}</span>
+        {delegation.taskStatus && (
+          <span className="font-medium text-[#8FCFFF]">· {({ queued: 'Queued', in_progress: 'In progress', completed: 'Completed', failed: 'Failed', canceled: 'Canceled' })[delegation.taskStatus]}</span>
+        )}
+        {delegation.taskRoomId && (
+          <a href={`/?room=${encodeURIComponent(delegation.taskRoomId)}`} className="underline" title="Continue in personal chat">Open task</a>
+        )}
       </span>
     </div>
   );
@@ -363,7 +369,11 @@ export function MessageBlock({
 
             {message.contentMd.trim().length > 0 && (
               <div className="rounded-[22px] rounded-br-[6px] bg-[#262626] px-4 py-2.5 text-[14.5px] leading-[1.55] text-[#F4F4F4]">
-                <div className="whitespace-pre-wrap break-words">{message.contentMd}</div>
+                {message.delegation && ['task', 'report', 'sent'].includes(message.delegation.kind)
+                  ? <MarkdownRenderer content={message.contentMd}
+                      botId={message.delegation.sourceBotId}
+                      onOpenFile={onOpenFile ? (ref, label) => onOpenFile(message.delegation!.sourceBotId, ref, label) : undefined} />
+                  : <div className="whitespace-pre-wrap break-words">{message.contentMd}</div>}
               </div>
             )}
 
