@@ -1206,42 +1206,48 @@ export function ExtensionsModal({
                                             </div>
                                           </div>
 
-                                          {oauthPending.manualCallback && (
-                                            <form
-                                              onSubmit={(e) => void handleCompleteManualOAuth(e)}
-                                              className="space-y-1.5 border-t border-[rgba(0,153,255,0.2)] pt-2"
-                                            >
-                                              <p className="text-[11.5px] leading-[1.45] text-[#B8D8F0]">
-                                                Setelah klik <strong>Allow</strong>, browser akan pindah ke{' '}
-                                                <code className="font-mono-tabular text-[#E8F4FF]">
-                                                  http://127.0.0.1/oauth2callback?...
-                                                </code>{' '}
-                                                (halaman error / gagal muat itu <strong>normal</strong>). Copy seluruh URL dari address bar lalu paste di sini:
-                                              </p>
-                                              <div className="flex flex-col gap-2 sm:flex-row">
-                                                <input
-                                                  type="url"
-                                                  value={manualCallbackUrl}
-                                                  onChange={(e) => setManualCallbackUrl(e.target.value)}
-                                                  placeholder="http://127.0.0.1/oauth2callback?state=...&code=..."
-                                                  className="min-w-0 flex-1 rounded-[6px] border border-[rgba(255,255,255,0.14)] bg-[#0E0E0E] px-2.5 py-1.5 font-mono-tabular text-[11.5px] text-[#F4F4F4] placeholder-[#5C5C5C] focus:border-[#0099FF] focus:outline-none"
-                                                />
-                                                <button
-                                                  type="submit"
-                                                  disabled={
-                                                    busyKey === 'oauth-manual-complete' ||
-                                                    !manualCallbackUrl.trim()
-                                                  }
-                                                  className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-[6px] bg-[#0099FF] px-3 py-1.5 text-[12px] font-medium text-white transition-colors hover:bg-[#19A3FF] disabled:opacity-40"
-                                                >
-                                                  {busyKey === 'oauth-manual-complete' && (
-                                                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                                                  )}
-                                                  <span>Selesaikan Login</span>
-                                                </button>
-                                              </div>
-                                            </form>
-                                          )}
+                                          <form
+                                            onSubmit={(e) => void handleCompleteManualOAuth(e)}
+                                            className="space-y-1.5 border-t border-[rgba(0,153,255,0.2)] pt-2"
+                                          >
+                                            <p className="text-[11.5px] leading-[1.45] text-[#B8D8F0]">
+                                              {oauthPending.manualCallback ? (
+                                                <>
+                                                  Setelah klik <strong>Allow</strong>, browser akan pindah ke{' '}
+                                                  <code className="font-mono-tabular text-[#E8F4FF]">
+                                                    http://127.0.0.1/oauth2callback?...
+                                                  </code>{' '}
+                                                  (halaman error / gagal muat itu <strong>normal</strong>). Copy seluruh URL dari address bar lalu paste di sini:
+                                                </>
+                                              ) : (
+                                                <>
+                                                  Jika browser tidak otomatis kembali setelah klik <strong>Allow</strong>, copy URL redirect dari address bar lalu paste di sini:
+                                                </>
+                                              )}
+                                            </p>
+                                            <div className="flex flex-col gap-2 sm:flex-row">
+                                              <input
+                                                type="url"
+                                                value={manualCallbackUrl}
+                                                onChange={(e) => setManualCallbackUrl(e.target.value)}
+                                                placeholder="http://127.0.0.1/oauth2callback?state=...&code=..."
+                                                className="min-w-0 flex-1 rounded-[6px] border border-[rgba(255,255,255,0.14)] bg-[#0E0E0E] px-2.5 py-1.5 font-mono-tabular text-[11.5px] text-[#F4F4F4] placeholder-[#5C5C5C] focus:border-[#0099FF] focus:outline-none"
+                                              />
+                                              <button
+                                                type="submit"
+                                                disabled={
+                                                  busyKey === 'oauth-manual-complete' ||
+                                                  !manualCallbackUrl.trim()
+                                                }
+                                                className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-[6px] bg-[#0099FF] px-3 py-1.5 text-[12px] font-medium text-white transition-colors hover:bg-[#19A3FF] disabled:opacity-40"
+                                              >
+                                                {busyKey === 'oauth-manual-complete' && (
+                                                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                                                )}
+                                                <span>Selesaikan Login</span>
+                                              </button>
+                                            </div>
+                                          </form>
                                         </div>
                                       ) : (
                                         <div className="flex flex-wrap items-center gap-2">
@@ -1524,42 +1530,48 @@ export function ExtensionsModal({
                           </div>
                         </div>
 
-                        {oauthPending.manualCallback && (
-                          <form
-                            onSubmit={(e) => void handleCompleteManualOAuth(e)}
-                            className="space-y-1.5 border-t border-[rgba(0,153,255,0.2)] pt-2"
-                          >
-                            <p className="text-[11.5px] leading-[1.45] text-[#B8D8F0]">
-                              Setelah klik <strong>Allow</strong>, browser akan pindah ke{' '}
-                              <code className="font-mono-tabular text-[#E8F4FF]">
-                                http://127.0.0.1/oauth2callback?...
-                              </code>{' '}
-                              (halaman error itu <strong>normal</strong>). Copy seluruh URL dari address bar lalu paste di sini:
-                            </p>
-                            <div className="flex flex-col gap-2 sm:flex-row">
-                              <input
-                                type="url"
-                                value={manualCallbackUrl}
-                                onChange={(e) => setManualCallbackUrl(e.target.value)}
-                                placeholder="http://127.0.0.1/oauth2callback?state=...&code=..."
-                                className="min-w-0 flex-1 rounded-[6px] border border-[rgba(255,255,255,0.14)] bg-[#0E0E0E] px-2.5 py-1.5 font-mono-tabular text-[11.5px] text-[#F4F4F4] placeholder-[#5C5C5C] focus:border-[#0099FF] focus:outline-none"
-                              />
-                              <button
-                                type="submit"
-                                disabled={
-                                  busyKey === 'oauth-manual-complete' ||
-                                  !manualCallbackUrl.trim()
-                                }
-                                className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-[6px] bg-[#0099FF] px-3 py-1.5 text-[12px] font-medium text-white transition-colors hover:bg-[#19A3FF] disabled:opacity-40"
-                              >
-                                {busyKey === 'oauth-manual-complete' && (
-                                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                                )}
-                                <span>Selesaikan Login</span>
-                              </button>
-                            </div>
-                          </form>
-                        )}
+                        <form
+                          onSubmit={(e) => void handleCompleteManualOAuth(e)}
+                          className="space-y-1.5 border-t border-[rgba(0,153,255,0.2)] pt-2"
+                        >
+                          <p className="text-[11.5px] leading-[1.45] text-[#B8D8F0]">
+                            {oauthPending.manualCallback ? (
+                              <>
+                                Setelah klik <strong>Allow</strong>, browser akan pindah ke{' '}
+                                <code className="font-mono-tabular text-[#E8F4FF]">
+                                  http://127.0.0.1/oauth2callback?...
+                                </code>{' '}
+                                (halaman error itu <strong>normal</strong>). Copy seluruh URL dari address bar lalu paste di sini:
+                              </>
+                            ) : (
+                              <>
+                                Jika browser tidak otomatis kembali setelah klik <strong>Allow</strong>, copy URL redirect dari address bar lalu paste di sini:
+                              </>
+                            )}
+                          </p>
+                          <div className="flex flex-col gap-2 sm:flex-row">
+                            <input
+                              type="url"
+                              value={manualCallbackUrl}
+                              onChange={(e) => setManualCallbackUrl(e.target.value)}
+                              placeholder="http://127.0.0.1/oauth2callback?state=...&code=..."
+                              className="min-w-0 flex-1 rounded-[6px] border border-[rgba(255,255,255,0.14)] bg-[#0E0E0E] px-2.5 py-1.5 font-mono-tabular text-[11.5px] text-[#F4F4F4] placeholder-[#5C5C5C] focus:border-[#0099FF] focus:outline-none"
+                            />
+                            <button
+                              type="submit"
+                              disabled={
+                                busyKey === 'oauth-manual-complete' ||
+                                !manualCallbackUrl.trim()
+                              }
+                              className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-[6px] bg-[#0099FF] px-3 py-1.5 text-[12px] font-medium text-white transition-colors hover:bg-[#19A3FF] disabled:opacity-40"
+                            >
+                              {busyKey === 'oauth-manual-complete' && (
+                                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                              )}
+                              <span>Selesaikan Login</span>
+                            </button>
+                          </div>
+                        </form>
                       </div>
                     )}
                     <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
