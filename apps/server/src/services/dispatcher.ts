@@ -1,9 +1,10 @@
 import crypto from 'node:crypto';
 import { and, desc, eq, inArray } from 'drizzle-orm';
-import type { Bot, Message, Room, SendMessageResponse, TaktSseEvent } from '@takt/shared';
+import type { Bot, Message, MessageDelegation, Room, SendMessageResponse, TaktSseEvent } from '@takt/shared';
 import type { TaktDb } from '../db/index.js';
 import { mapBotRow, mapMessageRow, mapRoomRow } from '../db/index.js';
 import { bots, messages, roomBotSessions, rooms, type RoomAttachmentRow } from '../db/schema.js';
+import { botMayReplyInRoom, personalRoomBotId, roomAllowsAutoRelay } from './room-policy.js';
 import type { AgyRunner } from '../runner/agy-runner.js';
 import type { SessionQueue } from '../runner/queue.js';
 import type { StreamHub } from '../runner/stream-hub.js';
@@ -35,6 +36,63 @@ export function extractMentionedHandles(text: string, ignoreCode = false): strin
     }
   }
   return handles;
+}
+
+const MAX_RELAY_TARGETS = 2;
+
+export function selectAutoRelayTargets(opts: {
+  room: Pick<Room, 'type' | 'autoRelay' | 'maxRelayHops' | 'defaultBotId' | 'participantBotIds'>;
+  sourceBotId: string;
+  triggeredByBotId: string | null;
+  responseText: string;
+  currentHop: number;
+  bots: Bot[];
+}): Bot[] {
+  if (!roomAllowsAutoRelay(opts.room)) return [];
+  if (opts.currentHop >= opts.room.maxRelayHops) return [];
+
+  const mentionedHandles = extractMentionedHandles(opts.responseText, true);
+  if (mentionedHandles.length === 0) return [];
+
+  const byHandle = new Map(
+    opts.bots.filter((bot) => bot.isActive).map((bot) => [bot.handle.toLowerCase(), bot])
+  );
+  const relayTargets: Bot[] = [];
+  for (const handle of mentionedHandles) {
+    const target = byHandle.get(handle);
+    if (
+      target &&
+      target.id !== opts.sourceBotId &&
+      target.id !== opts.triggeredByBotId &&
+      botMayReplyInRoom(opts.room, target.id)
+    ) {
+      relayTargets.push(target);
+    }
+    if (relayTargets.length >= MAX_RELAY_TARGETS) break;
+  }
+  return relayTargets;
+}
+
+function delegationColumns(delegation: MessageDelegation | null | undefined): {
+  delegationKind: string | null;
+  delegationSourceBotId: string | null;
+  delegationTargetBotId: string | null;
+  delegationTargetsJson: string | null;
+} {
+  if (!delegation) {
+    return {
+      delegationKind: null,
+      delegationSourceBotId: null,
+      delegationTargetBotId: null,
+      delegationTargetsJson: null,
+    };
+  }
+  return {
+    delegationKind: delegation.kind,
+    delegationSourceBotId: delegation.sourceBotId,
+    delegationTargetBotId: delegation.targetBotId,
+    delegationTargetsJson: JSON.stringify(delegation.targetBotIds),
+  };
 }
 
 export interface DispatcherDeps {
@@ -190,6 +248,15 @@ export class MessageDispatcher {
 
     const byHandle = new Map(allBots.map((b) => [b.handle.toLowerCase(), b]));
     const byId = new Map(allBots.map((b) => [b.id, b]));
+
+    // A personal/DM thread belongs to one bot. Mentions, reply targets, and
+    // explicit ids must not pull the orchestrator or any other bot into it.
+    if (room.type === 'direct') {
+      const onlyId = personalRoomBotId(room);
+      if (!onlyId) return [];
+      const only = byId.get(onlyId);
+      return only ? [only] : [];
+    }
 
     const mentionedHandles = extractMentionedHandles(content);
     const mentionedBots: Bot[] = [];
@@ -408,6 +475,7 @@ export class MessageDispatcher {
     const roomRow = this.db.select().from(rooms).where(eq(rooms.id, roomId)).get();
     if (!roomRow) return;
     const room = mapRoomRow(roomRow);
+    if (!botMayReplyInRoom(room, botId)) return;
     if (!room.participantBotIds.includes(botId)) {
       const next = [...room.participantBotIds, botId];
       this.db
@@ -431,10 +499,16 @@ export class MessageDispatcher {
     replyToMessage?: Message | null;
     attachmentRows?: RoomAttachmentRow[];
     relayHop: number;
+    delegation?: MessageDelegation | null;
     createdAtIso: string;
-  }): { runId: string; botId: string; messageId: string; botMessage: Message } {
+  }): { runId: string; botId: string; messageId: string; botMessage: Message } | null {
+    if (!botMayReplyInRoom(opts.room, opts.bot.id)) {
+      return null;
+    }
+
     const runId = `run_${crypto.randomUUID()}`;
     const botMsgId = `msg_${crypto.randomUUID()}`;
+    const delegation = opts.delegation ?? null;
 
     this.db
       .insert(messages)
@@ -446,6 +520,7 @@ export class MessageDispatcher {
         runId,
         triggeredByBotId: opts.triggeredByBot?.id ?? null,
         relayHop: opts.relayHop,
+        ...delegationColumns(delegation),
         contentMd: '',
         thoughts: null,
         tracesJson: '[]',
@@ -468,6 +543,7 @@ export class MessageDispatcher {
       runId,
       triggeredByBotId: opts.triggeredByBot?.id ?? null,
       relayHop: opts.relayHop,
+      delegation,
       contentMd: '',
       thoughts: null,
       traces: [],
@@ -625,6 +701,7 @@ export class MessageDispatcher {
           this.maybeTriggerBotRelay({
             roomId: opts.room.id,
             sourceBot: opts.bot,
+            sourceMessageId: botMsgId,
             triggeredByBotId: opts.triggeredByBot?.id ?? null,
             responseText: result.contentMd,
             currentHop: opts.relayHop,
@@ -672,9 +749,28 @@ export class MessageDispatcher {
     };
   }
 
+  private persistDelegation(messageId: string, delegation: MessageDelegation): void {
+    this.db
+      .update(messages)
+      .set(delegationColumns(delegation))
+      .where(eq(messages.id, messageId))
+      .run();
+
+    const row = this.db.select().from(messages).where(eq(messages.id, messageId)).get();
+    if (!row) return;
+    const message = mapMessageRow(row);
+    this.streamHub.publishRoom(message.roomId, {
+      type: 'message.updated',
+      roomId: message.roomId,
+      message,
+      timestamp: new Date().toISOString(),
+    });
+  }
+
   private maybeTriggerBotRelay(opts: {
     roomId: string;
     sourceBot: Bot;
+    sourceMessageId: string;
     triggeredByBotId: string | null;
     responseText: string;
     currentHop: number;
@@ -683,37 +779,30 @@ export class MessageDispatcher {
     if (!freshRoomRow) return;
     const room = mapRoomRow(freshRoomRow);
 
-    if (room.type !== 'group' || !room.autoRelay) return;
-    if (opts.currentHop >= room.maxRelayHops) return;
-
-    // Parse @mentions outside code blocks and inline backticks
-    const mentionedHandles = extractMentionedHandles(opts.responseText, true);
-    if (mentionedHandles.length === 0) return;
-
     const allBots = this.db
       .select()
       .from(bots)
       .where(eq(bots.isActive, true))
       .all()
       .map(mapBotRow);
-    const byHandle = new Map(allBots.map((b) => [b.handle.toLowerCase(), b]));
-    const botLookup = new Map(allBots.map((b) => [b.id, b]));
-
-    const relayTargets: Bot[] = [];
-    for (const handle of mentionedHandles) {
-      const target = byHandle.get(handle);
-      if (
-        target &&
-        target.id !== opts.sourceBot.id &&
-        target.id !== opts.triggeredByBotId
-      ) {
-        relayTargets.push(target);
-      }
-      if (relayTargets.length >= 2) break; // guard against fan-out explosion
-    }
-
+    const relayTargets = selectAutoRelayTargets({
+      room,
+      sourceBotId: opts.sourceBot.id,
+      triggeredByBotId: opts.triggeredByBotId,
+      responseText: opts.responseText,
+      currentHop: opts.currentHop,
+      bots: allBots,
+    });
     if (relayTargets.length === 0) return;
 
+    this.persistDelegation(opts.sourceMessageId, {
+      kind: 'to',
+      sourceBotId: opts.sourceBot.id,
+      targetBotId: relayTargets[0].id,
+      targetBotIds: relayTargets.map((bot) => bot.id),
+    });
+
+    const botLookup = new Map(allBots.map((b) => [b.id, b]));
     const recentMessages = this.getRecentRoomMessages(opts.roomId);
     const now = Date.now();
     relayTargets.forEach((targetBot, idx) => {
@@ -725,9 +814,25 @@ export class MessageDispatcher {
         botLookup,
         triggeredByBot: opts.sourceBot,
         relayHop: opts.currentHop + 1,
+        delegation: {
+          kind: 'from',
+          sourceBotId: targetBot.id,
+          targetBotId: opts.sourceBot.id,
+          targetBotIds: [opts.sourceBot.id],
+        },
         createdAtIso: new Date(now + idx + 10).toISOString(),
       });
     });
+  }
+
+  private resolveDelegationSource(botId?: string | null): Bot | null {
+    const id = botId?.trim();
+    if (!id) return null;
+    const row = this.db.select().from(bots).where(eq(bots.id, id)).get();
+    if (!row || !row.isActive) {
+      throw new Error('Delegation source bot was not found');
+    }
+    return mapBotRow(row);
   }
 
   dispatch(
@@ -735,7 +840,8 @@ export class MessageDispatcher {
     content: string,
     explicitTargetIds?: string[],
     replyToMessageId?: string | null,
-    attachmentIds?: string[]
+    attachmentIds?: string[],
+    delegationSourceBotId?: string | null
   ): SendMessageResponse {
     const roomRow = this.db.select().from(rooms).where(eq(rooms.id, roomId)).get();
     if (!roomRow) {
@@ -750,6 +856,13 @@ export class MessageDispatcher {
     );
     if (!trimmed && attachments.length === 0) {
       throw new Error('Message content or attachment is required');
+    }
+
+    const delegationSource = this.resolveDelegationSource(delegationSourceBotId);
+    if (room.type === 'direct' && delegationSource) {
+      throw new Error(
+        'Personal chats are isolated to their bot. Other bots cannot post or delegate into this thread.'
+      );
     }
 
     // Clear any orphaned streaming/queued bubbles in this room before dispatching a new turn
@@ -789,6 +902,15 @@ export class MessageDispatcher {
     const now = new Date();
     const userMsgId = `msg_${crypto.randomUUID()}`;
     const userCreatedAt = now.toISOString();
+    const userDelegation: MessageDelegation | null =
+      delegationSource && targetBots.length > 0
+        ? {
+            kind: 'to',
+            sourceBotId: delegationSource.id,
+            targetBotId: targetBots[0].id,
+            targetBotIds: targetBots.map((bot) => bot.id),
+          }
+        : null;
 
     this.db
       .insert(messages)
@@ -801,6 +923,7 @@ export class MessageDispatcher {
         triggeredByBotId: null,
         replyToMessageId: replyToMessage?.id ?? null,
         relayHop: 0,
+        ...delegationColumns(userDelegation),
         contentMd: trimmed,
         attachmentsJson: JSON.stringify(attachments),
         thoughts: null,
@@ -845,6 +968,7 @@ export class MessageDispatcher {
       triggeredByBotId: null,
       replyToMessageId: replyToMessage?.id ?? null,
       relayHop: 0,
+      delegation: userDelegation,
       contentMd: trimmed,
       attachments,
       thoughts: null,
@@ -865,20 +989,30 @@ export class MessageDispatcher {
       timestamp: userCreatedAt,
     });
 
-    const runs = targetBots.map((bot, idx) =>
-      this.scheduleBotRun({
-        room,
-        bot,
-        promptText: trimmed,
-        recentMessages,
-        botLookup,
-        triggeredByBot: null,
-        replyToMessage,
-        attachmentRows,
-        relayHop: 0,
-        createdAtIso: new Date(now.getTime() + idx + 1).toISOString(),
-      })
-    );
+    const runs = targetBots
+      .map((bot, idx) =>
+        this.scheduleBotRun({
+          room,
+          bot,
+          promptText: trimmed,
+          recentMessages,
+          botLookup,
+          triggeredByBot: delegationSource,
+          replyToMessage,
+          attachmentRows,
+          relayHop: 0,
+          delegation: delegationSource
+            ? {
+                kind: 'from',
+                sourceBotId: bot.id,
+                targetBotId: delegationSource.id,
+                targetBotIds: [delegationSource.id],
+              }
+            : null,
+          createdAtIso: new Date(now.getTime() + idx + 1).toISOString(),
+        })
+      )
+      .filter((run): run is NonNullable<typeof run> => run !== null);
 
     return { userMessage, runs };
   }

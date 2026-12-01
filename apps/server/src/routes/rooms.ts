@@ -4,9 +4,11 @@ import { and, asc, desc, eq, sql } from 'drizzle-orm';
 import { Hono } from 'hono';
 import { streamSSE } from 'hono/streaming';
 import type { CreateRoomInput, MessageAttachment, Room, SendMessageInput, UpdateRoomInput } from '@takt/shared';
+import { formatDelegationLabel } from '@takt/shared';
 import type { TaktDb } from '../db/index.js';
 import { mapBotRow, mapMessageRow, mapRoomRow } from '../db/index.js';
 import { bots, messages, roomBotSessions, rooms } from '../db/schema.js';
+import { clampDirectRoomFields } from '../services/room-policy.js';
 import type { StreamHub } from '../runner/stream-hub.js';
 import type { MessageDispatcher } from '../services/dispatcher.js';
 import { countRoomUnread, ensureRoomRead, markRoomRead, unreadCountsByRoom } from '../services/room-reads.js';
@@ -109,24 +111,24 @@ export function createRoomsRoutes(deps: {
     }
 
     const type = body.type === 'group' ? 'group' : body.type === 'direct' ? 'direct' : parent?.type ?? 'direct';
-    const participantBotIds = Array.isArray(body.participantBotIds)
+    let participantBotIds = Array.isArray(body.participantBotIds)
       ? Array.from(new Set(body.participantBotIds.filter(Boolean)))
       : parent
         ? [...parent.participantBotIds]
         : [];
 
-    const defaultBotId = body.defaultBotId ?? parent?.defaultBotId ?? participantBotIds[0] ?? null;
+    let defaultBotId = body.defaultBotId ?? parent?.defaultBotId ?? participantBotIds[0] ?? null;
     if (defaultBotId && !participantBotIds.includes(defaultBotId)) {
       participantBotIds.unshift(defaultBotId);
     }
 
-    const autoRelay =
+    let autoRelay =
       body.autoRelay !== undefined
         ? Boolean(body.autoRelay)
         : parent
           ? parent.autoRelay
           : type === 'group';
-    const maxRelayHops =
+    let maxRelayHops =
       typeof body.maxRelayHops === 'number'
         ? Math.max(0, Math.min(6, Math.round(body.maxRelayHops)))
         : parent
@@ -134,6 +136,18 @@ export function createRoomsRoutes(deps: {
           : type === 'group'
             ? 3
             : 0;
+
+    const clamped = clampDirectRoomFields({
+      type,
+      defaultBotId,
+      participantBotIds,
+      autoRelay,
+      maxRelayHops,
+    });
+    defaultBotId = clamped.defaultBotId;
+    participantBotIds = clamped.participantBotIds;
+    autoRelay = clamped.autoRelay;
+    maxRelayHops = clamped.maxRelayHops;
 
     const id = `room_${crypto.randomUUID().slice(0, 8)}`;
     const now = new Date().toISOString();
@@ -171,16 +185,28 @@ export function createRoomsRoutes(deps: {
     }
 
     const body = (await c.req.json()) as UpdateRoomInput;
+    const existingRoom = mapRoomRow(existing);
     const nextTitle = body.title !== undefined ? body.title.trim() || existing.title : existing.title;
-    const nextAutoRelay =
+    let nextAutoRelay =
       body.autoRelay !== undefined ? Boolean(body.autoRelay) : Boolean(existing.autoRelay);
-    const nextMaxHops =
+    let nextMaxHops =
       typeof body.maxRelayHops === 'number'
         ? Math.max(0, Math.min(6, Math.round(body.maxRelayHops)))
         : Number(existing.maxRelayHops ?? 3);
-    const nextParticipants = Array.isArray(body.participantBotIds)
-      ? JSON.stringify(Array.from(new Set(body.participantBotIds.filter(Boolean))))
-      : existing.participantBotIdsJson;
+    let nextParticipantIds = Array.isArray(body.participantBotIds)
+      ? Array.from(new Set(body.participantBotIds.filter(Boolean)))
+      : existingRoom.participantBotIds;
+    const clamped = clampDirectRoomFields({
+      type: existingRoom.type,
+      defaultBotId: existingRoom.defaultBotId,
+      participantBotIds: nextParticipantIds,
+      autoRelay: nextAutoRelay,
+      maxRelayHops: nextMaxHops,
+    });
+    nextAutoRelay = clamped.autoRelay;
+    nextMaxHops = clamped.maxRelayHops;
+    nextParticipantIds = clamped.participantBotIds;
+    const nextParticipants = JSON.stringify(nextParticipantIds);
 
     deps.db
       .update(rooms)
@@ -426,7 +452,8 @@ export function createRoomsRoutes(deps: {
         body.content ?? '',
         body.targetBotIds,
         body.replyToMessageId,
-        attachmentIds
+        attachmentIds,
+        body.delegationSourceBotId
       );
       return c.json(result, 201);
     } catch (err) {
@@ -496,12 +523,19 @@ export function createRoomsRoutes(deps: {
         msg.senderType === 'user'
           ? 'You'
           : botById.get(msg.botId ?? '')?.handle ?? 'Bot';
-      const via = msg.triggeredByBotId
-        ? ` (relay from ${botById.get(msg.triggeredByBotId)?.handle ?? 'bot'})`
+      const delegationLabel = msg.delegation
+        ? ` (${formatDelegationLabel(msg.delegation, (botId) => {
+            const bot = botById.get(botId);
+            return bot?.name || bot?.handle || 'bot';
+          })})`
         : '';
+      const via =
+        !msg.delegation && msg.triggeredByBotId
+          ? ` (relay from ${botById.get(msg.triggeredByBotId)?.handle ?? 'bot'})`
+          : '';
       const time = msg.createdAt.slice(11, 16);
       const dur = msg.durationSeconds ? ` · ${msg.durationSeconds}s` : '';
-      lines.push(`### ${author}${via} · ${time}${dur}`);
+      lines.push(`### ${author}${delegationLabel}${via} · ${time}${dur}`);
       lines.push('');
       if (msg.traces.length > 0) {
         lines.push(

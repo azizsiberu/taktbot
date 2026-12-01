@@ -361,6 +361,14 @@ export function App() {
         break;
       }
 
+      case 'message.updated': {
+        if (event.roomId !== activeRoomIdRef.current) break;
+        setMessages((prev) =>
+          prev.map((m) => (m.id === event.message.id ? { ...m, ...event.message } : m))
+        );
+        break;
+      }
+
       case 'run.queued': {
         setActiveRuns((prev) =>
           prev.some((r) => r.runId === event.runId)
@@ -602,6 +610,8 @@ export function App() {
       }
 
       switch (event.type) {
+        case 'message.updated':
+          break;
         case 'message.created': {
           const preview = event.message.contentMd.replace(/\s+/g, ' ').trim().slice(0, 120);
           setRooms((prev) =>

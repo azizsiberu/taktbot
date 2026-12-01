@@ -14,6 +14,7 @@ import type { AgyRunner } from '../runner/agy-runner.js';
 import type { StreamHub } from '../runner/stream-hub.js';
 import { getPluginRuntimeEnv } from './plugin-connections.js';
 import { ensureRoomRead } from './room-reads.js';
+import { botMayReplyInRoom, personalRoomBotId } from './room-policy.js';
 import { resolveSecretsForBot } from './secrets.js';
 
 export const MIN_ROUTINE_INTERVAL_MINUTES = 5;
@@ -243,11 +244,35 @@ export class RoutineScheduler {
     }
   }
 
-  private resolveTargetRoomId(routine: Routine, bot: Bot): string {
+  private ownPersonalRoomId(botId: string): string | null {
+    const preferredId = botId === 'bot_chief' ? 'room_dm_chief' : `room_dm_${botId}`;
+    const preferred = this.db
+      .select({ id: rooms.id })
+      .from(rooms)
+      .where(eq(rooms.id, preferredId))
+      .get();
+    if (preferred) return preferred.id;
+
+    const fallback = this.db
+      .select()
+      .from(rooms)
+      .all()
+      .map(mapRoomRow)
+      .filter(
+        (room) => room.type === 'direct' && !room.parentRoomId && personalRoomBotId(room) === botId
+      )
+      .sort((a, b) => a.createdAt.localeCompare(b.createdAt))[0];
+    return fallback?.id ?? null;
+  }
+
+  private resolveTargetRoomId(routine: Routine, bot: Bot): string | null {
     if (routine.reportTarget === 'new_thread') {
       const baseRoomId = routine.roomId || `room_dm_${bot.id}`;
       const baseRow = this.db.select().from(rooms).where(eq(rooms.id, baseRoomId)).get();
       const baseRoom = baseRow ? mapRoomRow(baseRow) : null;
+      if (baseRoom && !botMayReplyInRoom(baseRoom, bot.id)) {
+        return this.ownPersonalRoomId(bot.id);
+      }
       const rootId = baseRoom ? (baseRoom.parentRoomId ?? baseRoom.id) : null;
       const newId = `room_${crypto.randomUUID().slice(0, 8)}`;
       const now = new Date().toISOString();
@@ -278,13 +303,18 @@ export class RoutineScheduler {
     }
 
     if (routine.roomId) {
-      const exists = this.db.select({ id: rooms.id }).from(rooms).where(eq(rooms.id, routine.roomId)).get();
-      if (exists) return exists.id;
+      const row = this.db.select().from(rooms).where(eq(rooms.id, routine.roomId)).get();
+      if (row) {
+        const room = mapRoomRow(row);
+        if (!botMayReplyInRoom(room, bot.id)) {
+          return this.ownPersonalRoomId(bot.id);
+        }
+        return row.id;
+      }
     }
 
-    const dmRoomId = `room_dm_${bot.id}`;
-    const dmExists = this.db.select({ id: rooms.id }).from(rooms).where(eq(rooms.id, dmRoomId)).get();
-    if (dmExists) return dmExists.id;
+    const ownDm = this.ownPersonalRoomId(bot.id);
+    if (ownDm) return ownDm;
 
     return 'room_hq';
   }
@@ -338,7 +368,8 @@ export class RoutineScheduler {
       const fullPrompt = `${guardrail}${payloadBlock}\n\n${routine.prompt}`;
       const runId = `run_rtn_${crypto.randomUUID().slice(0, 8)}`;
       const msgId = `msg_${crypto.randomUUID()}`;
-      const targetRoomId = this.resolveTargetRoomId(routine, bot);
+      const postRoomId = this.resolveTargetRoomId(routine, bot);
+      const targetRoomId = postRoomId ?? `room_dm_${bot.id}`;
 
       // Always start a fresh agy session (conversationId: null)
       const result = await this.runner.run({
@@ -367,7 +398,11 @@ export class RoutineScheduler {
         (result.status === 'done' && isSilentReply(result.contentMd));
 
       let postedMessageId: string | undefined;
-      if (!silent && result.contentMd.trim().length > 0) {
+      const postRoom = postRoomId
+        ? this.db.select().from(rooms).where(eq(rooms.id, postRoomId)).get()
+        : undefined;
+      const mayPost = postRoom ? botMayReplyInRoom(mapRoomRow(postRoom), bot.id) : false;
+      if (!silent && mayPost && postRoomId && result.contentMd.trim().length > 0) {
         this.db
           .insert(messages)
           .values({

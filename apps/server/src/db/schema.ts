@@ -124,6 +124,11 @@ export const messages = sqliteTable('messages', {
   triggeredByBotId: text('triggered_by_bot_id').references(() => bots.id, { onDelete: 'set null' }),
   replyToMessageId: text('reply_to_message_id'),
   relayHop: integer('relay_hop').notNull().default(0),
+  // Nullable inter-bot handoff marker. NULL on older rows and on ordinary messages.
+  delegationKind: text('delegation_kind'), // 'to' | 'from' | null
+  delegationSourceBotId: text('delegation_source_bot_id'),
+  delegationTargetBotId: text('delegation_target_bot_id'),
+  delegationTargetsJson: text('delegation_targets_json'),
   contentMd: text('content_md').notNull().default(''),
   attachmentsJson: text('attachments_json').notNull().default('[]'),
   thoughts: text('thoughts'),

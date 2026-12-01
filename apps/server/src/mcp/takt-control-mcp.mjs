@@ -129,7 +129,8 @@ const TOOLS = [
   },
   {
     name: 'takt_delegate',
-    description: 'Send a directive/task to one or more bots inside a Takt room. Prefer this when commanding bots across rooms, or simply @mention bots in the current group room.',
+    description:
+      'Send a directive to one or more bots inside a group room. The room shows "Message to <bot>" on the handoff and "Message from <bot>" on the result. Personal/DM chats are isolated and reject delegation. Prefer an @mention when you are already in the group room.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -332,9 +333,13 @@ async function executeTool(name, args = {}) {
 
     case 'takt_delegate': {
       const targetRoom = await resolveRoomId(args.room);
+      const sourceBotId = process.env.TAKT_BOT_ID || '';
       return await apiFetch(`/api/rooms/${encodeURIComponent(targetRoom.id)}/messages`, {
         method: 'POST',
-        body: JSON.stringify({ content: args.prompt }),
+        body: JSON.stringify({
+          content: args.prompt,
+          ...(sourceBotId ? { delegationSourceBotId: sourceBotId } : {}),
+        }),
       });
     }
 

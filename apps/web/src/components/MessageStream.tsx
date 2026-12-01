@@ -145,6 +145,7 @@ export function MessageStream({
                 key={msg.id}
                 message={msg}
                 bot={msg.botId ? botsById.get(msg.botId) : undefined}
+                botsById={botsById}
                 triggeredByBot={
                   msg.triggeredByBotId ? botsById.get(msg.triggeredByBotId) : undefined
                 }

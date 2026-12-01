@@ -217,13 +217,17 @@ export function ComposerDock({
 
   const mentionCandidates = useMemo(() => {
     if (mentionQuery === null) return [];
-    return bots.filter(
-      (b) =>
-        b.isActive &&
-        (b.handle.toLowerCase().includes(mentionQuery) ||
-          b.name.toLowerCase().includes(mentionQuery))
-    );
-  }, [bots, mentionQuery]);
+    const personalBotId =
+      room?.type === 'direct' ? (room.defaultBotId ?? room.participantBotIds[0] ?? null) : null;
+    return bots.filter((b) => {
+      if (!b.isActive) return false;
+      if (personalBotId && b.id !== personalBotId) return false;
+      return (
+        b.handle.toLowerCase().includes(mentionQuery) ||
+        b.name.toLowerCase().includes(mentionQuery)
+      );
+    });
+  }, [bots, mentionQuery, room]);
 
   useEffect(() => {
     setMentionIdx(0);
@@ -383,18 +387,20 @@ export function ComposerDock({
                   <span>Attach File / Image</span>
                 </button>
               )}
-              <button
-                type="button"
-                onClick={() => {
-                  setActionsOpen(false);
-                  setValue((v) => (v && !v.endsWith(' ') ? `${v} @` : `${v}@`));
-                  textareaRef.current?.focus();
-                }}
-                className="flex w-full items-center gap-2.5 rounded-[10px] px-3 py-2 text-left text-[13px] text-[#E8E8E8] transition-colors hover:bg-[#262626]"
-              >
-                <AtSign className="h-4 w-4 text-[#9A9A9A]" strokeWidth={1.6} />
-                <span>Mention Bot (@handle)</span>
-              </button>
+              {room?.type !== 'direct' && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setActionsOpen(false);
+                    setValue((v) => (v && !v.endsWith(' ') ? `${v} @` : `${v}@`));
+                    textareaRef.current?.focus();
+                  }}
+                  className="flex w-full items-center gap-2.5 rounded-[10px] px-3 py-2 text-left text-[13px] text-[#E8E8E8] transition-colors hover:bg-[#262626]"
+                >
+                  <AtSign className="h-4 w-4 text-[#9A9A9A]" strokeWidth={1.6} />
+                  <span>Mention Bot (@handle)</span>
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => {

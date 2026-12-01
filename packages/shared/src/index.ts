@@ -295,6 +295,51 @@ export interface MessageAttachment {
   url: string;
 }
 
+/** Inter-bot handoff marker. Absent/null on ordinary user and bot messages. */
+export type DelegationKind = 'to' | 'from';
+
+export interface MessageDelegation {
+  kind: DelegationKind;
+  sourceBotId: string;
+  targetBotId: string;
+  /** Every bot this handoff addresses. Always includes targetBotId. */
+  targetBotIds: string[];
+}
+
+export function delegationBadgeParts(
+  delegation: MessageDelegation,
+  botLabel: (botId: string) => string
+): { primary: string; secondary: string } {
+  const source = botLabel(delegation.sourceBotId).trim() || 'bot';
+  const ids =
+    delegation.targetBotIds.length > 0
+      ? delegation.targetBotIds
+      : delegation.targetBotId
+        ? [delegation.targetBotId]
+        : [];
+  const seen = new Set<string>();
+  const names: string[] = [];
+  for (const id of ids) {
+    const name = botLabel(id).trim() || 'bot';
+    if (seen.has(name)) continue;
+    seen.add(name);
+    names.push(name);
+  }
+  const target = names.join(', ') || 'bot';
+  if (delegation.kind === 'to') {
+    return { primary: `Message to ${target}`, secondary: `from ${source}` };
+  }
+  return { primary: `Message from ${source}`, secondary: `to ${target}` };
+}
+
+export function formatDelegationLabel(
+  delegation: MessageDelegation,
+  botLabel: (botId: string) => string
+): string {
+  const parts = delegationBadgeParts(delegation, botLabel);
+  return `${parts.primary} · ${parts.secondary}`;
+}
+
 export interface Message {
   id: string;
   roomId: string;
@@ -304,6 +349,8 @@ export interface Message {
   triggeredByBotId: string | null;
   replyToMessageId?: string | null;
   relayHop: number;
+  /** Set when one bot hands work to another, or when that result comes back. */
+  delegation?: MessageDelegation | null;
   contentMd: string;
   attachments?: MessageAttachment[];
   thoughts: string | null;
@@ -447,6 +494,11 @@ export interface SendMessageInput {
   targetBotIds?: string[];
   replyToMessageId?: string | null;
   attachmentIds?: string[];
+  /**
+   * Set when a bot (not the user) hands this prompt to the room.
+   * Personal/DM rooms reject it so other bots cannot enter that thread.
+   */
+  delegationSourceBotId?: string | null;
 }
 
 export interface SendMessageResponse {
@@ -512,6 +564,12 @@ export interface UpdateRoutineInput {
 export type TaktSseEvent =
   | {
       type: 'message.created';
+      roomId: string;
+      message: Message;
+      timestamp: string;
+    }
+  | {
+      type: 'message.updated';
       roomId: string;
       message: Message;
       timestamp: string;
