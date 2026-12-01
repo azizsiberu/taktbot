@@ -691,6 +691,16 @@ export const SUGGESTED_MODELS = [
 
 export const MCP_TEMPLATES: McpServerConfig[] = [
   {
+    name: 'supabase',
+    transport: 'http',
+    url: 'https://mcp.supabase.com/mcp',
+  },
+  {
+    name: 'linear',
+    transport: 'http',
+    url: 'https://mcp.linear.app/mcp',
+  },
+  {
     name: 'notion',
     transport: 'stdio',
     command: 'npx',

@@ -513,7 +513,7 @@ export async function enrichPluginsWithConnections(
     mcpServers: {} as Record<string, RawPluginMcpEntry>,
   }));
 
-  return Promise.all(
+  const enriched = await Promise.all(
     plugins.map(async (plugin): Promise<AgyPlugin> => {
       const keyLower = plugin.name.toLowerCase();
       const profile = KNOWN_PLUGIN_PROFILES[keyLower];
@@ -605,6 +605,40 @@ export async function enrichPluginsWithConnections(
       };
     })
   );
+
+  // Append custom Remote MCP connections (e.g. Supabase, Linear, Vercel connected via OAuth/Bearer)
+  // that are not installed as agy CLI plugins so they appear in Extensions Studio with full controls.
+  const installedLower = new Set(enriched.map((p) => p.name.toLowerCase()));
+  for (const [keyLower, stored] of Object.entries(storedMap)) {
+    if (installedLower.has(keyLower)) continue;
+    if (stored.delivery !== 'mcp') continue;
+    const syncedInGlobal = Boolean(globalMcp.mcpServers[stored.mcpKey]);
+    if (!syncedInGlobal) continue;
+
+    enriched.push({
+      name: stored.pluginName,
+      enabled: true,
+      source: 'custom-mcp',
+      skills: [],
+      mcpServers: [stored.mcpKey],
+      connection: {
+        status: 'connected',
+        authMethod: stored.authMethod,
+        supportedMethods: ['oauth', 'bearer'],
+        serverUrl: stored.serverUrl,
+        mcpKey: stored.mcpKey,
+        connectedAt: stored.connectedAt,
+        expiresAt: stored.expiresAt ?? null,
+        hasRefreshToken: Boolean(stored.refreshToken),
+        accountLabel: stored.accountLabel ?? null,
+        tokenHint: stored.tokenHint ?? null,
+        toolCount: stored.toolCount ?? null,
+        lastError: stored.lastError ?? null,
+      },
+    });
+  }
+
+  return enriched;
 }
 
 // --- OAuth 2.0 + PKCE + Dynamic Client Registration (MCP & auth.json) ---

@@ -118,7 +118,10 @@ export function ExtensionsModal({
 
   // Custom per-bot MCP form
   const [mcpName, setMcpName] = useState('');
-  const [mcpTransport, setMcpTransport] = useState<'stdio' | 'http'>('stdio');
+  const [mcpTransport, setMcpTransport] = useState<'stdio' | 'http'>('http');
+  const [mcpAuthMode, setMcpAuthMode] = useState<'oauth' | 'bearer' | 'headers'>('oauth');
+  const [mcpBearerToken, setMcpBearerToken] = useState('');
+  const [showMcpToken, setShowMcpToken] = useState(false);
   const [mcpCommand, setMcpCommand] = useState('npx');
   const [mcpArgsText, setMcpArgsText] = useState('');
   const [mcpUrl, setMcpUrl] = useState('');
@@ -586,13 +589,29 @@ export function ExtensionsModal({
     setMcpCommand(srv.command ?? 'npx');
     setMcpArgsText((srv.args ?? []).join(' '));
     setMcpUrl(srv.url ?? '');
-    setMcpHeadersText(
-      srv.headers
-        ? Object.entries(srv.headers)
+    const authHeader = srv.headers?.Authorization || srv.headers?.authorization || '';
+    if (srv.transport === 'http') {
+      if (authHeader.toLowerCase().startsWith('bearer ') && Object.keys(srv.headers ?? {}).length === 1) {
+        setMcpAuthMode('bearer');
+        setMcpBearerToken(authHeader.slice(7).trim());
+        setMcpHeadersText('');
+      } else if (srv.headers && Object.keys(srv.headers).length > 0) {
+        setMcpAuthMode('headers');
+        setMcpBearerToken('');
+        setMcpHeadersText(
+          Object.entries(srv.headers)
             .map(([k, v]) => `${k}: ${v}`)
             .join('\n')
-        : ''
-    );
+        );
+      } else {
+        setMcpAuthMode('oauth');
+        setMcpBearerToken('');
+        setMcpHeadersText('');
+      }
+    } else {
+      setMcpBearerToken('');
+      setMcpHeadersText('');
+    }
     setMcpEnvText(
       srv.env
         ? Object.entries(srv.env)
@@ -604,7 +623,52 @@ export function ExtensionsModal({
 
   const handleSaveMcp = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!targetBot || !mcpName.trim()) return;
+    const cleanName = mcpName.trim().replace(/[^a-zA-Z0-9._-]+/g, '-').replace(/^-+|-+$/g, '');
+    if (!cleanName) return;
+
+    // Remote HTTP MCP with OAuth 2.0 (DCR + PKCE) — synced globally to all bots with auto-refresh
+    if (mcpTransport === 'http' && mcpAuthMode === 'oauth') {
+      const cleanUrl = mcpUrl.trim();
+      if (!cleanUrl) {
+        setError('Masukkan URL MCP server (contoh: https://mcp.supabase.com/mcp)');
+        return;
+      }
+      setError(null);
+      setNotice(null);
+      setBusyKey('custom-mcp-oauth');
+      try {
+        const redirectUri = `${window.location.origin}/api/plugins/oauth/callback`;
+        const res = await api.startPluginOAuth(cleanName, {
+          redirectUri,
+          serverUrl: cleanUrl,
+        });
+        setOauthPending({
+          pluginName: cleanName,
+          authUrl: res.authUrl,
+          state: res.state,
+          manualCallback: res.manualCallback,
+        });
+        setManualCallbackUrl('');
+
+        const w = 540;
+        const h = 680;
+        const left = Math.max(0, Math.round(window.screenX + (window.outerWidth - w) / 2));
+        const top = Math.max(0, Math.round(window.screenY + (window.outerHeight - h) / 2));
+        const popup = window.open(
+          res.authUrl,
+          `takt-oauth-${cleanName}`,
+          `width=${w},height=${h},left=${left},top=${top},noopener=no,noreferrer=no`
+        );
+        oauthPopupRef.current = popup;
+      } catch (err) {
+        setError(err instanceof Error ? err.message : 'Gagal memulai OAuth MCP');
+      } finally {
+        setBusyKey(null);
+      }
+      return;
+    }
+
+    if (!targetBot) return;
     setError(null);
     setNotice(null);
     setBusyKey('save-mcp');
@@ -621,19 +685,28 @@ export function ExtensionsModal({
 
       const headers: Record<string, string> = {};
       if (mcpTransport === 'http') {
-        for (const line of mcpHeadersText.split('\n')) {
-          const trimmed = line.trim();
-          if (!trimmed) continue;
-          const sepIdx = trimmed.includes(':') ? trimmed.indexOf(':') : trimmed.indexOf('=');
-          if (sepIdx === -1) continue;
-          const k = trimmed.slice(0, sepIdx).trim();
-          const v = trimmed.slice(sepIdx + 1).trim();
-          if (k && v) headers[k] = v;
+        if (mcpAuthMode === 'bearer') {
+          const tok = mcpBearerToken.trim();
+          if (tok) {
+            headers.Authorization = tok.toLowerCase().startsWith('bearer ')
+              ? tok
+              : `Bearer ${tok}`;
+          }
+        } else {
+          for (const line of mcpHeadersText.split('\n')) {
+            const trimmed = line.trim();
+            if (!trimmed) continue;
+            const sepIdx = trimmed.includes(':') ? trimmed.indexOf(':') : trimmed.indexOf('=');
+            if (sepIdx === -1) continue;
+            const k = trimmed.slice(0, sepIdx).trim();
+            const v = trimmed.slice(sepIdx + 1).trim();
+            if (k && v) headers[k] = v;
+          }
         }
       }
 
       const res = await api.upsertBotMcp(targetBot.id, {
-        name: mcpName.trim(),
+        name: cleanName,
         transport: mcpTransport,
         command: mcpTransport === 'stdio' ? mcpCommand.trim() : undefined,
         args:
@@ -649,6 +722,7 @@ export function ExtensionsModal({
       setMcpName('');
       setMcpArgsText('');
       setMcpUrl('');
+      setMcpBearerToken('');
       setMcpHeadersText('');
       setMcpEnvText('');
     } catch (err) {
@@ -1013,23 +1087,35 @@ export function ExtensionsModal({
                                 </button>
                               )}
 
+                              {plugin.source !== 'custom-mcp' && (
+                                <button
+                                  type="button"
+                                  disabled={!agyAvailable || isBusy}
+                                  onClick={() => void handleTogglePlugin(plugin)}
+                                  className={`rounded border px-2 py-0.5 font-mono-tabular text-[11px] transition-colors disabled:opacity-40 ${
+                                    plugin.enabled
+                                      ? 'border-[rgba(95,167,119,0.35)] bg-[rgba(95,167,119,0.1)] text-[#8AC99E]'
+                                      : 'border-[rgba(255,255,255,0.1)] bg-[#141414] text-[#7A7A7A]'
+                                  }`}
+                                >
+                                  {plugin.enabled ? 'Enabled' : 'Disabled'}
+                                </button>
+                              )}
                               <button
                                 type="button"
-                                disabled={!agyAvailable || isBusy}
-                                onClick={() => void handleTogglePlugin(plugin)}
-                                className={`rounded border px-2 py-0.5 font-mono-tabular text-[11px] transition-colors disabled:opacity-40 ${
-                                  plugin.enabled
-                                    ? 'border-[rgba(95,167,119,0.35)] bg-[rgba(95,167,119,0.1)] text-[#8AC99E]'
-                                    : 'border-[rgba(255,255,255,0.1)] bg-[#141414] text-[#7A7A7A]'
-                                }`}
-                              >
-                                {plugin.enabled ? 'Enabled' : 'Disabled'}
-                              </button>
-                              <button
-                                type="button"
-                                disabled={!agyAvailable || isBusy}
-                                onClick={() => void handleUninstallPlugin(plugin.name)}
-                                title={`Uninstall ${plugin.name}`}
+                                disabled={
+                                  (plugin.source !== 'custom-mcp' && !agyAvailable) || isBusy
+                                }
+                                onClick={() =>
+                                  plugin.source === 'custom-mcp'
+                                    ? void handleDisconnectPlugin(plugin)
+                                    : void handleUninstallPlugin(plugin.name)
+                                }
+                                title={
+                                  plugin.source === 'custom-mcp'
+                                    ? `Remove custom MCP ${plugin.name}`
+                                    : `Uninstall ${plugin.name}`
+                                }
                                 className="rounded p-1 text-[#666666] transition-colors hover:bg-[#1E1E1E] hover:text-[#E68A87] disabled:opacity-40"
                               >
                                 <Trash2 className="h-3.5 w-3.5" strokeWidth={1.5} />
@@ -1760,90 +1846,257 @@ export function ExtensionsModal({
 
                   <form
                     onSubmit={handleSaveMcp}
-                    className="space-y-2.5 rounded-[8px] border border-[rgba(255,255,255,0.08)] bg-[#0E0E0E] p-3.5"
+                    className="space-y-3 rounded-[8px] border border-[rgba(255,255,255,0.08)] bg-[#0E0E0E] p-3.5"
                   >
-                    <div className="flex items-center justify-between">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
                       <span className="font-mono-tabular text-[11px] uppercase tracking-[0.06em] text-[#8A8A8A]">
-                        Add Custom MCP to {targetBot.handle}
+                        {mcpTransport === 'http' && mcpAuthMode === 'oauth'
+                          ? 'Connect Custom Remote MCP (All Bots)'
+                          : `Add Custom MCP to ${targetBot.handle}`}
                       </span>
-                      <div className="flex gap-1">
-                        {(['stdio', 'http'] as const).map((t) => (
+                      <div className="flex items-center gap-1 rounded-[6px] border border-[rgba(255,255,255,0.08)] bg-[#0A0A0A] p-0.5">
+                        {(
+                          [
+                            { id: 'http', label: 'HTTP (Remote)' },
+                            { id: 'stdio', label: 'Stdio (Local CLI)' },
+                          ] as const
+                        ).map((t) => (
                           <button
-                            key={t}
+                            key={t.id}
                             type="button"
-                            onClick={() => setMcpTransport(t)}
-                            className={`rounded px-2 py-0.5 font-mono-tabular text-[11px] ${
-                              mcpTransport === t
+                            onClick={() => setMcpTransport(t.id)}
+                            className={`rounded-[4px] px-2 py-0.5 font-mono-tabular text-[11px] transition-colors ${
+                              mcpTransport === t.id
                                 ? 'bg-[#222222] text-[#F4F4F4]'
                                 : 'text-[#666666] hover:text-[#BDBDBD]'
                             }`}
                           >
-                            {t}
+                            {t.label}
                           </button>
                         ))}
                       </div>
                     </div>
 
                     <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-                      <input
-                        type="text"
-                        value={mcpName}
-                        onChange={(e) => setMcpName(e.target.value)}
-                        placeholder="Server name (e.g. github)"
-                        className="w-full rounded-[6px] border border-[rgba(255,255,255,0.1)] bg-[#0A0A0A] px-3 py-1.5 font-mono-tabular text-[12px] text-[#F4F4F4] placeholder-[#4E4E4E] focus:border-[rgba(255,255,255,0.24)] focus:outline-none"
-                      />
-                      {mcpTransport === 'stdio' ? (
+                      <div className="space-y-1">
+                        <label className="font-mono-tabular text-[10.5px] text-[#7A7A7A]">
+                          Nama Server
+                        </label>
                         <input
                           type="text"
-                          value={mcpCommand}
-                          onChange={(e) => setMcpCommand(e.target.value)}
-                          placeholder="Command (npx, uvx, node)"
+                          value={mcpName}
+                          onChange={(e) => setMcpName(e.target.value)}
+                          placeholder={mcpTransport === 'http' ? 'e.g. supabase, linear' : 'e.g. github'}
                           className="w-full rounded-[6px] border border-[rgba(255,255,255,0.1)] bg-[#0A0A0A] px-3 py-1.5 font-mono-tabular text-[12px] text-[#F4F4F4] placeholder-[#4E4E4E] focus:border-[rgba(255,255,255,0.24)] focus:outline-none"
                         />
+                      </div>
+
+                      {mcpTransport === 'stdio' ? (
+                        <div className="space-y-1">
+                          <label className="font-mono-tabular text-[10.5px] text-[#7A7A7A]">
+                            Command
+                          </label>
+                          <input
+                            type="text"
+                            value={mcpCommand}
+                            onChange={(e) => setMcpCommand(e.target.value)}
+                            placeholder="npx, uvx, node"
+                            className="w-full rounded-[6px] border border-[rgba(255,255,255,0.1)] bg-[#0A0A0A] px-3 py-1.5 font-mono-tabular text-[12px] text-[#F4F4F4] placeholder-[#4E4E4E] focus:border-[rgba(255,255,255,0.24)] focus:outline-none"
+                          />
+                        </div>
                       ) : (
-                        <input
-                          type="url"
-                          value={mcpUrl}
-                          onChange={(e) => setMcpUrl(e.target.value)}
-                          placeholder="https://api.example.com/mcp/"
-                          className="w-full rounded-[6px] border border-[rgba(255,255,255,0.1)] bg-[#0A0A0A] px-3 py-1.5 font-mono-tabular text-[12px] text-[#F4F4F4] placeholder-[#4E4E4E] focus:border-[rgba(255,255,255,0.24)] focus:outline-none"
-                        />
+                        <div className="space-y-1">
+                          <label className="font-mono-tabular text-[10.5px] text-[#7A7A7A]">
+                            MCP Server URL
+                          </label>
+                          <input
+                            type="url"
+                            value={mcpUrl}
+                            onChange={(e) => setMcpUrl(e.target.value)}
+                            placeholder="https://mcp.supabase.com/mcp"
+                            className="w-full rounded-[6px] border border-[rgba(255,255,255,0.1)] bg-[#0A0A0A] px-3 py-1.5 font-mono-tabular text-[12px] text-[#F4F4F4] placeholder-[#4E4E4E] focus:border-[rgba(255,255,255,0.24)] focus:outline-none"
+                          />
+                        </div>
                       )}
                     </div>
 
-                    {mcpTransport === 'stdio' ? (
-                      <input
-                        type="text"
-                        value={mcpArgsText}
-                        onChange={(e) => setMcpArgsText(e.target.value)}
-                        placeholder="Args (e.g. -y @modelcontextprotocol/server-github)"
-                        className="w-full rounded-[6px] border border-[rgba(255,255,255,0.1)] bg-[#0A0A0A] px-3 py-1.5 font-mono-tabular text-[12px] text-[#F4F4F4] placeholder-[#4E4E4E] focus:border-[rgba(255,255,255,0.24)] focus:outline-none"
-                      />
-                    ) : (
-                      <textarea
-                        rows={2}
-                        value={mcpHeadersText}
-                        onChange={(e) => setMcpHeadersText(e.target.value)}
-                        placeholder="Optional HTTP headers (e.g. Authorization: Bearer YOUR_TOKEN per line)"
-                        className="w-full resize-none rounded-[6px] border border-[rgba(255,255,255,0.1)] bg-[#0A0A0A] px-3 py-1.5 font-mono-tabular text-[12px] text-[#F4F4F4] placeholder-[#4E4E4E] focus:border-[rgba(255,255,255,0.24)] focus:outline-none"
-                      />
-                    )}
+                    {mcpTransport === 'http' ? (
+                      <div className="space-y-2.5">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="font-mono-tabular text-[10.5px] text-[#7A7A7A]">
+                            Auth:
+                          </span>
+                          {(
+                            [
+                              { id: 'oauth', label: 'OAuth 2.0 (1-Click)' },
+                              { id: 'bearer', label: 'Bearer Token' },
+                              { id: 'headers', label: 'Custom Headers / None' },
+                            ] as const
+                          ).map((mode) => (
+                            <button
+                              key={mode.id}
+                              type="button"
+                              onClick={() => setMcpAuthMode(mode.id)}
+                              className={`rounded-[5px] border px-2.5 py-1 font-mono-tabular text-[11px] transition-colors ${
+                                mcpAuthMode === mode.id
+                                  ? 'border-[rgba(0,153,255,0.45)] bg-[rgba(0,153,255,0.14)] text-[#8AD0FF]'
+                                  : 'border-[rgba(255,255,255,0.08)] bg-[#141414] text-[#8A8A8A] hover:text-[#E8E8E8]'
+                              }`}
+                            >
+                              {mode.label}
+                            </button>
+                          ))}
+                        </div>
 
-                    <textarea
-                      rows={2}
-                      value={mcpEnvText}
-                      onChange={(e) => setMcpEnvText(e.target.value)}
-                      placeholder="Optional env vars (KEY=VALUE per line)"
-                      className="w-full resize-none rounded-[6px] border border-[rgba(255,255,255,0.1)] bg-[#0A0A0A] px-3 py-1.5 font-mono-tabular text-[12px] text-[#F4F4F4] placeholder-[#4E4E4E] focus:border-[rgba(255,255,255,0.24)] focus:outline-none"
-                    />
+                        {mcpAuthMode === 'oauth' && (
+                          <div className="space-y-2">
+                            <p className="text-[11.5px] leading-[1.45] text-[#8A8A8A]">
+                              Otomatis pakai OAuth 2.0 + PKCE + Dynamic Client Registration (cocok untuk{' '}
+                              <span className="text-[#CCCCCC]">Supabase, Linear, Vercel, Sentry, Notion, Figma</span>
+                              ). Token disinkronkan ke semua bot &amp; auto-refresh.
+                            </p>
+
+                            {oauthPending &&
+                              !plugins.some(
+                                (p) =>
+                                  p.name.toLowerCase() === oauthPending.pluginName.toLowerCase()
+                              ) && (
+                                <div className="space-y-2 rounded-[6px] border border-[rgba(0,153,255,0.3)] bg-[rgba(0,153,255,0.08)] px-3 py-2.5">
+                                  <div className="flex flex-wrap items-center justify-between gap-2">
+                                    <div className="flex items-center gap-2 font-mono-tabular text-[11.5px] text-[#8AD0FF]">
+                                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                                      <span>
+                                        Menunggu persetujuan OAuth untuk {oauthPending.pluginName}…
+                                      </span>
+                                    </div>
+                                    <div className="flex items-center gap-2">
+                                      <a
+                                        href={oauthPending.authUrl}
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        className="inline-flex items-center gap-1 font-mono-tabular text-[11px] text-[#5CC2FF] underline hover:text-white"
+                                      >
+                                        <span>Buka ulang link</span>
+                                        <ExternalLink className="h-3 w-3" />
+                                      </a>
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          setOauthPending(null);
+                                          setManualCallbackUrl('');
+                                        }}
+                                        className="font-mono-tabular text-[11px] text-[#8A8A8A] hover:text-[#F4F4F4]"
+                                      >
+                                        Batal
+                                      </button>
+                                    </div>
+                                  </div>
+                                  <div className="flex flex-col gap-2 border-t border-[rgba(0,153,255,0.2)] pt-2 sm:flex-row">
+                                    <input
+                                      type="url"
+                                      value={manualCallbackUrl}
+                                      onChange={(e) => setManualCallbackUrl(e.target.value)}
+                                      placeholder="Jika perlu manual, paste URL redirect di sini…"
+                                      className="min-w-0 flex-1 rounded-[6px] border border-[rgba(255,255,255,0.14)] bg-[#0E0E0E] px-2.5 py-1.5 font-mono-tabular text-[11.5px] text-[#F4F4F4] placeholder-[#5C5C5C] focus:border-[#0099FF] focus:outline-none"
+                                    />
+                                    <button
+                                      type="button"
+                                      disabled={
+                                        busyKey === 'oauth-manual-complete' ||
+                                        !manualCallbackUrl.trim()
+                                      }
+                                      onClick={(ev) =>
+                                        void handleCompleteManualOAuth(
+                                          ev as unknown as React.FormEvent
+                                        )
+                                      }
+                                      className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-[6px] bg-[#0099FF] px-3 py-1.5 text-[12px] font-medium text-white transition-colors hover:bg-[#19A3FF] disabled:opacity-40"
+                                    >
+                                      {busyKey === 'oauth-manual-complete' && (
+                                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                                      )}
+                                      <span>Selesaikan Login</span>
+                                    </button>
+                                  </div>
+                                </div>
+                              )}
+                          </div>
+                        )}
+
+                        {mcpAuthMode === 'bearer' && (
+                          <div className="relative">
+                            <input
+                              type={showMcpToken ? 'text' : 'password'}
+                              value={mcpBearerToken}
+                              onChange={(e) => setMcpBearerToken(e.target.value)}
+                              placeholder="Paste Bearer / Personal Access Token (otomatis dipasang di Authorization header)"
+                              className="w-full rounded-[6px] border border-[rgba(255,255,255,0.1)] bg-[#0A0A0A] py-1.5 pr-9 pl-3 font-mono-tabular text-[12px] text-[#F4F4F4] placeholder-[#4E4E4E] focus:border-[rgba(255,255,255,0.24)] focus:outline-none"
+                            />
+                            <button
+                              type="button"
+                              onClick={() => setShowMcpToken((s) => !s)}
+                              title={showMcpToken ? 'Hide token' : 'Show token'}
+                              className="absolute top-1/2 right-2 -translate-y-1/2 rounded p-1 text-[#666666] hover:text-[#CCCCCC]"
+                            >
+                              {showMcpToken ? (
+                                <EyeOff className="h-3.5 w-3.5" />
+                              ) : (
+                                <Eye className="h-3.5 w-3.5" />
+                              )}
+                            </button>
+                          </div>
+                        )}
+
+                        {mcpAuthMode === 'headers' && (
+                          <textarea
+                            rows={2}
+                            value={mcpHeadersText}
+                            onChange={(e) => setMcpHeadersText(e.target.value)}
+                            placeholder="Optional HTTP headers (e.g. x-api-key: YOUR_KEY per line; kosongkan jika tanpa auth)"
+                            className="w-full resize-none rounded-[6px] border border-[rgba(255,255,255,0.1)] bg-[#0A0A0A] px-3 py-1.5 font-mono-tabular text-[12px] text-[#F4F4F4] placeholder-[#4E4E4E] focus:border-[rgba(255,255,255,0.24)] focus:outline-none"
+                          />
+                        )}
+                      </div>
+                    ) : (
+                      <>
+                        <input
+                          type="text"
+                          value={mcpArgsText}
+                          onChange={(e) => setMcpArgsText(e.target.value)}
+                          placeholder="Args (e.g. -y @modelcontextprotocol/server-github)"
+                          className="w-full rounded-[6px] border border-[rgba(255,255,255,0.1)] bg-[#0A0A0A] px-3 py-1.5 font-mono-tabular text-[12px] text-[#F4F4F4] placeholder-[#4E4E4E] focus:border-[rgba(255,255,255,0.24)] focus:outline-none"
+                        />
+                        <textarea
+                          rows={2}
+                          value={mcpEnvText}
+                          onChange={(e) => setMcpEnvText(e.target.value)}
+                          placeholder="Optional env vars (KEY=VALUE per line)"
+                          className="w-full resize-none rounded-[6px] border border-[rgba(255,255,255,0.1)] bg-[#0A0A0A] px-3 py-1.5 font-mono-tabular text-[12px] text-[#F4F4F4] placeholder-[#4E4E4E] focus:border-[rgba(255,255,255,0.24)] focus:outline-none"
+                        />
+                      </>
+                    )}
 
                     <div className="flex justify-end">
                       <button
                         type="submit"
-                        disabled={busyKey !== null || !mcpName.trim()}
-                        className="rounded-[6px] bg-[#0099FF] px-3.5 py-1.5 text-[12.5px] font-medium text-white transition-colors hover:bg-[#19A3FF] disabled:opacity-40"
+                        disabled={
+                          busyKey !== null ||
+                          !mcpName.trim() ||
+                          (mcpTransport === 'http' && !mcpUrl.trim())
+                        }
+                        className="inline-flex items-center gap-1.5 rounded-[6px] bg-[#0099FF] px-3.5 py-1.5 text-[12.5px] font-medium text-white transition-colors hover:bg-[#19A3FF] disabled:opacity-40"
                       >
-                        Save MCP to {targetBot.handle}
+                        {(busyKey === 'custom-mcp-oauth' || busyKey === 'save-mcp') && (
+                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                        )}
+                        {mcpTransport === 'http' && mcpAuthMode === 'oauth' ? (
+                          <>
+                            <ExternalLink className="h-3.5 w-3.5" strokeWidth={1.75} />
+                            <span>Connect via OAuth 2.0</span>
+                          </>
+                        ) : (
+                          <span>Save MCP to {targetBot.handle}</span>
+                        )}
                       </button>
                     </div>
                   </form>
