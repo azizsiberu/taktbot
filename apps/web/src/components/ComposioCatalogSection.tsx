@@ -1,9 +1,9 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Check,
+  ChevronDown,
   ExternalLink,
   KeyRound,
-  Link2,
   Loader2,
   PlugZap,
   RefreshCw,
@@ -16,6 +16,127 @@ interface ComposioCatalogSectionProps {
   searchQuery: string;
 }
 
+const PRIMARY_CATEGORIES = [
+  'Social media',
+  'Productivity',
+  'Communication',
+  'Design & media',
+  'Developer tools',
+];
+
+const FALLBACK_COLORS = [
+  '#5B8DEF',
+  '#8B7EC8',
+  '#5FA777',
+  '#D4A359',
+  '#C97A63',
+  '#6CA0A8',
+];
+
+function pickColor(slug: string): string {
+  let hash = 0;
+  for (let i = 0; i < slug.length; i++) {
+    hash = (hash * 31 + slug.charCodeAt(i)) >>> 0;
+  }
+  return FALLBACK_COLORS[hash % FALLBACK_COLORS.length];
+}
+
+function ToolkitIcon({ toolkit }: { toolkit: ComposioToolkitItem }) {
+  const [imgFailed, setImgFailed] = useState(false);
+
+  if (toolkit.logo && !imgFailed) {
+    return (
+      <div className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-[10px] border border-white/10 bg-[#1B1B1B] p-1.5">
+        <img
+          src={toolkit.logo}
+          alt={toolkit.name}
+          loading="lazy"
+          onError={() => setImgFailed(true)}
+          className="h-full w-full object-contain"
+        />
+      </div>
+    );
+  }
+
+  const bg = pickColor(toolkit.slug);
+  const initials = toolkit.name
+    .split(/\s+/)
+    .slice(0, 2)
+    .map((w) => w[0]?.toUpperCase() ?? '')
+    .join('');
+
+  return (
+    <div
+      className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] text-[12px] font-semibold text-white"
+      style={{ backgroundColor: bg }}
+    >
+      {initials || toolkit.slug.slice(0, 2).toUpperCase()}
+    </div>
+  );
+}
+
+function ToolkitRow({
+  toolkit,
+  isBusy,
+  disabled,
+  onConnect,
+  onDisconnect,
+}: {
+  toolkit: ComposioToolkitItem;
+  isBusy: boolean;
+  disabled: boolean;
+  onConnect: (tk: ComposioToolkitItem) => void;
+  onDisconnect: (tk: ComposioToolkitItem) => void;
+}) {
+  return (
+    <div className="group flex items-center justify-between gap-3 rounded-[12px] px-2 py-2 transition-colors hover:bg-white/[0.035]">
+      <div className="flex min-w-0 flex-1 items-center gap-3">
+        <ToolkitIcon toolkit={toolkit} />
+        <div className="min-w-0 flex-1">
+          <div className="truncate text-[13.5px] font-medium text-[#F4F4F4]">{toolkit.name}</div>
+          <div className="truncate text-[12px] text-[#7D7D7D]">
+            {toolkit.connected ? 'Connected via Composio' : toolkit.description}
+          </div>
+        </div>
+      </div>
+
+      {toolkit.connected ? (
+        <div className="flex shrink-0 items-center gap-1.5">
+          <span className="inline-flex items-center gap-1 rounded-full border border-[rgba(95,167,119,0.3)] bg-[rgba(95,167,119,0.12)] px-3 py-1 text-[12px] font-medium text-[#8AC99E]">
+            <Check className="h-3 w-3" strokeWidth={2} />
+            <span>Connected</span>
+          </span>
+          {toolkit.connectedAccountId && (
+            <button
+              type="button"
+              disabled={disabled}
+              onClick={() => onDisconnect(toolkit)}
+              title={`Disconnect ${toolkit.name}`}
+              className="rounded-full p-1.5 text-[#666666] opacity-0 transition-all hover:bg-white/8 hover:text-[#E68A87] group-hover:opacity-100 disabled:opacity-40"
+            >
+              {isBusy ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              ) : (
+                <Unplug className="h-3.5 w-3.5" strokeWidth={1.7} />
+              )}
+            </button>
+          )}
+        </div>
+      ) : (
+        <button
+          type="button"
+          disabled={disabled}
+          onClick={() => onConnect(toolkit)}
+          className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-full border border-white/[0.08] bg-[#222222] px-4 py-1.5 text-[12px] font-medium text-[#ECECEC] transition-colors hover:border-white/[0.18] hover:bg-[#2E2E2E] hover:text-white disabled:opacity-40"
+        >
+          {isBusy && <Loader2 className="h-3 w-3 animate-spin" />}
+          <span>Connect</span>
+        </button>
+      )}
+    </div>
+  );
+}
+
 export function ComposioCatalogSection({ searchQuery }: ComposioCatalogSectionProps) {
   const [status, setStatus] = useState<ComposioStatusResponse | null>(null);
   const [toolkits, setToolkits] = useState<ComposioToolkitItem[]>([]);
@@ -26,31 +147,49 @@ export function ComposioCatalogSection({ searchQuery }: ComposioCatalogSectionPr
   const [notice, setNotice] = useState<string | null>(null);
   const [awaitingOAuth, setAwaitingOAuth] = useState(false);
   const [selectedCategory, setSelectedCategory] = useState<string>('all');
+  const [moreOpen, setMoreOpen] = useState(false);
+  const moreMenuRef = useRef<HTMLDivElement | null>(null);
 
-  const PREFERRED_CATEGORY_ORDER = [
-    'Social Media',
-    'Design & Creative',
-    'Developer & Cloud',
-    'Communication',
-    'Productivity',
-    'CRM & Business',
-  ];
+  useEffect(() => {
+    if (!moreOpen) return;
+    const onDocClick = (e: MouseEvent) => {
+      if (moreMenuRef.current && !moreMenuRef.current.contains(e.target as Node)) {
+        setMoreOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', onDocClick);
+    return () => document.removeEventListener('mousedown', onDocClick);
+  }, [moreOpen]);
 
-  const categories = useMemo(() => {
-    const counts = new Map<string, number>();
+  const { primaryPills, overflowPills } = useMemo(() => {
+    const present = new Set<string>();
     for (const tk of toolkits) {
-      const cat = tk.category?.trim() || 'Apps';
-      counts.set(cat, (counts.get(cat) ?? 0) + 1);
+      present.add(tk.category?.trim() || 'Productivity');
     }
-    const ordered = Array.from(counts.keys()).sort((a, b) => {
-      const ia = PREFERRED_CATEGORY_ORDER.indexOf(a);
-      const ib = PREFERRED_CATEGORY_ORDER.indexOf(b);
-      if (ia !== -1 && ib !== -1) return ia - ib;
-      if (ia !== -1) return -1;
-      if (ib !== -1) return 1;
-      return a.localeCompare(b);
-    });
-    return ordered.map((name) => ({ name, count: counts.get(name) ?? 0 }));
+    const primary = PRIMARY_CATEGORIES.filter((c) => present.has(c));
+    const overflow = Array.from(present)
+      .filter((c) => !PRIMARY_CATEGORIES.includes(c))
+      .sort((a, b) => a.localeCompare(b));
+    return { primaryPills: primary, overflowPills: overflow };
+  }, [toolkits]);
+
+  const recommendedToolkits = useMemo(() => {
+    const slugs = ['figma', 'instagram', 'tiktok', 'github', 'slack', 'youtube'];
+    const bySlug = new Map(toolkits.map((t) => [t.slug, t]));
+    const picked: ComposioToolkitItem[] = [];
+    for (const s of slugs) {
+      const item = bySlug.get(s);
+      if (item) picked.push(item);
+    }
+    if (picked.length < 6) {
+      for (const tk of toolkits) {
+        if (!picked.some((p) => p.slug === tk.slug)) {
+          picked.push(tk);
+        }
+        if (picked.length >= 6) break;
+      }
+    }
+    return picked;
   }, [toolkits]);
 
   const groupedToolkits = useMemo(() => {
@@ -59,18 +198,18 @@ export function ComposioCatalogSection({ searchQuery }: ComposioCatalogSectionPr
         ? toolkits
         : selectedCategory === 'connected'
           ? toolkits.filter((t) => t.connected)
-          : toolkits.filter((t) => (t.category?.trim() || 'Apps') === selectedCategory);
+          : toolkits.filter((t) => (t.category?.trim() || 'Productivity') === selectedCategory);
 
     const map = new Map<string, ComposioToolkitItem[]>();
     for (const tk of filtered) {
-      const cat = tk.category?.trim() || 'Apps';
+      const cat = tk.category?.trim() || 'Productivity';
       const arr = map.get(cat) ?? [];
       arr.push(tk);
       map.set(cat, arr);
     }
     return Array.from(map.entries()).sort(([a], [b]) => {
-      const ia = PREFERRED_CATEGORY_ORDER.indexOf(a);
-      const ib = PREFERRED_CATEGORY_ORDER.indexOf(b);
+      const ia = PRIMARY_CATEGORIES.indexOf(a);
+      const ib = PRIMARY_CATEGORIES.indexOf(b);
       if (ia !== -1 && ib !== -1) return ia - ib;
       if (ia !== -1) return -1;
       if (ib !== -1) return 1;
@@ -127,9 +266,9 @@ export function ComposioCatalogSection({ searchQuery }: ComposioCatalogSectionPr
       setStatus(res.status);
       setToolkits(res.toolkits);
       setApiKeyInput('');
-      setNotice('Composio connected and global MCP `takt-composio` is now active for all bots.');
+      setNotice('Composio connected and synced as global MCP `takt-composio` for all bots.');
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to connect Composio API Key.');
+      setError(err instanceof Error ? err.message : 'Failed to connect Composio API key.');
     } finally {
       setBusySlug(null);
     }
@@ -143,7 +282,7 @@ export function ComposioCatalogSection({ searchQuery }: ComposioCatalogSectionPr
       const res = await api.disconnectComposio();
       setStatus(res.status);
       setToolkits([]);
-      setNotice('Composio disconnected and `takt-composio` removed from global MCP.');
+      setNotice('Disconnected Composio and removed `takt-composio` from global MCP.');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to disconnect Composio.');
     } finally {
@@ -160,10 +299,10 @@ export function ComposioCatalogSection({ searchQuery }: ComposioCatalogSectionPr
       setAwaitingOAuth(true);
       window.open(res.redirectUrl, '_blank', 'noopener,noreferrer');
       setNotice(
-        `Opened OAuth tab for ${toolkit.name}. Complete sign-in in your browser and return here to refresh automatically.`
+        `Opened OAuth tab for ${toolkit.name}. Finish signing in and return here to refresh automatically.`
       );
     } catch (err) {
-      setError(err instanceof Error ? err.message : `Failed to start OAuth for ${toolkit.name}.`);
+      setError(err instanceof Error ? err.message : `Failed to open OAuth for ${toolkit.name}.`);
     } finally {
       setBusySlug(null);
     }
@@ -186,18 +325,22 @@ export function ComposioCatalogSection({ searchQuery }: ComposioCatalogSectionPr
     }
   };
 
+  const isSearching = searchQuery.trim().length > 0;
+  const isOverflowSelected =
+    selectedCategory === 'connected' || overflowPills.includes(selectedCategory);
+
   return (
-    <section className="space-y-3 border-t border-[rgba(255,255,255,0.08)] pt-4">
+    <section className="space-y-4 border-t border-[rgba(255,255,255,0.08)] pt-5">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <span className="font-mono-tabular text-[10.5px] uppercase tracking-[0.08em] text-[#5C5C5C]">
-            Composio MCP Catalog
+            Composio App Catalog
           </span>
           {status?.configured && (
-            <span className="inline-flex items-center gap-1 rounded border border-[rgba(95,167,119,0.3)] bg-[rgba(95,167,119,0.1)] px-1.5 py-0.5 font-mono-tabular text-[10px] text-[#8AC99E]">
+            <span className="inline-flex items-center gap-1 rounded-full border border-[rgba(95,167,119,0.3)] bg-[rgba(95,167,119,0.1)] px-2 py-0.5 font-mono-tabular text-[10px] text-[#8AC99E]">
               <Check className="h-2.5 w-2.5" strokeWidth={2} />
               <span>
-                Connected · {status.connectedCount} app · {status.apiKeyHint}
+                {status.connectedCount} connected · {status.apiKeyHint}
               </span>
             </span>
           )}
@@ -209,7 +352,7 @@ export function ComposioCatalogSection({ searchQuery }: ComposioCatalogSectionPr
               type="button"
               disabled={loading || busySlug !== null}
               onClick={() => void loadCatalog(searchQuery)}
-              className="inline-flex items-center gap-1 rounded-[5px] border border-[rgba(255,255,255,0.1)] bg-[#141414] px-2 py-1 font-mono-tabular text-[10.5px] text-[#BDBDBD] transition-colors hover:bg-[#1E1E1E] hover:text-white disabled:opacity-40"
+              className="inline-flex items-center gap-1 rounded-full border border-[rgba(255,255,255,0.1)] bg-[#161616] px-2.5 py-1 text-[11px] text-[#BDBDBD] transition-colors hover:bg-[#222222] hover:text-white disabled:opacity-40"
             >
               <RefreshCw className={`h-3 w-3 ${loading ? 'animate-spin' : ''}`} strokeWidth={1.7} />
               <span>Refresh</span>
@@ -218,7 +361,7 @@ export function ComposioCatalogSection({ searchQuery }: ComposioCatalogSectionPr
               type="button"
               disabled={busySlug !== null}
               onClick={() => void handleDisconnectComposio()}
-              className="inline-flex items-center gap-1 rounded-[5px] border border-[rgba(217,83,79,0.3)] bg-[rgba(217,83,79,0.08)] px-2 py-1 font-mono-tabular text-[10.5px] text-[#E68A87] transition-colors hover:bg-[rgba(217,83,79,0.18)] disabled:opacity-40"
+              className="inline-flex items-center gap-1 rounded-full border border-[rgba(217,83,79,0.28)] bg-[rgba(217,83,79,0.08)] px-2.5 py-1 text-[11px] text-[#E68A87] transition-colors hover:bg-[rgba(217,83,79,0.18)] disabled:opacity-40"
             >
               <Unplug className="h-3 w-3" strokeWidth={1.7} />
               <span>Disconnect</span>
@@ -228,55 +371,55 @@ export function ComposioCatalogSection({ searchQuery }: ComposioCatalogSectionPr
       </div>
 
       {error && (
-        <div className="rounded-[6px] border border-[rgba(217,83,79,0.35)] bg-[rgba(217,83,79,0.08)] px-3 py-2 font-mono-tabular text-[11.5px] text-[#E68A87]">
+        <div className="rounded-[10px] border border-[rgba(217,83,79,0.35)] bg-[rgba(217,83,79,0.08)] px-3 py-2 font-mono-tabular text-[11.5px] text-[#E68A87]">
           {error}
         </div>
       )}
 
       {notice && (
-        <div className="rounded-[6px] border border-[rgba(0,153,255,0.3)] bg-[rgba(0,153,255,0.08)] px-3 py-2 text-[11.5px] text-[#9FD4FF]">
+        <div className="rounded-[10px] border border-[rgba(0,153,255,0.3)] bg-[rgba(0,153,255,0.08)] px-3 py-2 text-[12px] text-[#9FD4FF]">
           {notice}
         </div>
       )}
 
       {!status?.configured ? (
-        <div className="rounded-[8px] border border-[rgba(255,255,255,0.08)] bg-[#0E0E0E] p-3.5">
+        <div className="rounded-[12px] border border-[rgba(255,255,255,0.08)] bg-[#111111] p-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-2 text-[13px] font-medium text-[#F4F4F4]">
+            <div className="flex items-center gap-2 text-[13.5px] font-medium text-[#F4F4F4]">
               <PlugZap className="h-4 w-4 text-[#7CC8FF]" strokeWidth={1.7} />
-              <span>Enable 1-Click OAuth Catalog via Composio</span>
+              <span>Enable 1-Click OAuth App Catalog via Composio</span>
             </div>
             <a
               href="https://app.composio.dev/settings"
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex items-center gap-1 text-[11.5px] text-[#7CC8FF] hover:underline"
+              className="inline-flex items-center gap-1 text-[12px] text-[#7CC8FF] hover:underline"
             >
               <span>Get API Key</span>
               <ExternalLink className="h-3 w-3" strokeWidth={1.6} />
             </a>
           </div>
           <p className="mt-1.5 text-[12px] leading-[1.5] text-[#8A8A8A]">
-            Enter your Composio API Key to unlock the 1-click OAuth catalog (Figma, Slack, GitHub,
-            Linear, Jira, HubSpot, etc.). Native <code>agy</code> plugins (Google Workspace, Notion,
-            Cloudflare, ClickUp) are automatically excluded to avoid duplicates.
+            Add your Composio API key to unlock 1-click OAuth apps (Figma, Instagram, TikTok,
+            GitHub, Slack, Linear, HubSpot, and more). Native <code>agy</code> plugins (Google
+            Workspace, Notion, Cloudflare, ClickUp) are excluded automatically.
           </p>
           <form onSubmit={(e) => void handleConnectKey(e)} className="mt-3 flex flex-col gap-2 sm:flex-row">
             <div className="relative flex-1">
-              <KeyRound className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#5C5C5C]" />
+              <KeyRound className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#5C5C5C]" />
               <input
                 type="password"
                 value={apiKeyInput}
                 onChange={(e) => setApiKeyInput(e.target.value)}
                 placeholder="ak_xxxxxxxxxxxxxxxxxxxx"
                 autoComplete="off"
-                className="w-full rounded-[6px] border border-[rgba(255,255,255,0.1)] bg-[#080808] py-1.5 pl-8 pr-3 font-mono-tabular text-[12px] text-[#F4F4F4] placeholder-[#4E4E4E] focus:border-[#0099FF] focus:outline-none"
+                className="w-full rounded-[8px] border border-[rgba(255,255,255,0.1)] bg-[#080808] py-1.5 pl-9 pr-3 font-mono-tabular text-[12px] text-[#F4F4F4] placeholder-[#4E4E4E] focus:border-[#0099FF] focus:outline-none"
               />
             </div>
             <button
               type="submit"
               disabled={!apiKeyInput.trim() || busySlug !== null}
-              className="inline-flex items-center justify-center gap-1.5 rounded-[6px] bg-[#0099FF] px-3.5 py-1.5 text-[12.5px] font-medium text-white transition-colors hover:bg-[#19A3FF] disabled:opacity-40"
+              className="inline-flex items-center justify-center gap-1.5 rounded-[8px] bg-[#F4F4F4] px-4 py-1.5 text-[12.5px] font-medium text-[#0E0E0E] transition-colors hover:bg-white disabled:opacity-40"
             >
               {busySlug === '__connect_key__' && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
               <span>Connect Composio</span>
@@ -284,133 +427,174 @@ export function ComposioCatalogSection({ searchQuery }: ComposioCatalogSectionPr
           </form>
         </div>
       ) : (
-        <div className="space-y-2">
-          <p className="text-[11.5px] text-[#7A7A7A]">
-            Synced as global MCP <code className="text-[#A8A8A8]">{status.mcpKey}</code>.
-            Google Workspace, Notion, Cloudflare, and ClickUp are excluded since they are available
-            natively above.
-          </p>
-
-          {/* Category Filter Pills */}
+        <div className="space-y-5">
+          {/* Clean GrokBot-style single-row category pill bar */}
           {toolkits.length > 0 && (
-            <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+            <div className="flex flex-wrap items-center gap-1.5">
               <button
                 type="button"
                 onClick={() => setSelectedCategory('all')}
-                className={`rounded-full px-2.5 py-1 font-mono-tabular text-[10.5px] transition-colors ${
+                className={`rounded-full px-3.5 py-1.5 text-[12.5px] font-medium transition-colors ${
                   selectedCategory === 'all'
-                    ? 'bg-[#0099FF] text-white'
-                    : 'border border-[rgba(255,255,255,0.08)] bg-[#121212] text-[#9A9A9A] hover:bg-[#1B1B1B] hover:text-[#E8E8E8]'
+                    ? 'bg-[#F4F4F4] text-[#0E0E0E]'
+                    : 'bg-[#191919] text-[#A8A8A8] hover:bg-[#242424] hover:text-[#F4F4F4]'
                 }`}
               >
-                All ({toolkits.length})
+                All
               </button>
-              {status.connectedCount > 0 && (
+
+              {primaryPills.map((cat) => (
                 <button
+                  key={cat}
                   type="button"
-                  onClick={() => setSelectedCategory('connected')}
-                  className={`rounded-full px-2.5 py-1 font-mono-tabular text-[10.5px] transition-colors ${
-                    selectedCategory === 'connected'
-                      ? 'bg-[#5FA777] text-white'
-                      : 'border border-[rgba(95,167,119,0.28)] bg-[rgba(95,167,119,0.08)] text-[#8AC99E] hover:bg-[rgba(95,167,119,0.16)]'
+                  onClick={() => setSelectedCategory(cat)}
+                  className={`rounded-full px-3.5 py-1.5 text-[12.5px] font-medium transition-colors ${
+                    selectedCategory === cat
+                      ? 'bg-[#F4F4F4] text-[#0E0E0E]'
+                      : 'bg-[#191919] text-[#A8A8A8] hover:bg-[#242424] hover:text-[#F4F4F4]'
                   }`}
                 >
-                  Connected ({status.connectedCount})
-                </button>
-              )}
-              {categories.map((cat) => (
-                <button
-                  key={cat.name}
-                  type="button"
-                  onClick={() => setSelectedCategory(cat.name)}
-                  className={`rounded-full px-2.5 py-1 font-mono-tabular text-[10.5px] transition-colors ${
-                    selectedCategory === cat.name
-                      ? 'bg-[#0099FF] text-white'
-                      : 'border border-[rgba(255,255,255,0.08)] bg-[#121212] text-[#9A9A9A] hover:bg-[#1B1B1B] hover:text-[#E8E8E8]'
-                  }`}
-                >
-                  {cat.name} ({cat.count})
+                  {cat}
                 </button>
               ))}
+
+              {(overflowPills.length > 0 || status.connectedCount > 0) && (
+                <div className="relative" ref={moreMenuRef}>
+                  <button
+                    type="button"
+                    onClick={() => setMoreOpen((v) => !v)}
+                    className={`inline-flex items-center gap-1 rounded-full px-3.5 py-1.5 text-[12.5px] font-medium transition-colors ${
+                      isOverflowSelected
+                        ? 'bg-[#F4F4F4] text-[#0E0E0E]'
+                        : 'bg-[#191919] text-[#A8A8A8] hover:bg-[#242424] hover:text-[#F4F4F4]'
+                    }`}
+                  >
+                    <span>
+                      {selectedCategory === 'connected'
+                        ? 'Connected'
+                        : overflowPills.includes(selectedCategory)
+                          ? selectedCategory
+                          : 'More'}
+                    </span>
+                    <ChevronDown className="h-3.5 w-3.5" strokeWidth={1.8} />
+                  </button>
+
+                  {moreOpen && (
+                    <div className="absolute left-0 top-full z-30 mt-1.5 min-w-[170px] rounded-[12px] border border-white/10 bg-[#181818] p-1 shadow-2xl">
+                      {status.connectedCount > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSelectedCategory('connected');
+                            setMoreOpen(false);
+                          }}
+                          className={`flex w-full items-center justify-between rounded-[8px] px-3 py-1.5 text-left text-[12.5px] transition-colors ${
+                            selectedCategory === 'connected'
+                              ? 'bg-white/10 text-white'
+                              : 'text-[#C8C8C8] hover:bg-white/[0.06] hover:text-white'
+                          }`}
+                        >
+                          <span>Connected</span>
+                          <span className="font-mono-tabular text-[11px] text-[#8AC99E]">
+                            {status.connectedCount}
+                          </span>
+                        </button>
+                      )}
+                      {overflowPills.map((cat) => (
+                        <button
+                          key={cat}
+                          type="button"
+                          onClick={() => {
+                            setSelectedCategory(cat);
+                            setMoreOpen(false);
+                          }}
+                          className={`flex w-full items-center rounded-[8px] px-3 py-1.5 text-left text-[12.5px] transition-colors ${
+                            selectedCategory === cat
+                              ? 'bg-white/10 text-white'
+                              : 'text-[#C8C8C8] hover:bg-white/[0.06] hover:text-white'
+                          }`}
+                        >
+                          {cat}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
             </div>
           )}
 
           {loading && toolkits.length === 0 ? (
-            <div className="flex items-center gap-2 rounded-[6px] border border-[rgba(255,255,255,0.06)] bg-[#0E0E0E] px-3.5 py-3 text-[12px] text-[#8A8A8A]">
-              <Loader2 className="h-3.5 w-3.5 animate-spin text-[#7CC8FF]" />
-              <span>Loading Composio catalog…</span>
+            <div className="flex items-center gap-2 py-4 text-[12.5px] text-[#8A8A8A]">
+              <Loader2 className="h-4 w-4 animate-spin text-[#7CC8FF]" />
+              <span>Loading app catalog…</span>
             </div>
           ) : groupedToolkits.length === 0 ? (
-            <div className="rounded-[6px] border border-[rgba(255,255,255,0.06)] bg-[#0E0E0E] px-3.5 py-3 text-[12px] text-[#7A7A7A]">
-              No Composio apps match this filter.
+            <div className="rounded-[10px] border border-white/[0.06] bg-[#101010] px-4 py-3 text-[12.5px] text-[#7A7A7A]">
+              No apps match your current filter.
             </div>
           ) : (
-            <div className="space-y-3.5 pt-1">
-              {groupedToolkits.map(([categoryName, items]) => (
-                <div key={categoryName} className="space-y-1.5">
-                  <div className="font-mono-tabular text-[10px] uppercase tracking-[0.08em] text-[#5C5C5C]">
-                    {categoryName}
+            <div className="space-y-6">
+              {/* Recommended for you — shown in default "All" overview */}
+              {selectedCategory === 'all' && !isSearching && recommendedToolkits.length > 0 && (
+                <div className="space-y-2.5">
+                  <div className="flex items-center justify-between">
+                    <h3 className="text-[14px] font-semibold text-[#F4F4F4]">
+                      Recommended for you
+                    </h3>
                   </div>
-                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                    {items.map((tk) => {
-                      const isBusy = busySlug === tk.slug;
-                      return (
-                        <div
-                          key={tk.slug}
-                          className="flex items-start justify-between gap-3 rounded-[6px] border border-[rgba(255,255,255,0.08)] bg-[#0E0E0E] p-3"
-                        >
-                          <div className="min-w-0 flex-1">
-                            <div className="flex flex-wrap items-center gap-1.5">
-                              <span className="text-[13px] font-medium text-[#F4F4F4]">
-                                {tk.name}
-                              </span>
-                              <span className="font-mono-tabular text-[10.5px] text-[#5C5C5C]">
-                                {tk.slug}
-                              </span>
-                            </div>
-                            <p className="mt-1 line-clamp-2 text-[12px] leading-[1.45] text-[#8A8A8A]">
-                              {tk.description}
-                            </p>
-                          </div>
-
-                          {tk.connected ? (
-                            <div className="flex shrink-0 flex-col items-end gap-1">
-                              <span className="inline-flex items-center gap-1 rounded-[5px] border border-[rgba(95,167,119,0.3)] bg-[rgba(95,167,119,0.1)] px-2 py-1 font-mono-tabular text-[10.5px] text-[#8AC99E]">
-                                <Check className="h-3 w-3" strokeWidth={1.8} />
-                                <span>Connected</span>
-                              </span>
-                              {tk.connectedAccountId && (
-                                <button
-                                  type="button"
-                                  disabled={busySlug !== null}
-                                  onClick={() => void handleDisconnectToolkit(tk)}
-                                  className="font-mono-tabular text-[10px] text-[#8A8A8A] hover:text-[#E68A87] disabled:opacity-40"
-                                >
-                                  {isBusy ? 'Disconnecting…' : 'Disconnect'}
-                                </button>
-                              )}
-                            </div>
-                          ) : (
-                            <button
-                              type="button"
-                              disabled={busySlug !== null}
-                              onClick={() => void handleConnectToolkit(tk)}
-                              className="inline-flex shrink-0 items-center gap-1 rounded-[5px] border border-[rgba(0,153,255,0.45)] bg-[rgba(0,153,255,0.14)] px-2.5 py-1 font-mono-tabular text-[11px] text-[#5CC2FF] transition-colors hover:bg-[#0099FF] hover:text-white disabled:opacity-40"
-                            >
-                              {isBusy ? (
-                                <Loader2 className="h-3 w-3 animate-spin" />
-                              ) : (
-                                <Link2 className="h-3 w-3" strokeWidth={1.75} />
-                              )}
-                              <span>Connect</span>
-                            </button>
-                          )}
-                        </div>
-                      );
-                    })}
+                  <div className="grid grid-cols-1 gap-x-6 gap-y-1 sm:grid-cols-2">
+                    {recommendedToolkits.map((tk) => (
+                      <ToolkitRow
+                        key={`rec-${tk.slug}`}
+                        toolkit={tk}
+                        isBusy={busySlug === tk.slug}
+                        disabled={busySlug !== null}
+                        onConnect={(item) => void handleConnectToolkit(item)}
+                        onDisconnect={(item) => void handleDisconnectToolkit(item)}
+                      />
+                    ))}
                   </div>
                 </div>
-              ))}
+              )}
+
+              {/* Categorized sections */}
+              {groupedToolkits.map(([categoryName, items]) => {
+                const isOverview = selectedCategory === 'all' && !isSearching;
+                const visibleItems = isOverview ? items.slice(0, 6) : items;
+                const hasMore = isOverview && items.length > visibleItems.length;
+
+                return (
+                  <div key={categoryName} className="space-y-2.5">
+                    <div className="flex items-center justify-between">
+                      <h3 className="text-[14px] font-semibold text-[#F4F4F4]">
+                        {categoryName}
+                      </h3>
+                      {isOverview && (
+                        <button
+                          type="button"
+                          onClick={() => setSelectedCategory(categoryName)}
+                          className="text-[12px] font-medium text-[#8E8E8E] transition-colors hover:text-[#F4F4F4]"
+                        >
+                          {hasMore ? `View all (${items.length})` : 'View all'}
+                        </button>
+                      )}
+                    </div>
+                    <div className="grid grid-cols-1 gap-x-6 gap-y-1 sm:grid-cols-2">
+                      {visibleItems.map((tk) => (
+                        <ToolkitRow
+                          key={tk.slug}
+                          toolkit={tk}
+                          isBusy={busySlug === tk.slug}
+                          disabled={busySlug !== null}
+                          onConnect={(item) => void handleConnectToolkit(item)}
+                          onDisconnect={(item) => void handleDisconnectToolkit(item)}
+                        />
+                      ))}
+                    </div>
+                  </div>
+                );
+              })}
             </div>
           )}
         </div>

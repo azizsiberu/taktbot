@@ -56,6 +56,42 @@ export function isExcludedNativeSlug(slug: string): boolean {
   return EXCLUDED_NATIVE_AGY_SLUGS.has(norm) || EXCLUDED_NATIVE_AGY_SLUGS.has(compact);
 }
 
+export function normalizeComposioCategory(raw?: string | null, slug?: string): string {
+  const s = (slug ?? '').trim().toLowerCase();
+  if (['instagram', 'tiktok', 'youtube', 'threads', 'twitter', 'linkedin', 'facebook', 'pinterest', 'reddit', 'bluesky'].includes(s)) {
+    return 'Social media';
+  }
+  if (['figma', 'canva', 'dribbble', 'cloudinary', 'elevenlabs', 'loom', 'mux'].includes(s)) {
+    return 'Design & media';
+  }
+  if (['github', 'gitlab', 'supabase', 'sentry', 'vercel', 'linear', 'datadog', 'neon', 'docker'].includes(s)) {
+    return 'Developer tools';
+  }
+  if (['slack', 'discord', 'telegram', 'whatsapp', 'zoom', 'intercom', 'zendesk'].includes(s)) {
+    return 'Communication';
+  }
+
+  const c = (raw ?? '').trim().toLowerCase();
+  if (!c) return 'Productivity';
+  if (c.includes('social')) return 'Social media';
+  if (c.includes('design') || c.includes('image') || c.includes('video') || c.includes('audio') || c.includes('media')) {
+    return 'Design & media';
+  }
+  if (c.includes('develop') || c.includes('database') || c.includes('code') || c.includes('git') || c.includes('devops') || c.includes('scraping') || c.includes('browser')) {
+    return 'Developer tools';
+  }
+  if (c.includes('chat') || c.includes('communicat') || c.includes('email') || c.includes('messag')) {
+    return 'Communication';
+  }
+  if (c.includes('crm') || c.includes('sales') || c.includes('market') || c.includes('payment') || c.includes('ecommerce') || c.includes('finance') || c.includes('business') || c.includes('signature')) {
+    return 'CRM & business';
+  }
+  if (c.includes('ai') || c.includes('artificial') || c.includes('analytics') || c.includes('search') || c.includes('research') || c.includes('data')) {
+    return 'AI & data';
+  }
+  return 'Productivity';
+}
+
 const CURATED_TOOLKITS: Array<{
   slug: string;
   name: string;
@@ -63,118 +99,118 @@ const CURATED_TOOLKITS: Array<{
   category: string;
 }> = [
   {
+    slug: 'figma',
+    name: 'Figma',
+    description: 'Read designs, frames, styles, and assets from Figma files',
+    category: 'Design & media',
+  },
+  {
     slug: 'instagram',
     name: 'Instagram',
-    description: 'Publish photos, carousels, and Reels, fetch insights, and manage comments or DMs.',
-    category: 'Social Media',
+    description: 'Publish posts & Reels, read insights, and manage comments',
+    category: 'Social media',
   },
   {
     slug: 'tiktok',
     name: 'TikTok',
-    description: 'Upload and publish videos or photos, check publish status, and view creator stats.',
-    category: 'Social Media',
-  },
-  {
-    slug: 'youtube',
-    name: 'YouTube',
-    description: 'Upload and manage videos, playlists, comments, and channel analytics.',
-    category: 'Social Media',
-  },
-  {
-    slug: 'threads',
-    name: 'Threads',
-    description: 'Publish posts, monitor discussions, and manage replies on Meta Threads.',
-    category: 'Social Media',
-  },
-  {
-    slug: 'twitter',
-    name: 'X (Twitter)',
-    description: 'Post updates, read timelines, search tweets, and manage DMs or bookmarks on X.',
-    category: 'Social Media',
-  },
-  {
-    slug: 'linkedin',
-    name: 'LinkedIn',
-    description: 'Draft and publish posts and inspect LinkedIn profile activity.',
-    category: 'Social Media',
-  },
-  {
-    slug: 'figma',
-    name: 'Figma',
-    description: 'Read designs, frames, comments, styles, and export assets from Figma files.',
-    category: 'Design & Creative',
+    description: 'Upload and publish videos, check status, and view stats',
+    category: 'Social media',
   },
   {
     slug: 'github',
     name: 'GitHub',
-    description: 'Manage repositories, issues, pull requests, branches, and GitHub Actions.',
-    category: 'Developer & Cloud',
-  },
-  {
-    slug: 'supabase',
-    name: 'Supabase',
-    description: 'Inspect databases, run queries, and manage Supabase projects.',
-    category: 'Developer & Cloud',
-  },
-  {
-    slug: 'sentry',
-    name: 'Sentry',
-    description: 'Inspect production errors, stack traces, and issue status in Sentry.',
-    category: 'Developer & Cloud',
+    description: 'Manage repositories, issues, pull requests, and Actions',
+    category: 'Developer tools',
   },
   {
     slug: 'slack',
     name: 'Slack',
-    description: 'Send messages, read channels, search threads, and manage Slack workspaces.',
+    description: 'Send messages, read channels, and search threads',
     category: 'Communication',
   },
   {
-    slug: 'discord',
-    name: 'Discord',
-    description: 'Send messages, read server channels, and manage Discord communities.',
-    category: 'Communication',
+    slug: 'youtube',
+    name: 'YouTube',
+    description: 'Manage videos, playlists, comments, and channel analytics',
+    category: 'Social media',
+  },
+  {
+    slug: 'threads',
+    name: 'Threads',
+    description: 'Publish posts, monitor discussions, and manage replies',
+    category: 'Social media',
+  },
+  {
+    slug: 'twitter',
+    name: 'X (Twitter)',
+    description: 'Post updates, read timelines, search tweets, and manage DMs',
+    category: 'Social media',
+  },
+  {
+    slug: 'linkedin',
+    name: 'LinkedIn',
+    description: 'Draft and publish posts and track profile activity',
+    category: 'Social media',
+  },
+  {
+    slug: 'supabase',
+    name: 'Supabase',
+    description: 'Inspect databases, run queries, and manage projects',
+    category: 'Developer tools',
+  },
+  {
+    slug: 'sentry',
+    name: 'Sentry',
+    description: 'Inspect production errors, stack traces, and issues',
+    category: 'Developer tools',
   },
   {
     slug: 'linear',
     name: 'Linear',
-    description: 'Create and update issues, cycles, projects, and triage engineering tasks.',
-    category: 'Productivity',
+    description: 'Create and update issues, cycles, and projects',
+    category: 'Developer tools',
+  },
+  {
+    slug: 'discord',
+    name: 'Discord',
+    description: 'Send messages, read channels, and manage servers',
+    category: 'Communication',
   },
   {
     slug: 'jira',
     name: 'Jira',
-    description: 'Track tickets, sprints, boards, and issue workflows in Atlassian Jira.',
+    description: 'Track tickets, sprints, boards, and issue workflows',
     category: 'Productivity',
   },
   {
     slug: 'trello',
     name: 'Trello',
-    description: 'Manage Trello boards, lists, cards, checklists, and labels.',
+    description: 'Manage boards, lists, cards, checklists, and labels',
     category: 'Productivity',
   },
   {
     slug: 'airtable',
     name: 'Airtable',
-    description: 'Query, create, and update bases, tables, and structured records.',
+    description: 'Query, create, and update bases, tables, and records',
     category: 'Productivity',
   },
   {
     slug: 'asana',
     name: 'Asana',
-    description: 'Organize projects, tasks, sections, and team deliverables in Asana.',
+    description: 'Organize projects, tasks, sections, and deliverables',
     category: 'Productivity',
   },
   {
     slug: 'hubspot',
     name: 'HubSpot',
-    description: 'Manage CRM contacts, companies, deals, pipelines, and engagements.',
-    category: 'CRM & Business',
+    description: 'Manage CRM contacts, companies, deals, and pipelines',
+    category: 'CRM & business',
   },
   {
     slug: 'stripe',
     name: 'Stripe',
-    description: 'Check customers, invoices, subscriptions, and payment intents.',
-    category: 'CRM & Business',
+    description: 'Check customers, invoices, subscriptions, and payments',
+    category: 'CRM & business',
   },
 ];
 
@@ -509,7 +545,7 @@ export async function getComposioCatalog(
           existing?.description ||
           `Connect ${tk.name || slug} via Composio MCP.`,
         logo: tk.meta?.logo ?? tk.logo ?? existing?.logo ?? null,
-        category: tk.meta?.categories?.[0]?.name ?? existing?.category ?? 'Apps',
+        category: existing?.category ?? normalizeComposioCategory(tk.meta?.categories?.[0]?.name, slug),
         connected: Boolean(connectedAccountId),
         connectedAccountId,
       });
