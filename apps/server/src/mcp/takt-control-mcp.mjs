@@ -14,12 +14,22 @@ const INTERNAL_TOKEN = process.env.TAKT_INTERNAL_TOKEN || '';
 const TOOLS = [
   {
     name: 'takt_delegate_task',
-    description: 'Assign a task to a bot in a separate personal thread, or hand off group work to your own personal chat by targeting yourself. Sends only the brief, never personal history. The final result is automatically reported to this source chat. Use this instead of takt_delegate for personal handoffs.',
+    description: 'Assign a task to a bot in that bot\'s project thread, or hand off group work to your own personal chat by targeting yourself. Sends only the brief, never personal history. The same project reuses the same thread. The final result is automatically reported to this source chat. Use this instead of takt_delegate for personal handoffs.',
     inputSchema: { type: 'object', properties: {
       bot: { type: 'string', description: 'Target bot handle, name or ID; use your own handle to continue in personal chat.' },
       prompt: { type: 'string', description: 'Self-contained task brief, relevant context, references and acceptance criteria.' },
       requestKey: { type: 'string', description: 'Stable unique key for this task. Reuse the same key when retrying to avoid duplicates.' },
+      project: { type: 'string', description: 'Stable project name. Follow-up work for the same project must reuse this name so the existing thread is continued.' },
+      threadId: { type: 'string', description: 'Existing thread id from takt_list_bot_threads. Pass it to continue that thread.' },
+      newThread: { type: 'boolean', description: 'Set true only when the user explicitly wants a new project thread. Otherwise omit it and the latest matching project thread is reused.' },
     }, required: ['bot', 'prompt', 'requestKey'] },
+  },
+  {
+    name: 'takt_list_bot_threads',
+    description: 'List a bot\'s task threads (not the private root chat) so you can continue the same project instead of opening a new thread.',
+    inputSchema: { type: 'object', properties: {
+      bot: { type: 'string', description: 'Bot handle, name or ID.' },
+    }, required: ['bot'] },
   },
   {
     name: 'takt_get_task',
@@ -437,11 +447,36 @@ async function executeTool(name, args = {}) {
       });
     }
 
+    case 'takt_list_bot_threads': {
+      const target = await resolveBotId(args.bot);
+      const { rooms } = await apiFetch('/api/rooms');
+      const threads = (Array.isArray(rooms) ? rooms : []).filter(
+        (room) => room.type === 'direct' && room.defaultBotId === target.id && room.parentRoomId
+      );
+      return {
+        bot: { id: target.id, handle: target.handle, name: target.name },
+        threads: threads.map((room) => ({
+          id: room.id,
+          title: room.title,
+          projectKey: room.projectKey ?? null,
+          updatedAt: room.updatedAt,
+        })),
+      };
+    }
+
     case 'takt_delegate_task': {
       const target = await resolveBotId(args.bot);
       return await apiFetch(`/api/rooms/${encodeURIComponent(process.env.TAKT_ROOM_ID || '')}/tasks`, {
-        method: 'POST', body: JSON.stringify({ runId: process.env.TAKT_RUN_ID,
-          token: process.env.TAKT_TASK_TOKEN, targetBotId: target.id, prompt: args.prompt, requestKey: args.requestKey }),
+        method: 'POST', body: JSON.stringify({
+          runId: process.env.TAKT_RUN_ID,
+          token: process.env.TAKT_TASK_TOKEN,
+          targetBotId: target.id,
+          prompt: args.prompt,
+          requestKey: args.requestKey,
+          ...(typeof args.project === 'string' && args.project.trim() ? { project: args.project } : {}),
+          ...(typeof args.threadId === 'string' && args.threadId.trim() ? { threadId: args.threadId } : {}),
+          ...(args.newThread === true ? { newThread: true } : {}),
+        }),
       });
     }
 
@@ -591,6 +626,7 @@ rl.on('line', async (line) => {
   const TASK_ONLY_TOOLS = [
     'takt_list_bots',
     'takt_delegate_task',
+    'takt_list_bot_threads',
     'takt_get_task',
     'takt_steer_task',
     'takt_cancel_task',

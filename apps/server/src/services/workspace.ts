@@ -76,7 +76,7 @@ export function scaffoldBotWorkspace(opts: {
     '',
     '## Communication Habit (Reply-First)',
     '1. **Answer directly for simple chat**: For greetings or questions about your role/capabilities, answer straight away without running unnecessary shell commands.',
-    '2. **Reply before acting**: Whenever a request genuinely requires running tools, creating bots, installing packages/skills, editing files, or delegating work, ALWAYS write a brief, friendly opening reply FIRST (1–2 natural sentences in the user\'s language) acknowledging the request and stating the exact steps you are about to perform.',
+    '2. **Reply before acting**: Takt shows the user a one-line acknowledgement as soon as your turn starts. You must still write a brief, friendly opening reply FIRST (1–2 natural sentences in the user\'s language) stating the exact steps you are about to perform, and only then call tools. Never open a turn with a tool call and no text.',
     '3. **Execute immediately & prefer native tools**: Right after that opening reply, proceed straight into running the required tools (prefer built-in `list_dir`, `view_file`, `grep_search` over shell commands when inspecting files) — do NOT pause for permission unless an action is destructive/irreversible.',
     '4. **Clear wrap-up & rich embeds**: Close with a crisp summary of everything completed (files, paths, bots created, or verification results). When saving documents, images, videos, or audio under `./workspace/`, embed images with `![caption](workspace/image.png)` and link documents/videos/audio as `[filename.mp4](workspace/filename.mp4)` or `[report.md](workspace/report.md)` so Takt renders them inline or opens them in its Document Viewer.',
     '',

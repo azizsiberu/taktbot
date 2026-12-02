@@ -486,11 +486,14 @@ describe('personal chat isolation and delegation markers', () => {
         }),
       });
       assert.equal(replied.status, 201);
-      const repliedBody = (await replied.json()) as { runs: Array<{ botId: string }> };
-      assert.deepEqual(
-        repliedBody.runs.map((run) => run.botId),
-        [coder.id]
-      );
+      const repliedBody = (await replied.json()) as {
+        runs: Array<{ botId: string }>;
+        userMessage: ApiMessage;
+      };
+      assert.match(repliedBody.userMessage.contentMd, /continue with only you/);
+      // A follow-up while Coder is still running is steered into that run, so the
+      // response may not start a second bubble. It must never start another bot.
+      assert.ok(repliedBody.runs.every((run) => run.botId === coder.id));
 
       const groupRes = await app.request('/api/rooms', {
         method: 'POST',
@@ -533,6 +536,8 @@ describe('personal chat isolation and delegation markers', () => {
         (run) => run.botId
       );
       assert.deepEqual(bothRuns.sort(), [coder.id, ops.id].sort());
+
+      await waitForIdle(runner);
 
       const relaySend = await app.request(`/api/rooms/${group.id}/messages`, {
         method: 'POST',

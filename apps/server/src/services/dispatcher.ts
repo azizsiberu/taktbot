@@ -11,7 +11,7 @@ import type {
 } from '@takt/shared';
 import type { TaktDb } from '../db/index.js';
 import { mapBotRow, mapMessageRow, mapRoomRow } from '../db/index.js';
-import { bots, messages, roomBotSessions, rooms, tasks, type RoomAttachmentRow } from '../db/schema.js';
+import { appMeta, bots, messages, roomBotSessions, rooms, tasks, type RoomAttachmentRow } from '../db/schema.js';
 import { botMayReplyInRoom, personalRoomBotId, roomAllowsAutoRelay } from './room-policy.js';
 import type { AgyRunner } from '../runner/agy-runner.js';
 import type { SessionQueue } from '../runner/queue.js';
@@ -25,6 +25,31 @@ import {
 import { buildPluginAuthRuntimeHint, getPluginRuntimeEnv } from './plugin-connections.js';
 import { listSecrets, resolveSecretsForBot } from './secrets.js';
 import { inspectBotWorkspace } from './workspace.js';
+import { continuationPrompt, steerPromptAddition, steerVisibleNote } from './live-steer.js';
+import { buildOpeningAck } from './reply-first.js';
+import {
+  selectDelegationThread,
+  type DelegationThreadCandidate,
+} from './task-threads.js';
+
+interface LiveRun {
+  runId: string;
+  sessionKey: string;
+  roomId: string;
+  botId: string;
+  messageId: string;
+  /** Follow-ups that arrived after the process started and still need a continuation turn. */
+  steers: string[];
+  /** Visible one-liners already written into the running bubble. */
+  notes: string[];
+  prompt: string;
+  /** True only while `runner.run` is in progress. Before that, steers fold into `prompt`. */
+  started: boolean;
+  hintApplied: boolean;
+  pluginHint: string;
+  conversationId: string | null;
+  producedTexts: string[];
+}
 
 export function stripMarkdownCode(text: string): string {
   // Remove fenced code blocks and inline code spans so code examples don't trigger accidental bot relays
@@ -153,6 +178,10 @@ export class MessageDispatcher {
   >();
   private readonly canceledQueuedRuns = new Set<string>();
   private readonly steeredMessageIds = new Set<string>();
+  private readonly userCanceledRunIds = new Set<string>();
+  private readonly liveRuns = new Map<string, LiveRun>();
+  /** Earliest unfinished run for a room+bot. User follow-ups steer this run instead of queueing. */
+  private readonly sessionLiveRun = new Map<string, string>();
 
   constructor(deps: DispatcherDeps) {
     this.db = deps.db;
@@ -221,6 +250,10 @@ export class MessageDispatcher {
    * Cancel an active, queued, or orphaned run cleanly so the UI never stays stuck loading.
    */
   cancelRun(runId: string): boolean {
+    this.userCanceledRunIds.add(runId);
+    const live = this.liveRuns.get(runId);
+    if (live) live.steers.length = 0;
+
     if (this.runner.cancel(runId)) {
       return true;
     }
@@ -365,12 +398,12 @@ export class MessageDispatcher {
     const identityLine = identityParts.join(' ');
 
     const replyFirstHabit =
-      '[Takt Habit — Reply-First: For simple questions about your role or casual chat, answer directly without running unnecessary tools. Whenever a task DOES require running tools/commands/edits/installs, ALWAYS write a brief, friendly 1–2 sentence opening reply FIRST explaining the steps you are about to do, then immediately execute the tools and close with a clear summary. Prefer built-in file tools (list_dir, view_file, grep_search) over shell commands for reading workspace files.]';
+      '[Takt Habit — Reply-First: Takt already shows the user a one-line acknowledgement the moment your turn starts. You must still write your own brief 1–2 sentence plan in plain text BEFORE the first tool call, then run the tools and close with a summary. Never begin a turn with a tool call and no text. For simple questions about your role or casual chat, answer directly without tools. Prefer built-in file tools (list_dir, view_file, grep_search) over shell commands for reading workspace files.]';
 
     const secretVaultHabit =
       '[Takt Habit — Secret Vault: NEVER ask the user to paste API keys, tokens, or passwords directly in chat. Check `takt_list_secrets` first; if missing, call `takt_request_secret` (with env variable name, short title, and placeholder like `sk-...`) to open a masked secret card in chat. Takt saves it outside your workspace and returns only `{ status, name, filePath }` — read it from `filePath` directly in commands without ever printing, logging, writing it to workspace files, or putting it in chat. If `skipped`, do not insist.]';
 
-    const taskHabit = '[Takt Task Handoff: Use takt_delegate_task to assign work to a specialist or continue group work in your own personal chat (target yourself). Supply a self-contained brief with relevant decisions, references and acceptance criteria; never copy unrelated private history. Each task gets a separate personal thread and automatically reports the final result to this source chat. Only the destination bot works in that thread. Do not claim personal handoff is impossible. Use a stable requestKey for retries. Use takt_get_task to check status, takt_steer_task to revise active tasks without starting over, and takt_cancel_task to stop them.]';
+    const taskHabit = '[Takt Task Handoff: Use takt_delegate_task to assign work to a specialist or continue group work in your own personal chat (target yourself). Supply a self-contained brief with relevant decisions, references and acceptance criteria; never copy unrelated private history. Continue the existing thread for the same project: pass the same project name, or threadId from takt_list_bot_threads. Pass newThread:true only when the user wants a separate project. The result is reported back to this chat. Only the destination bot works in that thread. Do not claim personal handoff is impossible. Use a stable requestKey for retries. Use takt_get_task to check status, takt_steer_task to revise active tasks without starting over, and takt_cancel_task to stop them.]';
 
     const backgroundJobHabit =
       '[Takt Habit — Background Jobs & Concurrent Chat: For heavy/long shell commands (ffmpeg, Remotion/video render, Whisper, large builds, >1-2 min scripts), run them via `takt_start_job(label, command)` instead of blocking the turn so they never hit print timeout. Reply briefly that it is running in the background; Takt will automatically wake you ONCE when it finishes or fails so you can deliver the final report. If the user sends a follow-up message while a background job or delegated task is active: (1) if it is a different topic, answer directly without disturbing active work; (2) if it is a revision/addition, use `takt_steer_task`, `takt_update_job_followup`, or cancel+restart the job if input params changed; (3) if the user asks to stop/cancel, call `takt_cancel_job` or `takt_cancel_task` and confirm.]';
@@ -576,6 +609,81 @@ export class MessageDispatcher {
     }
   }
 
+  private liveRunForSession(sessionKey: string): LiveRun | null {
+    const runId = this.sessionLiveRun.get(sessionKey);
+    if (!runId) return null;
+    return this.liveRuns.get(runId) ?? null;
+  }
+
+  private registerLiveRun(live: LiveRun): void {
+    this.liveRuns.set(live.runId, live);
+    if (!this.sessionLiveRun.has(live.sessionKey)) {
+      this.sessionLiveRun.set(live.sessionKey, live.runId);
+    }
+  }
+
+  private releaseLiveRun(live: LiveRun): void {
+    this.liveRuns.delete(live.runId);
+    if (this.sessionLiveRun.get(live.sessionKey) !== live.runId) return;
+    const next = [...this.liveRuns.values()].find((candidate) => candidate.sessionKey === live.sessionKey);
+    if (next) this.sessionLiveRun.set(live.sessionKey, next.runId);
+    else this.sessionLiveRun.delete(live.sessionKey);
+  }
+
+  /**
+   * Deliver a user follow-up into the run that is already queued or executing.
+   * Does not create another bot bubble, so the chat cannot sit on "Queued…"
+   * until the current process exits.
+   */
+  private injectUserSteer(sessionKey: string, text: string): boolean {
+    const live = this.liveRunForSession(sessionKey);
+    if (!live || this.userCanceledRunIds.has(live.runId)) return false;
+    const clean = text.trim();
+    if (!clean) return false;
+
+    this.appendLiveNote(live, steerVisibleNote(clean));
+    if (!live.started) {
+      live.prompt += steerPromptAddition(clean);
+      return true;
+    }
+    live.steers.push(clean);
+    this.runner.cancel(live.runId);
+    return true;
+  }
+
+  private appendLiveNote(live: LiveRun, note: string): void {
+    live.notes.push(note);
+    const row = this.db.select().from(messages).where(eq(messages.id, live.messageId)).get();
+    if (!row) return;
+    const current = mapMessageRow(row);
+    const contentMd = current.contentMd.trim() ? `${current.contentMd.trim()}\n\n${note}` : note;
+    const segments = [
+      ...current.segments,
+      {
+        id: `text_steer_${live.notes.length}`,
+        kind: 'text' as const,
+        stepIndex: 50_000 + live.notes.length,
+        contentMd: note,
+      },
+    ];
+    this.db
+      .update(messages)
+      .set({ contentMd, segmentsJson: JSON.stringify(segments) })
+      .where(eq(messages.id, live.messageId))
+      .run();
+
+    const now = new Date().toISOString();
+    this.streamHub.publish(live.runId, {
+      type: 'message.delta',
+      runId: live.runId,
+      roomId: live.roomId,
+      messageId: live.messageId,
+      stepIndex: 50_000 + live.notes.length,
+      delta: `${note}\n\n`,
+      timestamp: now,
+    });
+  }
+
   private scheduleBotRun(opts: {
     room: Room;
     bot: Bot;
@@ -597,6 +705,10 @@ export class MessageDispatcher {
     const runId = `run_${crypto.randomUUID()}`;
     const botMsgId = `msg_${crypto.randomUUID()}`;
     const delegation = opts.delegation ?? null;
+    const openingAck = buildOpeningAck(opts.promptText, opts.triggeredByBot?.name ?? null);
+    const openingSegments = [
+      { id: 'text_ack', kind: 'text' as const, stepIndex: 0, contentMd: openingAck },
+    ];
 
     this.db
       .insert(messages)
@@ -609,10 +721,10 @@ export class MessageDispatcher {
         triggeredByBotId: opts.triggeredByBot?.id ?? null,
         relayHop: opts.relayHop,
         ...delegationColumns(delegation),
-        contentMd: '',
+        contentMd: openingAck,
         thoughts: null,
         tracesJson: '[]',
-        segmentsJson: '[]',
+        segmentsJson: JSON.stringify(openingSegments),
         usageJson: null,
         durationSeconds: null,
         status: 'queued',
@@ -632,10 +744,10 @@ export class MessageDispatcher {
       triggeredByBotId: opts.triggeredByBot?.id ?? null,
       relayHop: opts.relayHop,
       delegation,
-      contentMd: '',
+      contentMd: openingAck,
       thoughts: null,
       traces: [],
-      segments: [],
+      segments: openingSegments,
       usage: null,
       durationSeconds: null,
       status: 'queued',
@@ -682,9 +794,26 @@ export class MessageDispatcher {
       messageId: botMsgId,
     });
 
+    const live: LiveRun = {
+      runId,
+      sessionKey,
+      roomId: opts.room.id,
+      botId: opts.bot.id,
+      messageId: botMsgId,
+      steers: [],
+      notes: [openingAck],
+      prompt: promptForBot,
+      started: false,
+      hintApplied: false,
+      pluginHint: '',
+      conversationId: null,
+      producedTexts: [],
+    };
+    this.registerLiveRun(live);
+
     void this.queue.enqueue(sessionKey, async () => {
       try {
-        if (this.canceledQueuedRuns.has(runId)) {
+        if (this.canceledQueuedRuns.has(runId) || this.userCanceledRunIds.has(runId)) {
           this.db
             .update(messages)
             .set({ status: 'canceled' })
@@ -717,11 +846,14 @@ export class MessageDispatcher {
           ? resolveSecretsForBot(this.db, this.sessionSecret, opts.bot.id)
           : {};
         const pluginAuthHint = buildPluginAuthRuntimeHint(pluginRuntimeEnv);
-        const finalPromptForBot = pluginAuthHint
-          ? `${pluginAuthHint}\n\n${promptForBot}`
-          : promptForBot;
+        live.pluginHint = pluginAuthHint ?? '';
+        if (pluginAuthHint && !live.hintApplied) {
+          live.prompt = `${pluginAuthHint}\n\n${live.prompt}`;
+          live.hintApplied = true;
+        }
+        live.conversationId = sessionRow?.agyConversationId ?? null;
 
-        if (this.canceledQueuedRuns.has(runId)) {
+        if (this.canceledQueuedRuns.has(runId) || this.userCanceledRunIds.has(runId)) {
           this.db
             .update(messages)
             .set({ status: 'canceled' })
@@ -730,50 +862,106 @@ export class MessageDispatcher {
           return;
         }
 
-        let terminalEvent: TaktSseEvent | null = null;
-        const result = await this.runner.run({
-          runId,
-          roomId: opts.room.id,
-          messageId: botMsgId,
-          bot: opts.bot,
-          prompt: finalPromptForBot,
-          conversationId: sessionRow?.agyConversationId ?? null,
-          printTimeout: this.printTimeout,
-          extraEnv: {
-            ...secretEnv,
-            ...pluginRuntimeEnv,
-            TAKT_BOT_ID: opts.bot.id,
-            TAKT_ROOM_ID: opts.room.id,
-            TAKT_RUN_ID: runId,
-            TAKT_TASK_TOKEN: this.taskToken(runId),
-          },
-          onEvent: (event) => {
-            if (event.type === 'run.init' && event.conversationId) {
-              this.upsertSession(opts.room.id, opts.bot.id, event.conversationId);
-            }
-            if (event.type === 'run.done' || event.type === 'run.error') {
-              terminalEvent = event;
-              return;
-            }
-            this.streamHub.publish(runId, event);
-          },
-        });
+        const runEnv = {
+          ...secretEnv,
+          ...pluginRuntimeEnv,
+          TAKT_BOT_ID: opts.bot.id,
+          TAKT_ROOM_ID: opts.room.id,
+          TAKT_RUN_ID: runId,
+          TAKT_TASK_TOKEN: this.taskToken(runId),
+        };
 
-        if (result.conversationId) {
-          this.upsertSession(opts.room.id, opts.bot.id, result.conversationId);
+        let terminalEvent: TaktSseEvent | null = null;
+        let result: Awaited<ReturnType<AgyRunner['run']>> | null = null;
+        const mergedTraces: Awaited<ReturnType<AgyRunner['run']>>['traces'] = [];
+        const mergedSegments: Awaited<ReturnType<AgyRunner['run']>>['segments'] = [];
+        let mergedThoughts = '';
+        let mergedDuration = 0;
+        let sawDuration = false;
+
+        while (true) {
+          if (this.canceledQueuedRuns.has(runId) || this.userCanceledRunIds.has(runId)) {
+            this.db
+              .update(messages)
+              .set({ status: 'canceled' })
+              .where(eq(messages.id, botMsgId))
+              .run();
+            result = null;
+            break;
+          }
+
+          live.started = true;
+          const promptNow = live.prompt;
+          let iterationTerminal: TaktSseEvent | null = null;
+          const iteration = await this.runner.run({
+            runId,
+            roomId: opts.room.id,
+            messageId: botMsgId,
+            bot: opts.bot,
+            prompt: promptNow,
+            conversationId: live.conversationId,
+            printTimeout: this.printTimeout,
+            extraEnv: runEnv,
+            onEvent: (event) => {
+              if (event.type === 'run.init' && event.conversationId) {
+                live.conversationId = event.conversationId;
+                this.upsertSession(opts.room.id, opts.bot.id, event.conversationId);
+              }
+              if (event.type === 'run.done' || event.type === 'run.error') {
+                iterationTerminal = event;
+                return;
+              }
+              this.streamHub.publish(runId, event);
+            },
+          });
+          live.started = false;
+          if (iteration.conversationId) {
+            live.conversationId = iteration.conversationId;
+            this.upsertSession(opts.room.id, opts.bot.id, iteration.conversationId);
+          }
+          if (iteration.contentMd.trim()) live.producedTexts.push(iteration.contentMd.trim());
+          if (iteration.thoughts) mergedThoughts = mergedThoughts ? `${mergedThoughts}\n${iteration.thoughts}` : iteration.thoughts;
+          mergedTraces.push(...iteration.traces);
+          mergedSegments.push(...iteration.segments);
+          if (iteration.durationSeconds !== null) {
+            mergedDuration += iteration.durationSeconds;
+            sawDuration = true;
+          }
+
+          const userStopped = this.userCanceledRunIds.has(runId);
+          if (!userStopped && live.steers.length > 0) {
+            const extra = live.steers.splice(0);
+            // Keep the original room, persona, and request, then add the follow-up.
+            live.prompt = `${promptNow}\n\n${continuationPrompt(extra)}`;
+            continue;
+          }
+
+          result = iteration;
+          terminalEvent = iterationTerminal;
+          break;
         }
 
+        if (!result) return;
+
+        const noteBlock = live.notes.join('\n\n');
+        const producedBlock = live.producedTexts.join('\n\n');
+        const contentMd = [noteBlock, producedBlock].filter((part) => part.trim().length > 0).join('\n\n');
+        const noteSegments = live.notes.map((note, index) => ({
+          id: `text_steer_${index + 1}`,
+          kind: 'text' as const,
+          stepIndex: 50_000 + index + 1,
+          contentMd: note,
+        }));
         const finishedAt = new Date().toISOString();
         this.db
           .update(messages)
           .set({
-            contentMd: result.contentMd,
-            thoughts: result.thoughts,
-            tracesJson: JSON.stringify(result.traces),
-            segmentsJson: JSON.stringify(result.segments),
+            contentMd,
+            thoughts: mergedThoughts || null,
+            tracesJson: JSON.stringify(mergedTraces),
+            segmentsJson: JSON.stringify([...noteSegments, ...mergedSegments]),
             usageJson: result.usage ? JSON.stringify(result.usage) : null,
-            durationSeconds:
-              result.durationSeconds !== null ? String(result.durationSeconds) : null,
+            durationSeconds: sawDuration ? String(Number(mergedDuration.toFixed(2))) : null,
             status: result.status,
             errorMessage: result.errorMessage,
             completedAt: result.status === 'canceled' ? null : finishedAt,
@@ -787,22 +975,24 @@ export class MessageDispatcher {
           .where(eq(rooms.id, opts.room.id))
           .run();
 
-        if (terminalEvent) {
-          this.streamHub.publish(runId, {
-            ...(terminalEvent as TaktSseEvent),
-            timestamp: finishedAt,
-          });
+        const publishedTerminal = terminalEvent as TaktSseEvent | null;
+        if (publishedTerminal?.type === 'run.done') {
+          this.streamHub.publish(runId, { ...publishedTerminal, contentMd, timestamp: finishedAt });
+        } else if (publishedTerminal) {
+          this.streamHub.publish(runId, { ...publishedTerminal, timestamp: finishedAt });
         }
 
-        // Bot-to-Bot Auto-Relay: check if this bot explicitly @mentioned another bot in a group room
+        // Bot-to-Bot Auto-Relay: check if this bot explicitly @mentioned another bot in a group room.
+        // Use the model text only — steering notes quote the user and must not trigger a handoff.
+        const relayText = live.producedTexts.join('\n\n');
         const explicitlyHandedOff = this.db.select({ id: tasks.id }).from(tasks).where(eq(tasks.sourceRunId, runId)).get();
-        if (!opts.suppressAutoRelay && !explicitlyHandedOff && result.status === 'done' && result.contentMd.trim().length > 0) {
+        if (!opts.suppressAutoRelay && !explicitlyHandedOff && result.status === 'done' && relayText.trim().length > 0) {
           this.maybeTriggerBotRelay({
             roomId: opts.room.id,
             sourceBot: opts.bot,
             sourceMessageId: botMsgId,
             triggeredByBotId: opts.triggeredByBot?.id ?? null,
-            responseText: result.contentMd,
+            responseText: relayText,
             currentHop: opts.relayHop,
           });
         }
@@ -838,6 +1028,8 @@ export class MessageDispatcher {
         try {
           this.finishTask(botMsgId);
         } finally {
+          this.releaseLiveRun(live);
+          this.userCanceledRunIds.delete(runId);
           this.trackedRuns.delete(runId);
           this.canceledQueuedRuns.delete(runId);
         }
@@ -1007,7 +1199,54 @@ export class MessageDispatcher {
     return message;
   }
 
-  createTask(runId: string, token: string, input: { targetBotId: string; prompt: string; requestKey: string }, sourceRoomId: string) {
+  private threadProjectMetaKey(roomId: string): string {
+    return `thread.project.${roomId}`;
+  }
+
+  private readThreadProject(roomId: string): string | null {
+    const row = this.db.select().from(appMeta).where(eq(appMeta.key, this.threadProjectMetaKey(roomId))).get();
+    return row?.value ?? null;
+  }
+
+  private writeThreadProject(roomId: string, projectKey: string): void {
+    this.db
+      .insert(appMeta)
+      .values({ key: this.threadProjectMetaKey(roomId), value: projectKey })
+      .onConflictDoUpdate({ target: appMeta.key, set: { value: projectKey } })
+      .run();
+  }
+
+  private delegationThreadsFor(targetBotId: string, rootId: string): DelegationThreadCandidate[] {
+    return this.db
+      .select()
+      .from(rooms)
+      .all()
+      .filter(
+        (row) =>
+          row.type === 'direct' && row.parentRoomId === rootId && row.defaultBotId === targetBotId
+      )
+      .map((row) => ({
+        id: row.id,
+        title: row.title,
+        parentRoomId: row.parentRoomId,
+        updatedAt: row.updatedAt,
+        projectKey: this.readThreadProject(row.id),
+      }));
+  }
+
+  createTask(
+    runId: string,
+    token: string,
+    input: {
+      targetBotId: string;
+      prompt: string;
+      requestKey: string;
+      threadId?: string | null;
+      project?: string | null;
+      newThread?: boolean;
+    },
+    sourceRoomId: string
+  ) {
     const caller = this.taskCaller(runId, token);
     if (sourceRoomId !== caller.roomId) throw new Error('Task credential belongs to another chat');
     if (!input.prompt?.trim() || !input.requestKey?.trim() || !input.targetBotId?.trim()) {
@@ -1028,26 +1267,48 @@ export class MessageDispatcher {
     const root = this.db.select().from(rooms).where(eq(rooms.type, 'direct')).all()
       .find((r) => !r.parentRoomId && personalRoomBotId(mapRoomRow(r)) === target.id);
     if (!root) throw new Error('Target bot personal chat was not found');
+    const choice = selectDelegationThread({
+      threads: this.delegationThreadsFor(target.id, root.id),
+      threadId: input.threadId,
+      project: input.project,
+      newThread: input.newThread === true,
+    });
     const id = `task_${crypto.randomUUID()}`;
-    const targetRoomId = `room_${crypto.randomUUID()}`;
+    const reusing = Boolean(choice.reuseId);
+    const targetRoomId = choice.reuseId ?? `room_${crypto.randomUUID()}`;
     const createdAt = new Date().toISOString();
+    const displayProject = input.project?.trim().replace(/\s+/g, ' ').slice(0, 60) || null;
+    const title = displayProject || input.prompt.trim().replace(/\s+/g, ' ').slice(0, 60);
     this.db.transaction(() => {
-      this.db.insert(rooms).values({ id: targetRoomId, title: input.prompt.trim().replace(/\s+/g, ' ').slice(0, 60),
-        type: 'direct', parentRoomId: root.id, defaultBotId: target.id, participantBotIdsJson: JSON.stringify([target.id]),
-        autoRelay: false, maxRelayHops: 0, createdAt, updatedAt: createdAt }).run();
+      if (!reusing) {
+        this.db.insert(rooms).values({ id: targetRoomId, title,
+          type: 'direct', parentRoomId: root.id, defaultBotId: target.id, participantBotIdsJson: JSON.stringify([target.id]),
+          autoRelay: false, maxRelayHops: 0, createdAt, updatedAt: createdAt }).run();
+      } else {
+        this.db.update(rooms).set({
+          updatedAt: createdAt,
+          ...(choice.adoptProject && displayProject ? { title: displayProject } : {}),
+        }).where(eq(rooms.id, targetRoomId)).run();
+      }
       this.db.insert(tasks).values({ id, sourceRoomId: caller.roomId, sourceBotId: source.id,
         sourceRunId: runId, requestKey: input.requestKey, targetRoomId, targetBotId: target.id,
         prompt: input.prompt.trim(), createdAt }).run();
     });
+    if (choice.projectKey && (!reusing || choice.adoptProject)) {
+      this.writeThreadProject(targetRoomId, choice.projectKey);
+    }
     const marker = { sourceBotId: source.id, targetBotId: target.id, targetBotIds: [target.id],
       taskId: id, taskRoomId: targetRoomId, taskStatus: 'queued' as const };
     const sent = this.taskReceipt(caller.roomId, `${input.prompt.trim()}\n\n[Continue in personal chat](/?room=${encodeURIComponent(targetRoomId)})`, { kind: 'sent', ...marker });
     const received = this.taskReceipt(targetRoomId, input.prompt.trim(), { kind: 'task', ...marker });
     this.db.update(tasks).set({ sourceReceiptId: sent.id, targetReceiptId: received.id }).where(eq(tasks.id, id)).run();
     const room = mapRoomRow(this.db.select().from(rooms).where(eq(rooms.id, targetRoomId)).get()!);
-    const run = this.scheduleBotRun({ room, bot: target, promptText:
-      `[Delegated task ${id} from ${source.name}. Work only from the supplied brief. Your final response is reported automatically to the source chat. Do not send a second delegation to report back.]\n${input.prompt.trim()}`,
-      recentMessages: [], botLookup: new Map([[target.id, target], [source.id, source]]),
+    const handoffLead = reusing
+      ? `[Delegated task ${id} from ${source.name}. Continue this existing project thread. Do not start a new project. Apply this follow-up to the work already in this thread. Write a short plan in text before any tool. Your final response is reported automatically to the source chat. Do not send a second delegation to report back.]`
+      : `[Delegated task ${id} from ${source.name}. This is a new project thread. Work from the supplied brief. Write a short plan in text before any tool. Your final response is reported automatically to the source chat. Do not send a second delegation to report back.]`;
+    const run = this.scheduleBotRun({ room, bot: target, promptText: `${handoffLead}\n${input.prompt.trim()}`,
+      recentMessages: reusing ? this.getRecentRoomMessages(targetRoomId) : [],
+      botLookup: new Map([[target.id, target], [source.id, source]]),
       triggeredByBot: source, relayHop: hop, createdAtIso: new Date(Date.now() + 1).toISOString() });
     if (run) this.db.update(tasks).set({ messageId: run.messageId }).where(eq(tasks.id, id)).run();
     return this.db.select().from(tasks).where(eq(tasks.id, id)).get()!;
@@ -1423,8 +1684,19 @@ export class MessageDispatcher {
     });
 
     const runs = targetBots
-      .map((bot, idx) =>
-        this.scheduleBotRun({
+      .map((bot, idx) => {
+        const sessionKey = `${room.id}:${bot.id}`;
+        const steerText =
+          trimmed ||
+          (attachments.length > 0
+            ? `User attached ${attachments.map((item) => item.name).join(', ')}`
+            : '');
+        // A handoff needs its own marked bubble. Only a plain user follow-up
+        // joins the run that is already queued or executing.
+        if (!delegationSource && steerText && this.injectUserSteer(sessionKey, steerText)) {
+          return null;
+        }
+        return this.scheduleBotRun({
           room,
           bot,
           promptText: trimmed,
@@ -1443,8 +1715,8 @@ export class MessageDispatcher {
               }
             : null,
           createdAtIso: new Date(now.getTime() + idx + 1).toISOString(),
-        })
-      )
+        });
+      })
       .filter((run): run is NonNullable<typeof run> => run !== null);
 
     return { userMessage, runs };

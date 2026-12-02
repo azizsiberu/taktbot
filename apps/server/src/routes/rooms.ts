@@ -56,10 +56,14 @@ export function createRoomsRoutes(deps: {
     const roomIds = new Set(roomRows.map((r) => r.id));
 
     const mainThreadOverrides = new Map<string, string>();
+    const projectByRoom = new Map<string, string>();
     const metaRows = deps.db.select().from(appMeta).all();
     for (const m of metaRows) {
       if (m.key.startsWith(MAIN_THREAD_META_PREFIX) && roomIds.has(m.value)) {
         mainThreadOverrides.set(m.key.slice(MAIN_THREAD_META_PREFIX.length), m.value);
+      }
+      if (m.key.startsWith('thread.project.')) {
+        projectByRoom.set(m.key.slice('thread.project.'.length), m.value);
       }
     }
 
@@ -133,6 +137,7 @@ export function createRoomsRoutes(deps: {
         lastMessageAt: lastMsg ? (lastMsg.completedAt ?? lastMsg.createdAt) : null,
         unreadCount: unreadByRoom.get(row.id) ?? 0,
         sessions: sessionsByRoom.get(row.id) ?? [],
+        projectKey: projectByRoom.get(row.id) ?? null,
       };
     });
 
@@ -548,7 +553,14 @@ export function createRoomsRoutes(deps: {
           typeof body.targetBotId !== 'string' || typeof body.prompt !== 'string' || typeof body.requestKey !== 'string') {
         return c.json({ error: 'runId, token, targetBotId, prompt and requestKey are required' }, 400);
       }
-      const task = deps.dispatcher.createTask(body.runId, body.token, body, c.req.param('id'));
+      const task = deps.dispatcher.createTask(body.runId, body.token, {
+        targetBotId: body.targetBotId,
+        prompt: body.prompt,
+        requestKey: body.requestKey,
+        threadId: typeof body.threadId === 'string' ? body.threadId : null,
+        project: typeof body.project === 'string' ? body.project : null,
+        newThread: body.newThread === true,
+      }, c.req.param('id'));
       return c.json({ task }, 201);
     } catch (err) {
       const error = err instanceof Error ? err.message : 'Failed to delegate task';

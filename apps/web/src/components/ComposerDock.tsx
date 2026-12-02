@@ -27,6 +27,7 @@ import type {
   PermissionMode,
   Room,
 } from '@takt/shared';
+import { shouldSubmitFromEnter } from '../lib/composer-keys';
 import { BotAvatar } from './BotAvatar';
 
 function formatBytes(bytes: number): string {
@@ -79,6 +80,13 @@ interface ComposerDockProps {
   onClearExternalDraft?: () => void;
   droppedFiles?: File[] | null;
   onClearDroppedFiles?: () => void;
+  onComposerOverlay?: (id: 'mentions' | 'model-menu' | 'actions', open: boolean) => void;
+  closeMentionTick?: number;
+  openMentionTick?: number;
+  closeModelTick?: number;
+  openModelTick?: number;
+  closeActionsTick?: number;
+  openActionsTick?: number;
 }
 
 const PERMISSION_LABEL: Record<PermissionMode, string> = {
@@ -109,6 +117,13 @@ export function ComposerDock({
   onClearExternalDraft,
   droppedFiles,
   onClearDroppedFiles,
+  onComposerOverlay,
+  closeMentionTick = 0,
+  openMentionTick = 0,
+  closeModelTick = 0,
+  openModelTick = 0,
+  closeActionsTick = 0,
+  openActionsTick = 0,
 }: ComposerDockProps) {
   const [value, setValue] = useState('');
   const [attachments, setAttachments] = useState<MessageAttachment[]>([]);
@@ -116,6 +131,7 @@ export function ComposerDock({
   const [uploadError, setUploadError] = useState<string | null>(null);
   const [dragActive, setDragActive] = useState(false);
   const [mentionIdx, setMentionIdx] = useState(0);
+  const [mentionSuppressed, setMentionSuppressed] = useState(false);
   const [actionsOpen, setActionsOpen] = useState(false);
   const [modelMenuOpen, setModelMenuOpen] = useState(false);
   const [updatingModel, setUpdatingModel] = useState(false);
@@ -229,9 +245,54 @@ export function ComposerDock({
     });
   }, [bots, mentionQuery, room]);
 
+  const showMentions = mentionCandidates.length > 0 && !mentionSuppressed;
+
   useEffect(() => {
     setMentionIdx(0);
+    setMentionSuppressed(false);
   }, [mentionQuery]);
+
+  useEffect(() => {
+    onComposerOverlay?.('mentions', showMentions);
+  }, [showMentions, onComposerOverlay]);
+
+  useEffect(() => {
+    onComposerOverlay?.('model-menu', modelMenuOpen);
+  }, [modelMenuOpen, onComposerOverlay]);
+
+  useEffect(() => {
+    onComposerOverlay?.('actions', actionsOpen);
+  }, [actionsOpen, onComposerOverlay]);
+
+  useEffect(() => {
+    if (!closeMentionTick) return;
+    setMentionSuppressed(true);
+  }, [closeMentionTick]);
+
+  useEffect(() => {
+    if (!openMentionTick) return;
+    setMentionSuppressed(false);
+  }, [openMentionTick]);
+
+  useEffect(() => {
+    if (!closeModelTick) return;
+    setModelMenuOpen(false);
+  }, [closeModelTick]);
+
+  useEffect(() => {
+    if (!openModelTick) return;
+    setModelMenuOpen(true);
+  }, [openModelTick]);
+
+  useEffect(() => {
+    if (!closeActionsTick) return;
+    setActionsOpen(false);
+  }, [closeActionsTick]);
+
+  useEffect(() => {
+    if (!openActionsTick) return;
+    setActionsOpen(true);
+  }, [openActionsTick]);
 
   const insertMention = (bot: Bot) => {
     const replaced = value.replace(/(^|\s)@([a-zA-Z0-9_-]*)$/, `$1${bot.handle} `);
@@ -281,7 +342,7 @@ export function ComposerDock({
   };
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
-    if (mentionCandidates.length > 0) {
+    if (showMentions) {
       if (e.key === 'ArrowDown') {
         e.preventDefault();
         setMentionIdx((i) => (i + 1) % mentionCandidates.length);
@@ -292,7 +353,10 @@ export function ComposerDock({
         setMentionIdx((i) => (i - 1 + mentionCandidates.length) % mentionCandidates.length);
         return;
       }
-      if (e.key === 'Tab' || (e.key === 'Enter' && !e.shiftKey)) {
+      if (
+        e.key === 'Tab' ||
+        (e.key === 'Enter' && !e.shiftKey && !e.metaKey && !e.ctrlKey && !e.nativeEvent.isComposing)
+      ) {
         e.preventDefault();
         insertMention(mentionCandidates[mentionIdx]);
         return;
@@ -310,7 +374,16 @@ export function ComposerDock({
       return;
     }
 
-    if (e.key === 'Enter' && !e.shiftKey) {
+    if (
+      shouldSubmitFromEnter({
+        key: e.key,
+        metaKey: e.metaKey,
+        ctrlKey: e.ctrlKey,
+        shiftKey: e.shiftKey,
+        altKey: e.altKey,
+        isComposing: e.nativeEvent.isComposing,
+      })
+    ) {
       e.preventDefault();
       submit();
     }
@@ -330,7 +403,7 @@ export function ComposerDock({
     <div className="bg-[#0A0A0A] px-3 pt-2 pb-safe sm:px-6 sm:pb-4">
       <div className="relative mx-auto w-full max-w-[760px]">
         {/* @mention autocomplete popover */}
-        {mentionCandidates.length > 0 && (
+        {showMentions && (
           <div className="absolute bottom-full left-0 z-20 mb-2 w-72 max-w-[calc(100vw-24px)] overflow-hidden rounded-[14px] border border-[rgba(255,255,255,0.12)] bg-[#181818] p-1 shadow-2xl">
             <div className="px-2.5 py-1 text-[11px] font-medium text-[#7A7A7A]">
               Mention Bot
@@ -666,9 +739,10 @@ export function ComposerDock({
                 dragActive
                   ? 'Drop files or images here…'
                   : attachments.length > 0
-                    ? 'Add a caption or press Enter to send…'
+                    ? 'Add a caption…'
                     : placeholderText
               }
+              title="Enter adds a new line. Send with the arrow button or Ctrl/Cmd+Enter."
               className="max-h-[160px] min-h-[28px] w-full resize-none bg-transparent text-[14.5px] leading-[1.5] text-[#F4F4F4] placeholder-[#6B6B6B] focus:outline-none"
             />
           </div>

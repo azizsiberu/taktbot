@@ -16,6 +16,7 @@ import {
 import type { Bot, Message, MessageAttachment, MessageDelegation, ToolTraceItem } from '@takt/shared';
 import { delegationBadgeParts } from '@takt/shared';
 import { formatClock, formatDuration, formatTokens } from '../lib/format';
+import { unsegmentedTextPlacement } from '../lib/message-groups';
 import { BotAvatar } from './BotAvatar';
 import { ExecutionTrace } from './ExecutionTrace';
 import { ImageLightbox } from './ImageLightbox';
@@ -354,6 +355,39 @@ function buildRenderGroups(message: Message): RenderGroup[] {
   return groups;
 }
 
+function flatText(value: string): string {
+  return value.replace(/\s+/g, ' ').trim();
+}
+
+function withVisibleText(message: Message, groups: RenderGroup[]): RenderGroup[] {
+  const content = message.contentMd.trim();
+  const shown = flatText(
+    groups
+      .filter((group) => group.kind === 'text')
+      .map((group) => group.contentMd)
+      .join('\n\n')
+  );
+  const flatContent = flatText(content);
+  if (!flatContent || (shown && (shown === flatContent || shown.includes(flatContent)))) return groups;
+
+  if (!shown) {
+    const placement = unsegmentedTextPlacement(
+      false,
+      groups.some((group) => group.kind === 'tools'),
+      true,
+      message.status === 'queued' || message.status === 'streaming'
+    );
+    if (placement === 'none') return groups;
+    const text: RenderGroup = { id: 'text-from-content', kind: 'text', contentMd: content };
+    return placement === 'before' ? [text, ...groups] : [...groups, text];
+  }
+
+  if (!flatContent.startsWith(shown)) return groups;
+  const extra = flatContent.slice(shown.length).trim();
+  if (!extra) return groups;
+  return [...groups, { id: 'text-from-content', kind: 'text', contentMd: extra }];
+}
+
 function summarizeReplyText(md: string): string {
   const cleaned = md
     .replace(/```[\s\S]*?```/g, ' [code] ')
@@ -571,7 +605,7 @@ export const MessageBlock = memo(function MessageBlock({
     );
   }
 
-  const renderGroups = buildRenderGroups(message);
+  const renderGroups = withVisibleText(message, buildRenderGroups(message));
   const hasAnyRenderedText = renderGroups.some((g) => g.kind === 'text');
   const hasAnyTools = renderGroups.some((g) => g.kind === 'tools');
 
