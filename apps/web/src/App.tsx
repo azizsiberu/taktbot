@@ -24,6 +24,13 @@ import {
   type UsageResponse,
 } from '@takt/shared';
 import { api, subscribeRoomEvents, subscribeRunStream, subscribeWorkspaceEvents } from './lib/api';
+import {
+  orderOverlays,
+  parseRoomFromUrl,
+  planHistory,
+  readTaktNav,
+  roomHref,
+} from './lib/navigation-history';
 import { notifyBackgroundCompletion, requestNotificationPermissionIfNeeded } from './lib/notifications';
 import { ActiveJobsBar } from './components/ActiveJobsBar';
 import { AuthGate } from './components/AuthGate';
@@ -104,13 +111,166 @@ export function App() {
   const [droppedFiles, setDroppedFiles] = useState<File[] | null>(null);
   const [canvasDragOver, setCanvasDragOver] = useState(false);
 
+  const [composerOverlays, setComposerOverlays] = useState({
+    mentions: false,
+    modelMenu: false,
+    actions: false,
+  });
+  const [historyTicks, setHistoryTicks] = useState({
+    closeMention: 0,
+    openMention: 0,
+    closeModel: 0,
+    openModel: 0,
+    closeActions: 0,
+    openActions: 0,
+  });
+
   const activeStreamsRef = useRef<Map<string, () => void>>(new Map());
   const activeRoomIdRef = useRef<string | null>(null);
   activeRoomIdRef.current = activeRoomId;
+  const roomsRef = useRef(rooms);
+  roomsRef.current = rooms;
+  const historyReadyRef = useRef(false);
+  const overlayStackRef = useRef<string[]>([]);
+  const lastHistoryPlanRef = useRef('');
   const messagesRef = useRef<Message[]>([]);
   messagesRef.current = messages;
 
   const botsById = useMemo(() => new Map(bots.map((b) => [b.id, b])), [bots]);
+
+  const onComposerOverlay = useCallback(
+    (id: 'mentions' | 'model-menu' | 'actions', open: boolean) => {
+      const key = id === 'model-menu' ? 'modelMenu' : id === 'actions' ? 'actions' : 'mentions';
+      setComposerOverlays((prev) => (prev[key] === open ? prev : { ...prev, [key]: open }));
+    },
+    []
+  );
+
+  const overlayKey = [
+    mobileMenuOpen ? 'mobile-menu' : '',
+    inspectorOpen ? 'inspector' : '',
+    paletteOpen ? 'palette' : '',
+    botModalState.open ? 'bot' : '',
+    extensionsModal.open ? 'extensions' : '',
+    usageModalOpen ? 'usage' : '',
+    connectionModalOpen ? 'connection' : '',
+    brandingModalOpen ? 'branding' : '',
+    secretsModalOpen ? 'secrets' : '',
+    routinesModalOpen ? 'routines' : '',
+    fileViewer ? 'file' : '',
+    roomModalOpen ? 'room' : '',
+    composerOverlays.mentions ? 'mentions' : '',
+    composerOverlays.modelMenu ? 'model-menu' : '',
+    composerOverlays.actions ? 'actions' : '',
+  ]
+    .filter(Boolean)
+    .join('|');
+
+  const openOverlayIds = useMemo(() => overlayKey.split('|').filter(Boolean), [overlayKey]);
+
+  useEffect(() => {
+    const applyNavOverlays = (overlays: string[]) => {
+      const open = new Set(overlays);
+      setMobileMenuOpen(open.has('mobile-menu'));
+      setInspectorOpen(open.has('inspector'));
+      setPaletteOpen(open.has('palette'));
+      setBotModalState((prev) => (prev.open === open.has('bot') ? prev : { ...prev, open: open.has('bot') }));
+      setExtensionsModal((prev) =>
+        prev.open === open.has('extensions') ? prev : { ...prev, open: open.has('extensions') }
+      );
+      setUsageModalOpen(open.has('usage'));
+      setConnectionModalOpen(open.has('connection'));
+      setBrandingModalOpen(open.has('branding'));
+      setSecretsModalOpen(open.has('secrets'));
+      setRoutinesModalOpen(open.has('routines'));
+      if (!open.has('file')) setFileViewer(null);
+      setRoomModalOpen(open.has('room'));
+      setComposerOverlays({
+        mentions: open.has('mentions'),
+        modelMenu: open.has('model-menu'),
+        actions: open.has('actions'),
+      });
+      setHistoryTicks((prev) => ({
+        closeMention: prev.closeMention + (open.has('mentions') ? 0 : 1),
+        openMention: prev.openMention + (open.has('mentions') ? 1 : 0),
+        closeModel: prev.closeModel + (open.has('model-menu') ? 0 : 1),
+        openModel: prev.openModel + (open.has('model-menu') ? 1 : 0),
+        closeActions: prev.closeActions + (open.has('actions') ? 0 : 1),
+        openActions: prev.openActions + (open.has('actions') ? 1 : 0),
+      }));
+    };
+
+    const onPop = (event: PopStateEvent) => {
+      const nav = readTaktNav(event.state);
+      if (!nav?.roomId) return;
+      overlayStackRef.current = nav.overlays;
+      setActiveRoomId(nav.roomId);
+      applyNavOverlays(nav.overlays);
+    };
+    window.addEventListener('popstate', onPop);
+    return () => window.removeEventListener('popstate', onPop);
+  }, []);
+
+  useEffect(() => {
+    if (authState !== 'ready' || !activeRoomId) return;
+
+    const existing = readTaktNav(window.history.state);
+    if (!historyReadyRef.current && existing?.roomId === activeRoomId) {
+      historyReadyRef.current = true;
+      if (existing.overlays.length > 0) {
+        window.history.replaceState(
+          { takt: { roomId: existing.roomId, overlays: [] } },
+          '',
+          roomHref(window.location.href, existing.roomId)
+        );
+      }
+    }
+
+    const ordered = orderOverlays(overlayStackRef.current, openOverlayIds);
+    overlayStackRef.current = ordered;
+    const parentRoomId =
+      roomsRef.current.find((room) => room.id === activeRoomId)?.parentRoomId ?? null;
+    const plan = planHistory({
+      bootstrapped: historyReadyRef.current,
+      history: readTaktNav(window.history.state),
+      desired: { roomId: activeRoomId, overlays: ordered },
+      parentRoomId,
+      applyingPop: false,
+    });
+    const planKey = JSON.stringify(plan);
+    if (planKey === lastHistoryPlanRef.current) return;
+    lastHistoryPlanRef.current = planKey;
+
+    if (plan.type === 'none') {
+      historyReadyRef.current = true;
+      return;
+    }
+    if (plan.type === 'back') {
+      window.history.go(-plan.steps);
+      return;
+    }
+    if (plan.type === 'seed-parent') {
+      window.history.replaceState(
+        { takt: plan.parent },
+        '',
+        roomHref(window.location.href, plan.parent.roomId)
+      );
+      window.history.pushState(
+        { takt: plan.child },
+        '',
+        roomHref(window.location.href, plan.child.roomId)
+      );
+      historyReadyRef.current = true;
+      return;
+    }
+    const href = roomHref(window.location.href, plan.nav.roomId);
+    if (plan.type === 'replace') {
+      window.history.replaceState({ takt: plan.nav }, '', href);
+    } else {
+      window.history.pushState({ takt: plan.nav }, '', href);
+    }
+    historyReadyRef.current = true;
+  }, [authState, activeRoomId, openOverlayIds]);
 
   useEffect(() => {
     let active = true;
@@ -323,7 +483,7 @@ export function App() {
 
       setActiveRoomId((prev) => {
         if (prev && roomsRes.rooms.some((r) => r.id === prev)) return prev;
-        const linkedRoom = new URLSearchParams(window.location.search).get('room');
+        const linkedRoom = parseRoomFromUrl(window.location.href);
         if (linkedRoom && roomsRes.rooms.some((r) => r.id === linkedRoom)) return linkedRoom;
         const hq = roomsRes.rooms.find((r) => r.id === 'room_hq');
         return hq?.id ?? roomsRes.rooms[0]?.id ?? null;
@@ -1423,6 +1583,13 @@ export function App() {
           onClearExternalDraft={() => setExternalDraft(null)}
           droppedFiles={droppedFiles}
           onClearDroppedFiles={() => setDroppedFiles(null)}
+          onComposerOverlay={onComposerOverlay}
+          closeMentionTick={historyTicks.closeMention}
+          openMentionTick={historyTicks.openMention}
+          closeModelTick={historyTicks.closeModel}
+          openModelTick={historyTicks.openModel}
+          closeActionsTick={historyTicks.closeActions}
+          openActionsTick={historyTicks.openActions}
         />
       </main>
 

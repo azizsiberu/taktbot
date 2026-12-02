@@ -234,6 +234,8 @@ export interface Room {
   lastMessageAt?: string | null;
   unreadCount?: number;
   sessions?: RoomBotSession[];
+  /** Stable project label for a delegated task thread, when one was set. */
+  projectKey?: string | null;
 }
 
 export type SecretScope = 'all' | 'bots';

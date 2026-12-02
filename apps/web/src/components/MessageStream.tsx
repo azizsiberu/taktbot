@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Bot, Message, Room, SecretRequest, SecretScope } from '@takt/shared';
+import { distanceFromBottom, isNearBottom } from '../lib/scroll-follow';
 import { BotAvatar } from './BotAvatar';
 import { MessageBlock } from './MessageBlock';
 import { SecretRequestCard } from './SecretRequestCard';
@@ -31,9 +32,34 @@ export function MessageStream({
   onSubmitSecretRequest,
   onSkipSecretRequest,
 }: MessageStreamProps) {
-  const bottomRef = useRef<HTMLDivElement | null>(null);
+  const scrollerRef = useRef<HTMLDivElement | null>(null);
+  const stickToBottomRef = useRef(true);
+  const pinningRef = useRef(false);
   const highlightTimerRef = useRef<number | null>(null);
   const [highlightedId, setHighlightedId] = useState<string | null>(null);
+  const [showJump, setShowJump] = useState(false);
+
+  const scrollToLatest = useCallback((behavior: ScrollBehavior = 'auto') => {
+    const el = scrollerRef.current;
+    if (!el) return;
+    pinningRef.current = true;
+    stickToBottomRef.current = true;
+    setShowJump(false);
+    el.scrollTo({ top: el.scrollHeight, behavior });
+    window.setTimeout(() => {
+      pinningRef.current = false;
+      stickToBottomRef.current = true;
+    }, behavior === 'smooth' ? 450 : 0);
+  }, []);
+
+  const handleScroll = useCallback(() => {
+    if (pinningRef.current) return;
+    const el = scrollerRef.current;
+    if (!el) return;
+    const near = isNearBottom(distanceFromBottom(el.scrollHeight, el.scrollTop, el.clientHeight));
+    stickToBottomRef.current = near;
+    if (near) setShowJump(false);
+  }, []);
 
   const messagesById = useMemo(
     () => new Map(messages.map((m) => [m.id, m])),
@@ -41,12 +67,22 @@ export function MessageStream({
   );
 
   useEffect(() => {
-    bottomRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
+    stickToBottomRef.current = true;
+    setShowJump(false);
+    const frame = window.requestAnimationFrame(() => scrollToLatest('auto'));
+    return () => window.cancelAnimationFrame(frame);
+  }, [room?.id, scrollToLatest]);
+
+  useEffect(() => {
+    if (stickToBottomRef.current) {
+      scrollToLatest('auto');
+      return;
+    }
+    setShowJump(true);
   }, [
-    messages.length,
-    messages[messages.length - 1]?.contentMd,
-    messages[messages.length - 1]?.traces.length,
+    messages,
     secretRequests.length,
+    scrollToLatest,
   ]);
 
   useEffect(() => {
@@ -102,7 +138,12 @@ export function MessageStream({
         ];
 
   return (
-    <div className="flex-1 overflow-y-auto px-3.5 py-4 sm:px-6 sm:py-6">
+    <div className="relative flex min-h-0 flex-1 flex-col">
+    <div
+      ref={scrollerRef}
+      onScroll={handleScroll}
+      className="flex-1 overflow-y-auto px-3.5 py-4 sm:px-6 sm:py-6"
+    >
       <div className="mx-auto flex w-full max-w-[760px] flex-col gap-3.5">
         {messages.length === 0 ? (
           <div className="flex flex-col items-center py-12 text-center sm:py-20">
@@ -178,8 +219,17 @@ export function MessageStream({
             ))}
           </div>
         )}
-        <div ref={bottomRef} />
       </div>
+    </div>
+    {showJump && (
+      <button
+        type="button"
+        onClick={() => scrollToLatest('smooth')}
+        className="absolute bottom-3 left-1/2 z-10 -translate-x-1/2 rounded-full border border-[rgba(255,255,255,0.12)] bg-[#1A1A1A] px-3.5 py-1.5 text-[12.5px] font-medium text-[#F4F4F4] shadow-lg transition-colors hover:bg-[#242424]"
+      >
+        Jump to latest
+      </button>
+    )}
     </div>
   );
 }
