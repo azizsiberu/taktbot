@@ -3,8 +3,11 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
+      args:
+        INSTALL_CHROMIUM: ${TAKT_INSTALL_CHROMIUM:-true}
     container_name: takt-workspace
     restart: unless-stopped
+    shm_size: ${TAKT_SHM_SIZE:-512m}
     ports:
       - "${TAKT_BIND_ADDR:-127.0.0.1}:${PORT:-3001}:3001"
     environment:
@@ -14,7 +17,7 @@ services:
       TAKT_BOTS_DIR: /srv/takt/bots
       TAKT_AGY_MODE: ${TAKT_AGY_MODE:-cli}
       TAKT_AGY_BIN: ${TAKT_AGY_BIN:-/home/takt/.local/bin/agy}
-      TAKT_PRINT_TIMEOUT: ${TAKT_PRINT_TIMEOUT:-300s}
+      TAKT_PRINT_TIMEOUT: ${TAKT_PRINT_TIMEOUT:-900s}
       TAKT_SESSION_SECRET: ${TAKT_SESSION_SECRET:-}
       # Optional: if using Gemini API Key auth instead of Google OAuth
       # GEMINI_API_KEY: ${GEMINI_API_KEY:-}
@@ -29,8 +32,8 @@ services:
     deploy:
       resources:
         limits:
-          cpus: "2.0"
-          memory: 2G
+          cpus: "${TAKT_CPU_LIMIT:-2.0}"
+          memory: ${TAKT_MEMORY_LIMIT:-2G}
     security_opt:
       - no-new-privileges:true
 

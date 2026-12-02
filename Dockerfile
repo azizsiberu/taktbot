@@ -26,11 +26,20 @@ RUN npm run build
 # Production runtime image (non-root with agy CLI pre-installed)
 FROM node:22-bookworm-slim AS runtime
 
+ARG INSTALL_CHROMIUM=true
+
 RUN apt-get update && apt-get install -y --no-install-recommends \
     ca-certificates \
     curl \
     git \
     openssh-client \
+  && if [ "$INSTALL_CHROMIUM" = "true" ]; then \
+      apt-get install -y --no-install-recommends \
+        chromium \
+        fonts-liberation \
+        fonts-dejavu-core \
+        fonts-noto-color-emoji; \
+    fi \
   && rm -rf /var/lib/apt/lists/*
 
 # Dedicated non-root user for bot workspaces & agy runs
@@ -64,7 +73,11 @@ ENV TAKT_BOTS_DIR=/srv/takt/bots
 ENV TAKT_WEB_DIST=/app/apps/web/dist
 ENV TAKT_AGY_MODE=cli
 ENV TAKT_AGY_BIN=/home/takt/.local/bin/agy
-ENV TAKT_PRINT_TIMEOUT=300s
+ENV TAKT_PRINT_TIMEOUT=900s
+ENV CHROME_PATH=/usr/bin/chromium
+ENV PUPPETEER_EXECUTABLE_PATH=/usr/bin/chromium
+ENV PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH=/usr/bin/chromium
+ENV REMOTION_BROWSER_EXECUTABLE=/usr/bin/chromium
 
 EXPOSE 3001
 

@@ -33,6 +33,8 @@ import { createSecretsRoutes } from './routes/secrets.js';
 import { createRoutinesRoutes } from './routes/routines.js';
 import { createJobsRoutes } from './routes/jobs.js';
 import { createComposioRoutes } from './routes/composio.js';
+import { createBrandingRoutes } from './routes/branding.js';
+import { getAppBranding } from './services/branding.js';
 import { RoutineScheduler } from './services/routines.js';
 import { JobManager } from './services/jobs.js';
 import { connectComposioApiKey } from './services/composio.js';
@@ -304,6 +306,41 @@ export function createTaktApp(opts: { config: ServerConfig; db: TaktDb }): TaktA
     '/api/composio',
     createComposioRoutes({ db: opts.db, runner, sessionSecret })
   );
+  app.route('/api/branding', createBrandingRoutes({ db: opts.db, dataDir: opts.config.dataDir }));
+
+  // Dynamic PWA manifest reflecting custom workspace appName & favicon
+  app.get('/manifest.webmanifest', (c) => {
+    const branding = getAppBranding(opts.db, opts.config.dataDir);
+    const icons =
+      branding.faviconUrl
+        ? [
+            {
+              src: branding.faviconUrl,
+              sizes: 'any',
+              ...(branding.iconType === 'preset' ? { type: 'image/svg+xml' } : {}),
+              purpose: 'any',
+            },
+          ]
+        : [
+            { src: '/icon-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
+            { src: '/icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },
+            { src: '/favicon.svg', sizes: 'any', type: 'image/svg+xml', purpose: 'any' },
+          ];
+    return c.json(
+      {
+        name: `${branding.appName} — Multi-Bot Agent Workspace`,
+        short_name: branding.appName,
+        description: `${branding.appName} — Self-hosted multi-bot agent workspace powered by Antigravity CLI (agy).`,
+        start_url: '/',
+        display: 'standalone',
+        background_color: '#0A0A0A',
+        theme_color: '#0A0A0A',
+        icons,
+      },
+      200,
+      { 'Content-Type': 'application/manifest+json; charset=utf-8' }
+    );
+  });
 
   // Serve built web app in production (or whenever apps/web/dist exists)
   if (fs.existsSync(opts.config.webDistDir)) {

@@ -793,6 +793,35 @@
               (<code>scrypt</code> hashed), permanently locking signup afterwards.
             </p>
           </article>
+
+          <article class="card">
+            <div class="card-icon">🎨</div>
+            <h3>Custom Name &amp; Favicon</h3>
+            <p>
+              White-label your workspace in one click: customize the app name, pick from 12 cute
+              Google-style mascot SVG presets, or upload your own favicon with instant tab, sidebar,
+              login, and PWA manifest sync.
+            </p>
+          </article>
+
+          <article class="card">
+            <div class="card-icon">🌐</div>
+            <h3>Headless Chromium Ready</h3>
+            <p>
+              Docker ships with optional headless Chromium, fonts, and configurable
+              <code>/dev/shm</code> plus a 1-click Playwright MCP template — ready for web
+              automation, PDFs, or Remotion video rendering.
+            </p>
+          </article>
+
+          <article class="card">
+            <div class="card-icon">⏱</div>
+            <h3>Secret Vault &amp; Routines</h3>
+            <p>
+              Store encrypted API keys scoped per bot via masked chat cards, and schedule recurring
+              cron or webhook routines with automatic thread reports.
+            </p>
+          </article>
         </div>
       </div>
     </section>
@@ -820,8 +849,8 @@ cd taktbot
 docker compose up -d --build
 docker compose exec -it takt agy</pre>
             <p style="font-size: 12.5px; color: var(--muted)">
-              Includes Node 22, Takt, and <code>agy</code> CLI with persistent volumes for SQLite,
-              bot workspaces, and Google OAuth credentials.
+              Includes Node 22, Takt, <code>agy</code> CLI, and optional headless Chromium with
+              persistent volumes for SQLite, bot workspaces, and Google OAuth credentials.
             </p>
           </div>
 

@@ -15,6 +15,7 @@ import {
 import { motion } from 'motion/react';
 import type {
   ActiveRunInfo,
+  AppBranding,
   AuthUser,
   Bot,
   HealthResponse,
@@ -110,6 +111,8 @@ interface LeftRailProps {
   failedRoutineCount?: number;
   onOpenUsage: () => void;
   onOpenConnection: () => void;
+  branding: AppBranding;
+  onOpenBranding: () => void;
   onLogout?: () => void;
   onOpenCommandPalette: () => void;
 }
@@ -135,6 +138,8 @@ function RailInner({
   failedRoutineCount = 0,
   onOpenUsage,
   onOpenConnection,
+  branding,
+  onOpenBranding,
   onLogout,
   onOpenCommandPalette,
 }: Omit<LeftRailProps, 'mobileOpen'>) {
@@ -250,7 +255,22 @@ function RailInner({
     <div className="flex h-full w-full flex-col bg-[#121212] select-none">
       {/* Minimal Top Bar (Brand + Search + Add) */}
       <div className="relative flex h-13 shrink-0 items-center justify-between px-4">
-        <TaktLogo size={20} />
+        <button
+          type="button"
+          onClick={() => {
+            onCloseMobile?.();
+            onOpenBranding();
+          }}
+          title="Workspace Branding (ubah nama & favicon)"
+          aria-label="Customize workspace branding"
+          className="-ml-1.5 flex min-w-0 items-center rounded-[10px] px-1.5 py-1 transition-colors hover:bg-[#1C1C1C]"
+        >
+          <TaktLogo
+            size={20}
+            appName={branding.appName}
+            faviconUrl={branding.faviconUrl}
+          />
+        </button>
 
         <div className="flex items-center gap-1.5">
           <button

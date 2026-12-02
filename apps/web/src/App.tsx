@@ -1,25 +1,27 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence } from 'motion/react';
 import { RefreshCw, ServerCrash } from 'lucide-react';
-import type {
-  ActiveRunInfo,
-  AgyModelOption,
-  AgyPlugin,
-  AuthUser,
-  BackgroundJob,
-  Bot,
-  BotWorkspaceMeta,
-  CreateBotInput,
-  CreateRoomInput,
-  HealthResponse,
-  Message,
-  PluginCatalogItem,
-  Room,
-  SecretRequest,
-  SecretScope,
-  TaktSseEvent,
-  UpdateBotInput,
-  UsageResponse,
+import {
+  DEFAULT_APP_NAME,
+  type ActiveRunInfo,
+  type AgyModelOption,
+  type AgyPlugin,
+  type AppBranding,
+  type AuthUser,
+  type BackgroundJob,
+  type Bot,
+  type BotWorkspaceMeta,
+  type CreateBotInput,
+  type CreateRoomInput,
+  type HealthResponse,
+  type Message,
+  type PluginCatalogItem,
+  type Room,
+  type SecretRequest,
+  type SecretScope,
+  type TaktSseEvent,
+  type UpdateBotInput,
+  type UsageResponse,
 } from '@takt/shared';
 import { api, subscribeRoomEvents, subscribeRunStream, subscribeWorkspaceEvents } from './lib/api';
 import { notifyBackgroundCompletion, requestNotificationPermissionIfNeeded } from './lib/notifications';
@@ -40,6 +42,7 @@ import { ConnectionWarningBanner } from './components/ConnectionWarningBanner';
 import { FileViewerModal } from './components/FileViewerModal';
 import { SecretsModal } from './components/SecretsModal';
 import { RoutinesModal } from './components/RoutinesModal';
+import { BrandingModal } from './components/BrandingModal';
 
 export function App() {
   const [authState, setAuthState] = useState<'checking' | 'offline' | 'setup' | 'locked' | 'ready'>('checking');
@@ -78,6 +81,14 @@ export function App() {
   const [usage, setUsage] = useState<UsageResponse | null>(null);
   const [usageModalOpen, setUsageModalOpen] = useState(false);
   const [connectionModalOpen, setConnectionModalOpen] = useState(false);
+  const [brandingModalOpen, setBrandingModalOpen] = useState(false);
+  const [branding, setBranding] = useState<AppBranding>({
+    appName: DEFAULT_APP_NAME,
+    iconType: 'default',
+    presetId: null,
+    faviconUrl: null,
+    updatedAt: null,
+  });
   const [secretsModalOpen, setSecretsModalOpen] = useState(false);
   const [routinesModalOpen, setRoutinesModalOpen] = useState(false);
   const [failedRoutineCount, setFailedRoutineCount] = useState(0);
@@ -100,6 +111,43 @@ export function App() {
   messagesRef.current = messages;
 
   const botsById = useMemo(() => new Map(bots.map((b) => [b.id, b])), [bots]);
+
+  useEffect(() => {
+    let active = true;
+    void api
+      .getBranding()
+      .then((res) => {
+        if (active) setBranding(res);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    const appTitle = branding.appName.trim() || DEFAULT_APP_NAME;
+    document.title = `${appTitle} — Multi-Bot Agent Workspace`;
+
+    const href = branding.faviconUrl || '/favicon.svg';
+    let iconLink = document.querySelector<HTMLLinkElement>('link[rel="icon"]');
+    if (!iconLink) {
+      iconLink = document.createElement('link');
+      iconLink.rel = 'icon';
+      document.head.appendChild(iconLink);
+    }
+    iconLink.href = href;
+    if (branding.iconType === 'custom') {
+      iconLink.removeAttribute('type');
+    } else {
+      iconLink.type = 'image/svg+xml';
+    }
+
+    const appleLink = document.querySelector<HTMLLinkElement>('link[rel="apple-touch-icon"]');
+    if (appleLink) {
+      appleLink.href = branding.faviconUrl || '/apple-touch-icon.png';
+    }
+  }, [branding]);
 
   useEffect(() => {
     if (authState !== 'ready') return;
@@ -139,6 +187,9 @@ export function App() {
             return rooms.filter((r) => r.id === rootId || r.parentRoomId === rootId);
           })();
     return [...list].sort((a, b) => {
+      const aMain = a.isMainThread ?? !a.parentRoomId;
+      const bMain = b.isMainThread ?? !b.parentRoomId;
+      if (aMain !== bMain) return aMain ? -1 : 1;
       const aAct = a.lastMessageAt ?? a.createdAt;
       const bAct = b.lastMessageAt ?? b.createdAt;
       return bAct.localeCompare(aAct);
@@ -996,7 +1047,12 @@ export function App() {
     setSelectedBotId(bot.id);
     const botThreads = rooms
       .filter((r) => r.type === 'direct' && r.defaultBotId === bot.id)
-      .sort((a, b) => (b.lastMessageAt ?? b.createdAt).localeCompare(a.lastMessageAt ?? a.createdAt));
+      .sort((a, b) => {
+        const aMain = a.isMainThread ?? !a.parentRoomId;
+        const bMain = b.isMainThread ?? !b.parentRoomId;
+        if (aMain !== bMain) return aMain ? -1 : 1;
+        return (b.lastMessageAt ?? b.createdAt).localeCompare(a.lastMessageAt ?? a.createdAt);
+      });
     if (botThreads.length > 0) {
       setActiveRoomId(botThreads[0].id);
       return;
@@ -1047,6 +1103,23 @@ export function App() {
       const fallback = threadRooms.find((r) => r.id !== roomId) ?? remaining[0] ?? null;
       setActiveRoomId(fallback?.id ?? null);
     }
+  };
+
+  const handleSetMainConversation = async (roomId: string) => {
+    await api.setMainRoom(roomId);
+    const res = await api.getRooms();
+    setRooms(res.rooms);
+    setActiveRoomId(roomId);
+  };
+
+  const handleClearConversation = async (roomId: string) => {
+    await api.clearRoom(roomId);
+    if (activeRoomId === roomId) {
+      setMessages([]);
+      setReplyToMessage(null);
+    }
+    const res = await api.getRooms();
+    setRooms(res.rooms);
   };
 
   const handleCreateBot = async (input: CreateBotInput) => {
@@ -1145,6 +1218,7 @@ export function App() {
     return (
       <AuthGate
         mode={authState === 'setup' ? 'setup' : 'login'}
+        branding={branding}
         onSetup={async (input) => {
           const res = await api.setupOwner(input);
           setCurrentUser(res.user);
@@ -1174,7 +1248,23 @@ export function App() {
         mobileOpen={mobileMenuOpen}
         onCloseMobile={() => setMobileMenuOpen(false)}
         onSelectRoom={(id) => {
-          setActiveRoomId(id);
+          const target = rooms.find((r) => r.id === id);
+          let nextId = id;
+          if (target && !target.parentRoomId) {
+            const familyMain =
+              target.type === 'direct' && target.defaultBotId
+                ? rooms.find(
+                    (r) =>
+                      r.type === 'direct' &&
+                      r.defaultBotId === target.defaultBotId &&
+                      r.isMainThread
+                  )
+                : rooms.find(
+                    (r) => (r.id === target.id || r.parentRoomId === target.id) && r.isMainThread
+                  );
+            if (familyMain) nextId = familyMain.id;
+          }
+          setActiveRoomId(nextId);
           setReplyToMessage(null);
           setComposerFocusTick((n) => n + 1);
         }}
@@ -1191,6 +1281,8 @@ export function App() {
         failedRoutineCount={failedRoutineCount}
         onOpenUsage={() => setUsageModalOpen(true)}
         onOpenConnection={() => setConnectionModalOpen(true)}
+        branding={branding}
+        onOpenBranding={() => setBrandingModalOpen(true)}
         onLogout={() => void handleLogout()}
         onOpenCommandPalette={() => setPaletteOpen(true)}
       />
@@ -1243,6 +1335,8 @@ export function App() {
           onNewConversation={(room) => void handleNewConversation(room)}
           onRenameConversation={handleRenameConversation}
           onDeleteConversation={handleDeleteConversation}
+          onSetMainConversation={handleSetMainConversation}
+          onClearConversation={handleClearConversation}
         />
 
         <ConnectionWarningBanner
@@ -1297,6 +1391,7 @@ export function App() {
             botModalState.open ||
             usageModalOpen ||
             connectionModalOpen ||
+            brandingModalOpen ||
             secretsModalOpen ||
             routinesModalOpen ||
             extensionsModal.open ||
@@ -1358,6 +1453,7 @@ export function App() {
             onOpenSecrets={() => setSecretsModalOpen(true)}
             onOpenUsage={() => setUsageModalOpen(true)}
             onOpenConnection={() => setConnectionModalOpen(true)}
+            onOpenBranding={() => setBrandingModalOpen(true)}
             onToggleInspector={() => setInspectorOpen((v) => !v)}
             onCancelRun={(runId) => void handleCancelRun(runId)}
           />
@@ -1388,6 +1484,14 @@ export function App() {
             onSaved={async () => {
               await loadWorkspace();
             }}
+          />
+        )}
+
+        {brandingModalOpen && (
+          <BrandingModal
+            branding={branding}
+            onClose={() => setBrandingModalOpen(false)}
+            onUpdated={(next) => setBranding(next)}
           />
         )}
 

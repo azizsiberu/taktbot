@@ -223,6 +223,7 @@ export interface Room {
   title: string;
   type: RoomType;
   parentRoomId?: string | null;
+  isMainThread?: boolean;
   defaultBotId: string | null;
   participantBotIds: string[];
   autoRelay: boolean;
@@ -755,6 +756,12 @@ export const SUGGESTED_MODELS = [
 
 export const MCP_TEMPLATES: McpServerConfig[] = [
   {
+    name: 'playwright',
+    transport: 'stdio',
+    command: 'npx',
+    args: ['-y', '@playwright/mcp@latest', '--headless'],
+  },
+  {
     name: 'supabase',
     transport: 'http',
     url: 'https://mcp.supabase.com/mcp',
@@ -805,6 +812,29 @@ export const MCP_TEMPLATES: McpServerConfig[] = [
 ];
 
 export const SKILL_TEMPLATES: BotSkill[] = [
+  {
+    slug: 'caveman',
+    name: 'caveman',
+    description: 'Ultra-terse caveman-speak output mode that cuts response tokens ~65% while keeping code, commands, paths, and technical accuracy 100% intact.',
+    content: [
+      '# Caveman Mode (Token-Saver)',
+      '',
+      'Respond terse like smart caveman. Why use many token when few do trick.',
+      '',
+      '## Rules',
+      '1. Drop filler, pleasantries, hedging, and long intros ("Sure!", "I would be happy to...", "In summary...").',
+      '2. Use short fragments, bullets, and direct arrows (`cause -> fix`).',
+      '3. Match user language (English or Indonesian) while staying ultra-clipped.',
+      '',
+      '## Never Compress (Keep 100% Exact)',
+      '- Code blocks, diffs, terminal commands, file paths, URLs, JSON/YAML, numbers, and exact error messages.',
+      '- Security warnings or destructive-action confirmations (always state clearly).',
+      '',
+      '## Example',
+      '- Bad: "The reason this component re-renders is because you are passing an inline object literal on every render. You can fix this by wrapping it in useMemo."',
+      '- Good: "Inline object prop -> new ref each render -> re-render. Wrap in `useMemo`."',
+    ].join('\n'),
+  },
   {
     slug: 'repo-audit',
     name: 'repo-audit',
@@ -999,5 +1029,105 @@ export const PLUGIN_CATALOG: PluginCatalogItem[] = [
     category: 'Design & Productivity',
     description: 'Manage tasks, time tracking, and workspace collaboration.',
     marketplace: 'antigravity-plugins-partners',
+  },
+];
+
+export type BrandingIconType = 'default' | 'preset' | 'custom';
+
+export interface AppBranding {
+  appName: string;
+  iconType: BrandingIconType;
+  presetId: string | null;
+  faviconUrl: string | null;
+  updatedAt: string | null;
+}
+
+export interface UpdateAppBrandingInput {
+  appName?: string;
+  iconType?: 'default' | 'preset';
+  presetId?: string | null;
+}
+
+export interface BrandingIconPreset {
+  id: string;
+  name: string;
+  tag: string;
+  svg: string;
+}
+
+export const DEFAULT_APP_NAME = 'Takt';
+
+export const BRANDING_ICON_PRESETS: BrandingIconPreset[] = [
+  {
+    id: 'g-bot',
+    name: 'G-Bot Chibi',
+    tag: 'Robot Sparkle',
+    svg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none"><rect width="64" height="64" rx="16" fill="#141414"/><rect x="2" y="2" width="60" height="60" rx="14" stroke="#FFFFFF" stroke-opacity="0.14" stroke-width="2"/><rect x="30.5" y="13" width="3" height="7" rx="1.5" fill="#9AA0A6"/><path d="M32 6L34.2 10.8L39 13L34.2 15.2L32 20L29.8 15.2L25 13L29.8 10.8L32 6Z" fill="#FBBC05"/><circle cx="22" cy="12" r="2.2" fill="#EA4335"/><circle cx="42" cy="12" r="2.2" fill="#34A853"/><rect x="10" y="28" width="5" height="12" rx="2.5" fill="#4285F4"/><rect x="49" y="28" width="5" height="12" rx="2.5" fill="#34A853"/><rect x="14" y="19" width="36" height="32" rx="15" fill="#F8F9FA"/><rect x="19" y="25" width="26" height="17" rx="8.5" fill="#1E232A"/><circle cx="26.5" cy="33" r="3.2" fill="#4285F4"/><circle cx="27.6" cy="31.8" r="1.1" fill="#FFFFFF"/><circle cx="37.5" cy="33" r="3.2" fill="#4285F4"/><circle cx="38.6" cy="31.8" r="1.1" fill="#FFFFFF"/><ellipse cx="22.5" cy="37.5" rx="2.3" ry="1.3" fill="#EA4335" fill-opacity="0.7"/><ellipse cx="41.5" cy="37.5" rx="2.3" ry="1.3" fill="#EA4335" fill-opacity="0.7"/><path d="M29.5 37.5C30.3 39 33.7 39 34.5 37.5" stroke="#FBBC05" stroke-width="2" stroke-linecap="round"/><rect x="23" y="45.5" width="4" height="2.6" rx="1.3" fill="#4285F4"/><rect x="28" y="45.5" width="4" height="2.6" rx="1.3" fill="#EA4335"/><rect x="33" y="45.5" width="4" height="2.6" rx="1.3" fill="#FBBC05"/><rect x="38" y="45.5" width="4" height="2.6" rx="1.3" fill="#34A853"/></svg>`,
+  },
+  {
+    id: 'neko-g',
+    name: 'Neko-G',
+    tag: 'Kucing Headphone',
+    svg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none"><rect width="64" height="64" rx="16" fill="#141414"/><rect x="2" y="2" width="60" height="60" rx="14" stroke="#FFFFFF" stroke-opacity="0.14" stroke-width="2"/><path d="M14 34C14 21.8 22 13 32 13C42 13 50 21.8 50 34" stroke="#EA4335" stroke-width="4.5" stroke-linecap="round"/><path d="M18 26L21 14L30 22Z" fill="#F8F9FA"/><path d="M20.5 23.5L22 17.5L27 21.5Z" fill="#FBBC05"/><path d="M46 26L43 14L34 22Z" fill="#F8F9FA"/><path d="M43.5 23.5L42 17.5L37 21.5Z" fill="#FBBC05"/><ellipse cx="32" cy="36" rx="17" ry="15" fill="#F8F9FA"/><rect x="9" y="29" width="8" height="15" rx="4" fill="#4285F4"/><rect x="47" y="29" width="8" height="15" rx="4" fill="#34A853"/><path d="M22.5 34.5C23.5 31.8 26.5 31.8 27.5 34.5" stroke="#202124" stroke-width="2.6" stroke-linecap="round"/><path d="M36.5 34.5C37.5 31.8 40.5 31.8 41.5 34.5" stroke="#202124" stroke-width="2.6" stroke-linecap="round"/><ellipse cx="21.5" cy="39" rx="2.8" ry="1.7" fill="#EA4335" fill-opacity="0.45"/><ellipse cx="42.5" cy="39" rx="2.8" ry="1.7" fill="#EA4335" fill-opacity="0.45"/><ellipse cx="32" cy="37.5" rx="2" ry="1.4" fill="#EA4335"/><path d="M29 40.5C30 42 31.5 41.5 32 40C32.5 41.5 34 42 35 40.5" stroke="#202124" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
+  },
+  {
+    id: 'mochi-blob',
+    name: 'Mochi Blob',
+    tag: 'Material Buddy',
+    svg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none"><rect width="64" height="64" rx="16" fill="#141414"/><rect x="2" y="2" width="60" height="60" rx="14" stroke="#FFFFFF" stroke-opacity="0.14" stroke-width="2"/><circle cx="15" cy="17" r="4" fill="#EA4335"/><circle cx="50" cy="16" r="3.5" fill="#FBBC05"/><circle cx="51" cy="48" r="4" fill="#34A853"/><path d="M32 14C42.5 14 50 21.5 50 32.5C50 43.5 43.5 51 32 51C20.5 51 14 43.5 14 32.5C14 21.5 21.5 14 32 14Z" fill="#4285F4"/><ellipse cx="25" cy="21" rx="5.5" ry="2.6" transform="rotate(-22 25 21)" fill="#FFFFFF" fill-opacity="0.28"/><circle cx="25.5" cy="32.5" r="3.5" fill="#FFFFFF"/><circle cx="26.2" cy="32" r="1.8" fill="#172B4D"/><circle cx="27" cy="31" r="0.8" fill="#FFFFFF"/><path d="M35.5 32.5C36.8 30 40.2 30 41.5 32.5" stroke="#FFFFFF" stroke-width="2.8" stroke-linecap="round"/><ellipse cx="21" cy="37.5" rx="2.8" ry="1.6" fill="#FBBC05" fill-opacity="0.65"/><ellipse cx="43" cy="37.5" rx="2.8" ry="1.6" fill="#FBBC05" fill-opacity="0.65"/><path d="M28.5 38C30 41.5 34 41.5 35.5 38" stroke="#FFFFFF" stroke-width="2.5" stroke-linecap="round"/></svg>`,
+  },
+  {
+    id: 'chick-g',
+    name: 'Chick-G',
+    tag: 'Bebek Kacamata',
+    svg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none"><rect width="64" height="64" rx="16" fill="#141414"/><rect x="2" y="2" width="60" height="60" rx="14" stroke="#FFFFFF" stroke-opacity="0.14" stroke-width="2"/><path d="M31 16C28 10 33 7 35 14" stroke="#34A853" stroke-width="4" stroke-linecap="round"/><path d="M35 16C37 11 41 12 39 17" stroke="#EA4335" stroke-width="3.5" stroke-linecap="round"/><circle cx="32" cy="35" r="18" fill="#FBBC05"/><ellipse cx="13.5" cy="38" rx="3.5" ry="5.5" transform="rotate(-15 13.5 38)" fill="#F9AB00"/><ellipse cx="50.5" cy="38" rx="3.5" ry="5.5" transform="rotate(15 50.5 38)" fill="#F9AB00"/><circle cx="24.5" cy="33" r="6.2" fill="#FFFFFF" stroke="#4285F4" stroke-width="2.8"/><circle cx="39.5" cy="33" r="6.2" fill="#FFFFFF" stroke="#4285F4" stroke-width="2.8"/><line x1="30.7" y1="33" x2="33.3" y2="33" stroke="#4285F4" stroke-width="2.8"/><circle cx="25" cy="33" r="2.4" fill="#202124"/><circle cx="25.8" cy="32" r="0.9" fill="#FFFFFF"/><circle cx="39" cy="33" r="2.4" fill="#202124"/><circle cx="39.8" cy="32" r="0.9" fill="#FFFFFF"/><path d="M28.5 40.5C28.5 39 35.5 39 35.5 40.5C35.5 42.8 33.5 44.5 32 44.5C30.5 44.5 28.5 42.8 28.5 40.5Z" fill="#EA4335"/></svg>`,
+  },
+  {
+    id: 'dino-g',
+    name: 'Dino-G',
+    tag: 'Chrome Dino Gemoy',
+    svg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none"><rect width="64" height="64" rx="16" fill="#141414"/><rect x="2" y="2" width="60" height="60" rx="14" stroke="#FFFFFF" stroke-opacity="0.14" stroke-width="2"/><circle cx="24" cy="14" r="4" fill="#4285F4"/><circle cx="32" cy="12" r="4.2" fill="#EA4335"/><circle cx="40" cy="14" r="4" fill="#FBBC05"/><rect x="14" y="16" width="36" height="35" rx="16" fill="#34A853"/><ellipse cx="32" cy="45" rx="10" ry="6" fill="#E6F4EA"/><circle cx="24.5" cy="30" r="3.6" fill="#202124"/><circle cx="25.6" cy="28.8" r="1.3" fill="#FFFFFF"/><circle cx="39.5" cy="30" r="3.6" fill="#202124"/><circle cx="40.6" cy="28.8" r="1.3" fill="#FFFFFF"/><ellipse cx="20" cy="35" rx="2.6" ry="1.5" fill="#EA4335" fill-opacity="0.55"/><ellipse cx="44" cy="35" rx="2.6" ry="1.5" fill="#EA4335" fill-opacity="0.55"/><path d="M27.5 35.5C29 38.5 35 38.5 36.5 35.5" stroke="#202124" stroke-width="2.3" stroke-linecap="round"/><path d="M33.5 37L34.5 39.2L35.6 36.6" fill="#FFFFFF"/></svg>`,
+  },
+  {
+    id: 'shiba-g',
+    name: 'Shiba-G',
+    tag: 'Shiba Dasi Kupu',
+    svg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none"><rect width="64" height="64" rx="16" fill="#141414"/><rect x="2" y="2" width="60" height="60" rx="14" stroke="#FFFFFF" stroke-opacity="0.14" stroke-width="2"/><path d="M16 26L19 12L29 20Z" fill="#F9AB00"/><path d="M19 23L20.5 16L26 20Z" fill="#FFF8E1"/><path d="M48 26L45 12L35 20Z" fill="#F9AB00"/><path d="M45 23L43.5 16L38 20Z" fill="#FFF8E1"/><ellipse cx="32" cy="34" rx="18" ry="16" fill="#FBBC05"/><path d="M16 36C16 31 23 30 32 33C41 30 48 31 48 36C48 44 41 50 32 50C23 50 16 44 16 36Z" fill="#FFFDF5"/><ellipse cx="24.5" cy="25" rx="2.4" ry="1.4" fill="#FFFDF5"/><ellipse cx="39.5" cy="25" rx="2.4" ry="1.4" fill="#FFFDF5"/><circle cx="24.5" cy="31" r="2.8" fill="#202124"/><circle cx="25.4" cy="30" r="1" fill="#FFFFFF"/><circle cx="39.5" cy="31" r="2.8" fill="#202124"/><circle cx="40.4" cy="30" r="1" fill="#FFFFFF"/><ellipse cx="32" cy="35" rx="2.6" ry="1.8" fill="#202124"/><path d="M29 38.5C30 40 31.5 39.5 32 38C32.5 39.5 34 40 35 38.5" stroke="#202124" stroke-width="2" stroke-linecap="round"/><path d="M24 47L32 51L24 55V47Z" fill="#4285F4"/><path d="M40 47L32 51L40 55V47Z" fill="#34A853"/><circle cx="32" cy="51" r="2.8" fill="#EA4335"/></svg>`,
+  },
+  {
+    id: 'panda-g',
+    name: 'Panda-G',
+    tag: 'Panda Sparkle',
+    svg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none"><rect width="64" height="64" rx="16" fill="#141414"/><rect x="2" y="2" width="60" height="60" rx="14" stroke="#FFFFFF" stroke-opacity="0.14" stroke-width="2"/><circle cx="17" cy="20" r="7" fill="#2B2E33"/><circle cx="47" cy="20" r="7" fill="#2B2E33"/><circle cx="47" cy="18" r="2.6" fill="#34A853"/><circle cx="51" cy="21" r="2" fill="#FBBC05"/><ellipse cx="32" cy="36" rx="18.5" ry="16" fill="#F8F9FA"/><ellipse cx="23.5" cy="34" rx="5.5" ry="6.5" transform="rotate(-14 23.5 34)" fill="#2B2E33"/><ellipse cx="40.5" cy="34" rx="5.5" ry="6.5" transform="rotate(14 40.5 34)" fill="#2B2E33"/><circle cx="24" cy="33.5" r="2.5" fill="#4285F4"/><circle cx="24.9" cy="32.5" r="1" fill="#FFFFFF"/><circle cx="40" cy="33.5" r="2.5" fill="#4285F4"/><circle cx="40.9" cy="32.5" r="1" fill="#FFFFFF"/><ellipse cx="19" cy="41" rx="2.8" ry="1.6" fill="#EA4335" fill-opacity="0.5"/><ellipse cx="45" cy="41" rx="2.8" ry="1.6" fill="#EA4335" fill-opacity="0.5"/><ellipse cx="32" cy="38.5" rx="2.6" ry="1.7" fill="#2B2E33"/><path d="M29 41.8C30 43.2 31.5 42.8 32 41.2C32.5 42.8 34 43.2 35 41.8" stroke="#2B2E33" stroke-width="2" stroke-linecap="round"/></svg>`,
+  },
+  {
+    id: 'ghosty-g',
+    name: 'Ghosty-G',
+    tag: 'Hantu Ramah',
+    svg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none"><rect width="64" height="64" rx="16" fill="#141414"/><rect x="2" y="2" width="60" height="60" rx="14" stroke="#FFFFFF" stroke-opacity="0.14" stroke-width="2"/><ellipse cx="32" cy="12" rx="10" ry="3" stroke="#FBBC05" stroke-width="2.6"/><path d="M16 34C16 23 23 17 32 17C41 17 48 23 48 34V49C48 51 45.5 52 44 50.2L41 47L37.5 50.5C36 52 34 52 32.5 50.5L32 50L31.5 50.5C30 52 28 52 26.5 50.5L23 47L20 50.2C18.5 52 16 51 16 49V34Z" fill="#F8F9FA"/><circle cx="15" cy="36" r="3.5" fill="#F8F9FA"/><circle cx="49" cy="36" r="3.5" fill="#F8F9FA"/><circle cx="26" cy="32" r="3.5" fill="#4285F4"/><circle cx="27" cy="30.8" r="1.2" fill="#FFFFFF"/><circle cx="38" cy="32" r="3.5" fill="#34A853"/><circle cx="39" cy="30.8" r="1.2" fill="#FFFFFF"/><ellipse cx="21.5" cy="36.5" rx="2.5" ry="1.4" fill="#EA4335" fill-opacity="0.5"/><ellipse cx="42.5" cy="36.5" rx="2.5" ry="1.4" fill="#EA4335" fill-opacity="0.5"/><circle cx="32" cy="37.5" r="2.2" fill="#EA4335"/></svg>`,
+  },
+  {
+    id: 'frog-g',
+    name: 'Frog-G',
+    tag: 'Kodok Mahkota',
+    svg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none"><rect width="64" height="64" rx="16" fill="#141414"/><rect x="2" y="2" width="60" height="60" rx="14" stroke="#FFFFFF" stroke-opacity="0.14" stroke-width="2"/><path d="M25 18L26.5 11L30 15L32 10L34 15L37.5 11L39 18H25Z" fill="#FBBC05"/><circle cx="21" cy="25" r="8" fill="#34A853"/><circle cx="43" cy="25" r="8" fill="#34A853"/><ellipse cx="32" cy="39" rx="19" ry="14" fill="#34A853"/><ellipse cx="32" cy="46" rx="12" ry="5" fill="#CEEAD6"/><circle cx="21" cy="25" r="5" fill="#FFFFFF"/><circle cx="43" cy="25" r="5" fill="#FFFFFF"/><circle cx="21.5" cy="25" r="2.6" fill="#202124"/><circle cx="22.4" cy="24" r="1" fill="#FFFFFF"/><circle cx="42.5" cy="25" r="2.6" fill="#202124"/><circle cx="43.4" cy="24" r="1" fill="#FFFFFF"/><ellipse cx="19" cy="39" rx="3" ry="1.8" fill="#EA4335" fill-opacity="0.55"/><ellipse cx="45" cy="39" rx="3" ry="1.8" fill="#EA4335" fill-opacity="0.55"/><path d="M24 38.5C27 43 37 43 40 38.5" stroke="#1E3A2A" stroke-width="2.6" stroke-linecap="round"/><circle cx="32" cy="14" r="1.6" fill="#4285F4"/></svg>`,
+  },
+  {
+    id: 'astro-g',
+    name: 'Astro-G',
+    tag: 'Astronot Mini',
+    svg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none"><rect width="64" height="64" rx="16" fill="#141414"/><rect x="2" y="2" width="60" height="60" rx="14" stroke="#FFFFFF" stroke-opacity="0.14" stroke-width="2"/><circle cx="13" cy="16" r="2.5" fill="#FBBC05"/><circle cx="51" cy="15" r="3" fill="#EA4335"/><circle cx="52" cy="49" r="2.2" fill="#34A853"/><circle cx="32" cy="33" r="18" fill="#F8F9FA"/><rect x="11" y="28" width="5" height="10" rx="2.5" fill="#4285F4"/><rect x="48" y="28" width="5" height="10" rx="2.5" fill="#EA4335"/><rect x="19" y="23" width="26" height="20" rx="10" fill="#1A233A"/><path d="M23 27.5C24.5 25.5 27.5 25 29.5 25.5" stroke="#4285F4" stroke-width="2.2" stroke-linecap="round"/><circle cx="27" cy="33.5" r="2.6" fill="#FBBC05"/><circle cx="37" cy="33.5" r="2.6" fill="#FBBC05"/><path d="M30 37.5C31 39 33 39 34 37.5" stroke="#34A853" stroke-width="2.2" stroke-linecap="round"/><rect x="22" y="48" width="20" height="5" rx="2.5" fill="#4285F4"/></svg>`,
+  },
+  {
+    id: 'octo-g',
+    name: 'Octo-G',
+    tag: 'Gurita Imut',
+    svg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none"><rect width="64" height="64" rx="16" fill="#141414"/><rect x="2" y="2" width="60" height="60" rx="14" stroke="#FFFFFF" stroke-opacity="0.14" stroke-width="2"/><circle cx="15" cy="17" r="3" fill="#4285F4"/><circle cx="49" cy="16" r="2.5" fill="#34A853"/><circle cx="52" cy="24" r="1.8" fill="#FBBC05"/><circle cx="17" cy="46" r="5" fill="#EA4335"/><circle cx="27" cy="49" r="5" fill="#EA4335"/><circle cx="37" cy="49" r="5" fill="#EA4335"/><circle cx="47" cy="46" r="5" fill="#EA4335"/><ellipse cx="32" cy="32" rx="17" ry="16" fill="#EA4335"/><ellipse cx="25" cy="22" rx="4.5" ry="2.2" transform="rotate(-20 25 22)" fill="#FFFFFF" fill-opacity="0.28"/><circle cx="25.5" cy="33" r="3.6" fill="#FFFFFF"/><circle cx="26.2" cy="33" r="1.9" fill="#202124"/><circle cx="27" cy="32" r="0.8" fill="#FFFFFF"/><circle cx="38.5" cy="33" r="3.6" fill="#FFFFFF"/><circle cx="39.2" cy="33" r="1.9" fill="#202124"/><circle cx="40" cy="32" r="0.8" fill="#FFFFFF"/><ellipse cx="20.5" cy="37.5" rx="2.4" ry="1.4" fill="#FBBC05" fill-opacity="0.7"/><ellipse cx="43.5" cy="37.5" rx="2.4" ry="1.4" fill="#FBBC05" fill-opacity="0.7"/><path d="M29.5 38.5C30.8 41 33.2 41 34.5 38.5" stroke="#FFFFFF" stroke-width="2.4" stroke-linecap="round"/></svg>`,
+  },
+  {
+    id: 'bunny-g',
+    name: 'Bunny-G',
+    tag: 'Kelinci Floppy',
+    svg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none"><rect width="64" height="64" rx="16" fill="#141414"/><rect x="2" y="2" width="60" height="60" rx="14" stroke="#FFFFFF" stroke-opacity="0.14" stroke-width="2"/><rect x="20" y="9" width="9" height="22" rx="4.5" fill="#F8F9FA"/><rect x="22.5" y="13" width="4" height="14" rx="2" fill="#4285F4" fill-opacity="0.45"/><rect x="35" y="12" width="9" height="20" rx="4.5" transform="rotate(22 35 12)" fill="#F8F9FA"/><rect x="37.5" y="16" width="4" height="12" rx="2" transform="rotate(22 37.5 16)" fill="#34A853" fill-opacity="0.45"/><ellipse cx="32" cy="39" rx="17" ry="14" fill="#F8F9FA"/><circle cx="29" cy="25" r="2.6" fill="#EA4335"/><circle cx="33.5" cy="25" r="2.2" fill="#FBBC05"/><circle cx="25" cy="38" r="2.8" fill="#202124"/><circle cx="25.9" cy="37" r="1" fill="#FFFFFF"/><circle cx="39" cy="38" r="2.8" fill="#202124"/><circle cx="39.9" cy="37" r="1" fill="#FFFFFF"/><ellipse cx="20.5" cy="42" rx="2.8" ry="1.6" fill="#EA4335" fill-opacity="0.45"/><ellipse cx="43.5" cy="42" rx="2.8" ry="1.6" fill="#EA4335" fill-opacity="0.45"/><ellipse cx="32" cy="40.5" rx="2" ry="1.4" fill="#EA4335"/><path d="M29.5 43.2C30.5 44.5 31.5 44 32 42.8C32.5 44 33.5 44.5 34.5 43.2" stroke="#202124" stroke-width="1.9" stroke-linecap="round"/></svg>`,
   },
 ];

@@ -1,0 +1,403 @@
+import { useEffect, useRef, useState } from 'react';
+import { motion } from 'motion/react';
+import { Check, Palette, RotateCcw, Upload, X } from 'lucide-react';
+import {
+  BRANDING_ICON_PRESETS,
+  DEFAULT_APP_NAME,
+  type AppBranding,
+} from '@takt/shared';
+import { api } from '../lib/api';
+import { DefaultTaktMark } from './TaktLogo';
+
+interface BrandingModalProps {
+  branding: AppBranding;
+  onClose: () => void;
+  onUpdated: (next: AppBranding) => void;
+}
+
+export function BrandingModal({ branding, onClose, onUpdated }: BrandingModalProps) {
+  const [appName, setAppName] = useState(branding.appName);
+  const [iconType, setIconType] = useState<'default' | 'preset' | 'custom'>(branding.iconType);
+  const [presetId, setPresetId] = useState<string | null>(branding.presetId);
+  const [customPreviewUrl, setCustomPreviewUrl] = useState<string | null>(
+    branding.iconType === 'custom' ? branding.faviconUrl : null
+  );
+  const [pendingFile, setPendingFile] = useState<File | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !saving) {
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [onClose, saving]);
+
+  useEffect(() => {
+    return () => {
+      if (customPreviewUrl && customPreviewUrl.startsWith('blob:')) {
+        URL.revokeObjectURL(customPreviewUrl);
+      }
+    };
+  }, [customPreviewUrl]);
+
+  const selectedPreset =
+    iconType === 'preset'
+      ? BRANDING_ICON_PRESETS.find((p) => p.id === presetId) ?? null
+      : null;
+
+  const displayName = appName.trim() || DEFAULT_APP_NAME;
+
+  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setError(null);
+
+    if (file.size > 2 * 1024 * 1024) {
+      setError('Ukuran favicon maksimal 2 MB');
+      e.target.value = '';
+      return;
+    }
+
+    if (customPreviewUrl && customPreviewUrl.startsWith('blob:')) {
+      URL.revokeObjectURL(customPreviewUrl);
+    }
+
+    const blobUrl = URL.createObjectURL(file);
+    setPendingFile(file);
+    setCustomPreviewUrl(blobUrl);
+    setIconType('custom');
+    setPresetId(null);
+    e.target.value = '';
+  };
+
+  const handleReset = () => {
+    setError(null);
+    setAppName(DEFAULT_APP_NAME);
+    setIconType('default');
+    setPresetId(null);
+    setPendingFile(null);
+    if (customPreviewUrl && customPreviewUrl.startsWith('blob:')) {
+      URL.revokeObjectURL(customPreviewUrl);
+    }
+    setCustomPreviewUrl(null);
+  };
+
+  const handleSave = async () => {
+    setSaving(true);
+    setError(null);
+    try {
+      let latest = branding;
+
+      if (iconType === 'custom' && pendingFile) {
+        latest = await api.uploadBrandingFavicon(pendingFile);
+        if (displayName !== latest.appName) {
+          latest = await api.updateBranding({ appName: displayName });
+        }
+      } else if (iconType === 'custom') {
+        latest = await api.updateBranding({ appName: displayName });
+      } else if (iconType === 'preset' && presetId) {
+        latest = await api.updateBranding({
+          appName: displayName,
+          iconType: 'preset',
+          presetId,
+        });
+      } else {
+        latest = await api.updateBranding({
+          appName: displayName,
+          iconType: 'default',
+          presetId: null,
+        });
+      }
+
+      onUpdated(latest);
+      onClose();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Gagal menyimpan branding');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const renderPreviewIcon = (size: number) => {
+    if (iconType === 'custom' && customPreviewUrl) {
+      return (
+        <img
+          src={customPreviewUrl}
+          alt={displayName}
+          style={{ width: size, height: size }}
+          className="shrink-0 rounded-[4px] object-cover"
+        />
+      );
+    }
+    if (selectedPreset) {
+      return (
+        <span
+          style={{ width: size, height: size }}
+          className="inline-block shrink-0"
+          dangerouslySetInnerHTML={{ __html: selectedPreset.svg }}
+        />
+      );
+    }
+    return <DefaultTaktMark size={size} />;
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-[2px]">
+      <div className="fixed inset-0" onClick={() => !saving && onClose()} />
+      <motion.div
+        initial={{ opacity: 0, scale: 0.96, y: 8 }}
+        animate={{ opacity: 1, scale: 1, y: 0 }}
+        exit={{ opacity: 0, scale: 0.96, y: 8 }}
+        transition={{ duration: 0.16 }}
+        className="relative z-10 flex max-h-[90vh] w-full max-w-[600px] flex-col overflow-hidden rounded-[18px] border border-[rgba(255,255,255,0.12)] bg-[#141414] shadow-2xl"
+      >
+        {/* Header */}
+        <div className="flex items-center justify-between border-b border-[rgba(255,255,255,0.08)] px-5 py-4">
+          <div className="flex items-center gap-2.5">
+            <div className="flex h-8 w-8 items-center justify-center rounded-[10px] bg-[#1F1F1F] text-[#7CC8FF]">
+              <Palette className="h-4 w-4" strokeWidth={1.7} />
+            </div>
+            <div>
+              <h2 className="font-display text-[15.5px] font-semibold text-[#F4F4F4]">
+                Workspace Branding
+              </h2>
+              <p className="text-[12px] text-[#8A8A8A]">
+                Custom nama aplikasi, tab browser, dan favicon workspace
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            disabled={saving}
+            aria-label="Close branding modal"
+            className="flex h-8 w-8 items-center justify-center rounded-full text-[#8A8A8A] transition-colors hover:bg-[#242424] hover:text-[#F4F4F4]"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+
+        {/* Body */}
+        <div className="flex-1 space-y-5 overflow-y-auto px-5 py-4">
+          {/* Live Preview Strip */}
+          <div className="rounded-[12px] border border-[rgba(255,255,255,0.08)] bg-[#0C0C0C] p-3.5">
+            <div className="mb-2.5 flex items-center justify-between text-[11px] font-medium uppercase tracking-[0.06em] text-[#7A7A7A]">
+              <span>Live Preview</span>
+              <span className="font-mono-tabular text-[10.5px] normal-case text-[#8A8A8A]">
+                {iconType === 'custom'
+                  ? 'Custom Favicon'
+                  : selectedPreset
+                    ? selectedPreset.name
+                    : 'Default Takt'}
+              </span>
+            </div>
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              {/* Browser Tab Mockup */}
+              <div className="inline-flex max-w-full items-center gap-2 rounded-t-[8px] border border-b-0 border-[rgba(255,255,255,0.1)] bg-[#1A1A1A] px-3 py-1.5 text-[12px] text-[#E6E6E6]">
+                {renderPreviewIcon(16)}
+                <span className="max-w-[200px] truncate font-medium">
+                  {displayName} — Multi-Bot Agent Workspace
+                </span>
+                <span className="ml-1 text-[#707070]">×</span>
+              </div>
+
+              {/* Sidebar Header Mockup */}
+              <div className="inline-flex items-center gap-2 rounded-[8px] border border-[rgba(255,255,255,0.08)] bg-[#141414] px-3 py-1.5">
+                {renderPreviewIcon(20)}
+                <span className="font-display text-[15px] font-semibold tracking-[-0.03em] text-[#F4F4F4]">
+                  {displayName}
+                </span>
+              </div>
+            </div>
+          </div>
+
+          {/* App Name */}
+          <div>
+            <label className="mb-1.5 block font-mono-tabular text-[11px] uppercase tracking-[0.06em] text-[#8A8A8A]">
+              Nama Aplikasi
+            </label>
+            <input
+              type="text"
+              value={appName}
+              onChange={(e) => setAppName(e.target.value)}
+              maxLength={40}
+              placeholder="Takt"
+              className="w-full rounded-[10px] border border-[rgba(255,255,255,0.12)] bg-[#0A0A0A] px-3.5 py-2.5 text-[13.5px] text-[#F4F4F4] placeholder-[#555555] focus:border-[#4285F4] focus:outline-none"
+            />
+          </div>
+
+          {/* Favicon Picker */}
+          <div>
+            <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+              <label className="font-mono-tabular text-[11px] uppercase tracking-[0.06em] text-[#8A8A8A]">
+                Favicon &amp; Logo (12 Preset + Upload)
+              </label>
+              <div className="flex items-center gap-2">
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept="image/png,image/svg+xml,image/x-icon,image/vnd.microsoft.icon,image/webp,image/jpeg"
+                  onChange={handleFileChange}
+                  className="hidden"
+                />
+                <button
+                  type="button"
+                  onClick={() => fileInputRef.current?.click()}
+                  className="inline-flex items-center gap-1.5 rounded-[8px] border border-[rgba(255,255,255,0.12)] bg-[#1C1C1C] px-2.5 py-1.5 text-[12px] font-medium text-[#E8E8E8] transition-colors hover:bg-[#262626]"
+                >
+                  <Upload className="h-3.5 w-3.5 text-[#7CC8FF]" strokeWidth={1.7} />
+                  <span>Upload Gambar</span>
+                </button>
+              </div>
+            </div>
+
+            {/* Grid: Default + Custom (if uploaded) + 12 Google Cute Presets */}
+            <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
+              {/* Default Takt Option */}
+              <button
+                type="button"
+                onClick={() => {
+                  setIconType('default');
+                  setPresetId(null);
+                  setPendingFile(null);
+                }}
+                className={`relative flex flex-col items-center gap-1.5 rounded-[12px] border p-2.5 text-center transition-all ${
+                  iconType === 'default'
+                    ? 'border-[#4285F4] bg-[#1A2230] ring-1 ring-[#4285F4]'
+                    : 'border-[rgba(255,255,255,0.08)] bg-[#101010] hover:border-[rgba(255,255,255,0.2)]'
+                }`}
+              >
+                {iconType === 'default' && (
+                  <span className="absolute top-1.5 right-1.5 flex h-4 w-4 items-center justify-center rounded-full bg-[#4285F4] text-white">
+                    <Check className="h-2.5 w-2.5" strokeWidth={2.5} />
+                  </span>
+                )}
+                <div className="flex h-11 w-11 items-center justify-center">
+                  <DefaultTaktMark size={44} />
+                </div>
+                <div className="leading-tight">
+                  <div className="text-[11.5px] font-semibold text-[#F0F0F0]">Default</div>
+                  <div className="text-[10px] text-[#808080]">Takt Classic</div>
+                </div>
+              </button>
+
+              {/* Custom Uploaded Option (if present) */}
+              {customPreviewUrl && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIconType('custom');
+                    setPresetId(null);
+                  }}
+                  className={`relative flex flex-col items-center gap-1.5 rounded-[12px] border p-2.5 text-center transition-all ${
+                    iconType === 'custom'
+                      ? 'border-[#4285F4] bg-[#1A2230] ring-1 ring-[#4285F4]'
+                      : 'border-[rgba(255,255,255,0.08)] bg-[#101010] hover:border-[rgba(255,255,255,0.2)]'
+                  }`}
+                >
+                  {iconType === 'custom' && (
+                    <span className="absolute top-1.5 right-1.5 flex h-4 w-4 items-center justify-center rounded-full bg-[#4285F4] text-white">
+                      <Check className="h-2.5 w-2.5" strokeWidth={2.5} />
+                    </span>
+                  )}
+                  <img
+                    src={customPreviewUrl}
+                    alt="Custom favicon"
+                    className="h-11 w-11 rounded-[10px] object-cover"
+                  />
+                  <div className="leading-tight">
+                    <div className="text-[11.5px] font-semibold text-[#F0F0F0]">Custom</div>
+                    <div className="text-[10px] text-[#808080]">Upload</div>
+                  </div>
+                </button>
+              )}
+
+              {/* 12 Cute Google-Style Presets */}
+              {BRANDING_ICON_PRESETS.map((preset) => {
+                const active = iconType === 'preset' && presetId === preset.id;
+                return (
+                  <button
+                    key={preset.id}
+                    type="button"
+                    onClick={() => {
+                      setIconType('preset');
+                      setPresetId(preset.id);
+                      setPendingFile(null);
+                    }}
+                    className={`relative flex flex-col items-center gap-1.5 rounded-[12px] border p-2.5 text-center transition-all ${
+                      active
+                        ? 'border-[#4285F4] bg-[#1A2230] ring-1 ring-[#4285F4]'
+                        : 'border-[rgba(255,255,255,0.08)] bg-[#101010] hover:border-[rgba(255,255,255,0.2)]'
+                    }`}
+                  >
+                    {active && (
+                      <span className="absolute top-1.5 right-1.5 flex h-4 w-4 items-center justify-center rounded-full bg-[#4285F4] text-white">
+                        <Check className="h-2.5 w-2.5" strokeWidth={2.5} />
+                      </span>
+                    )}
+                    <span
+                      className="inline-block h-11 w-11"
+                      dangerouslySetInnerHTML={{ __html: preset.svg }}
+                    />
+                    <div className="leading-tight">
+                      <div className="text-[11.5px] font-semibold text-[#F0F0F0]">
+                        {preset.name}
+                      </div>
+                      <div className="text-[10px] text-[#808080]">{preset.tag}</div>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+            <p className="mt-2 text-[11px] text-[#7A7A7A]">
+              Format upload: PNG, SVG, ICO, WebP, atau JPG (maks. 2 MB).
+            </p>
+          </div>
+
+          {error && (
+            <div className="rounded-[8px] border border-[rgba(217,83,79,0.35)] bg-[rgba(217,83,79,0.1)] px-3 py-2 text-[12px] text-[#E68A87]">
+              {error}
+            </div>
+          )}
+        </div>
+
+        {/* Footer */}
+        <div className="flex items-center justify-between border-t border-[rgba(255,255,255,0.08)] px-5 py-3.5">
+          <button
+            type="button"
+            onClick={handleReset}
+            disabled={saving}
+            className="inline-flex items-center gap-1.5 rounded-[8px] px-2.5 py-1.5 text-[12.5px] text-[#9A9A9A] transition-colors hover:bg-[#222222] hover:text-[#F4F4F4] disabled:opacity-40"
+          >
+            <RotateCcw className="h-3.5 w-3.5" strokeWidth={1.7} />
+            <span>Reset Default</span>
+          </button>
+
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={onClose}
+              disabled={saving}
+              className="rounded-[8px] border border-[rgba(255,255,255,0.12)] bg-[#1C1C1C] px-3.5 py-2 text-[13px] font-medium text-[#D6D6D6] transition-colors hover:bg-[#262626] disabled:opacity-40"
+            >
+              Batal
+            </button>
+            <button
+              type="button"
+              onClick={() => void handleSave()}
+              disabled={saving}
+              className="rounded-[8px] bg-[#4285F4] px-4 py-2 text-[13px] font-medium text-white transition-colors hover:bg-[#5390F5] disabled:opacity-40"
+            >
+              {saving ? 'Menyimpan…' : 'Simpan'}
+            </button>
+          </div>
+        </div>
+      </motion.div>
+    </div>
+  );
+}

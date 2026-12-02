@@ -25,6 +25,7 @@ interface CommandPaletteProps {
   onOpenSecrets: () => void;
   onOpenUsage: () => void;
   onOpenConnection: () => void;
+  onOpenBranding: () => void;
   onToggleInspector: () => void;
   onCancelRun: (runId: string) => void;
 }
@@ -42,6 +43,7 @@ export function CommandPalette({
   onOpenSecrets,
   onOpenUsage,
   onOpenConnection,
+  onOpenBranding,
   onToggleInspector,
   onCancelRun,
 }: CommandPaletteProps) {
@@ -156,6 +158,16 @@ export function CommandPalette({
         onSelect: () => {
           onClose();
           onOpenConnection();
+        },
+      },
+      {
+        id: 'action-branding',
+        group: 'Actions',
+        label: 'Workspace Branding (Custom App Name & Favicon)',
+        hint: 'Branding',
+        onSelect: () => {
+          onClose();
+          onOpenBranding();
         },
       },
       {

@@ -3,10 +3,12 @@ import {
   ArrowRightLeft,
   Check,
   ChevronDown,
+  Eraser,
   History,
   Menu,
   MessageSquarePlus,
   Pencil,
+  Pin,
   SlidersHorizontal,
   Trash2,
   X,
@@ -28,6 +30,8 @@ interface CanvasHeaderProps {
   onNewConversation: (room: Room) => void;
   onRenameConversation: (roomId: string, title: string) => Promise<void>;
   onDeleteConversation: (roomId: string) => Promise<void>;
+  onSetMainConversation: (roomId: string) => Promise<void>;
+  onClearConversation: (roomId: string) => Promise<void>;
 }
 
 export function CanvasHeader({
@@ -44,14 +48,19 @@ export function CanvasHeader({
   onNewConversation,
   onRenameConversation,
   onDeleteConversation,
+  onSetMainConversation,
+  onClearConversation,
 }: CanvasHeaderProps) {
   const [historyOpen, setHistoryOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [draftTitle, setDraftTitle] = useState('');
+  const [confirmClearId, setConfirmClearId] = useState<string | null>(null);
+  const [clearing, setClearing] = useState(false);
 
   useEffect(() => {
     setHistoryOpen(false);
     setEditingId(null);
+    setConfirmClearId(null);
   }, [room?.id]);
 
   const defaultBot = room?.defaultBotId ? botsById.get(room.defaultBotId) ?? selectedBot : selectedBot;
@@ -163,29 +172,83 @@ export function CanvasHeader({
             <>
               <div className="fixed inset-0 z-20" onClick={() => setHistoryOpen(false)} />
               <div className="absolute top-full left-1/2 z-30 mt-2 w-80 max-w-[calc(100vw-24px)] -translate-x-1/2 overflow-hidden rounded-[14px] border border-[rgba(255,255,255,0.12)] bg-[#171717] p-1.5 shadow-2xl">
-                <div className="flex items-center justify-between px-2.5 py-1.5">
+                <div className="flex items-center justify-between gap-2 px-2.5 py-1.5">
                   <span className="text-[11px] font-medium text-[#8A8A8A]">
                     Conversations ({threadRooms.length})
                   </span>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setHistoryOpen(false);
-                      onNewConversation(room);
-                    }}
-                    className="inline-flex items-center gap-1 whitespace-nowrap rounded-full bg-[rgba(0,153,255,0.14)] px-2.5 py-0.5 text-[11px] font-medium text-[#7CC8FF] transition-colors hover:bg-[rgba(0,153,255,0.24)]"
-                  >
-                    <MessageSquarePlus className="h-3 w-3" strokeWidth={1.7} />
-                    <span>New</span>
-                  </button>
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setConfirmClearId((prev) => (prev === room.id ? null : room.id))
+                      }
+                      title="Bersihkan isi chat & reset memori agy di thread ini"
+                      className={`inline-flex items-center gap-1 whitespace-nowrap rounded-full px-2.5 py-1 text-[11.5px] font-medium transition-colors ${
+                        confirmClearId === room.id
+                          ? 'bg-[rgba(217,83,79,0.22)] text-[#FF9B98]'
+                          : 'bg-[rgba(255,255,255,0.06)] text-[#BDBDBD] hover:bg-[rgba(217,83,79,0.18)] hover:text-[#E68A87]'
+                      }`}
+                    >
+                      <Eraser className="h-3.5 w-3.5" strokeWidth={1.7} />
+                      <span>Clear</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setHistoryOpen(false);
+                        onNewConversation(room);
+                      }}
+                      className="inline-flex items-center gap-1 whitespace-nowrap rounded-full bg-[rgba(0,153,255,0.14)] px-2.5 py-1 text-[11.5px] font-medium text-[#7CC8FF] transition-colors hover:bg-[rgba(0,153,255,0.24)]"
+                    >
+                      <MessageSquarePlus className="h-3.5 w-3.5" strokeWidth={1.7} />
+                      <span>New</span>
+                    </button>
+                  </div>
                 </div>
+
+                {confirmClearId === room.id && (
+                  <div className="mx-1.5 mb-2 rounded-[10px] border border-[rgba(217,83,79,0.35)] bg-[rgba(217,83,79,0.1)] p-2.5">
+                    <p className="text-[12px] leading-[1.4] text-[#F2C6C5]">
+                      Bersihkan semua pesan &amp; reset memori bot di thread ini?
+                    </p>
+                    <div className="mt-2.5 flex items-center justify-end gap-2">
+                      <button
+                        type="button"
+                        disabled={clearing}
+                        onClick={() => setConfirmClearId(null)}
+                        className="rounded-[8px] border border-[rgba(255,255,255,0.12)] bg-[#1E1E1E] px-3 py-1.5 text-[12px] font-medium text-[#D4D4D4] transition-colors hover:bg-[#2A2A2A] disabled:opacity-50"
+                      >
+                        Batal
+                      </button>
+                      <button
+                        type="button"
+                        disabled={clearing}
+                        onClick={async () => {
+                          setClearing(true);
+                          try {
+                            await onClearConversation(room.id);
+                            setConfirmClearId(null);
+                            setHistoryOpen(false);
+                          } finally {
+                            setClearing(false);
+                          }
+                        }}
+                        className="rounded-[8px] bg-[#D9534F] px-3 py-1.5 text-[12px] font-semibold text-white transition-colors hover:bg-[#E06662] disabled:opacity-50"
+                      >
+                        {clearing ? 'Clearing…' : 'Ya, Bersihkan'}
+                      </button>
+                    </div>
+                  </div>
+                )}
 
                 <div className="max-h-[280px] space-y-0.5 overflow-y-auto">
                   {threadRooms.map((t) => {
                     const isActive = t.id === room.id;
                     const isRunning = runningRoomIds.has(t.id);
                     const unread = isActive ? 0 : t.unreadCount ?? 0;
-                    const label = t.parentRoomId ? t.title : 'Main';
+                    const isMain = t.isMainThread ?? !t.parentRoomId;
+                    const label = t.parentRoomId ? t.title : 'Original';
 
                     if (editingId === t.id) {
                       return (
@@ -251,6 +314,11 @@ export function CanvasHeader({
                             >
                               {label}
                             </span>
+                            {isMain && (
+                              <span className="shrink-0 rounded-full border border-[rgba(66,133,244,0.35)] bg-[rgba(66,133,244,0.14)] px-1.5 py-0.5 font-mono-tabular text-[9px] font-semibold uppercase tracking-[0.04em] leading-none text-[#7CC8FF]">
+                                Main
+                              </span>
+                            )}
                             {isRunning && (
                               <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-[#0099FF] animate-takt-pulse" />
                             )}
@@ -268,6 +336,16 @@ export function CanvasHeader({
                         </button>
 
                         <div className="flex shrink-0 items-center gap-0.5 opacity-0 transition-opacity group-hover:opacity-100">
+                          {!isMain && (
+                            <button
+                              type="button"
+                              onClick={() => void onSetMainConversation(t.id)}
+                              title="Jadikan thread Main"
+                              className="rounded p-1 text-[#8A8A8A] hover:bg-[#2D2D2D] hover:text-[#7CC8FF]"
+                            >
+                              <Pin className="h-3 w-3" strokeWidth={1.7} />
+                            </button>
+                          )}
                           {t.parentRoomId && (
                             <>
                               <button

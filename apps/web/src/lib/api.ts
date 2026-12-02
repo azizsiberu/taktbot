@@ -3,6 +3,7 @@ import type {
   AgyConnectionResponse,
   AgyModelOption,
   AgyPlugin,
+  AppBranding,
   AuthStatusResponse,
   AuthUser,
   BackgroundJob,
@@ -30,6 +31,7 @@ import type {
   SendMessageResponse,
   TaktSseEvent,
   UpdateAgyConnectionInput,
+  UpdateAppBrandingInput,
   UpdateBotInput,
   UpdateRoomInput,
   UpdateRoutineInput,
@@ -95,6 +97,40 @@ export const api = {
     }),
 
   getHealth: () => request<HealthResponse>('/api/health'),
+
+  getBranding: () => request<AppBranding>('/api/branding'),
+
+  updateBranding: (input: UpdateAppBrandingInput) =>
+    request<AppBranding>('/api/branding', {
+      method: 'PATCH',
+      body: JSON.stringify(input),
+    }),
+
+  uploadBrandingFavicon: async (file: File): Promise<AppBranding> => {
+    const form = new FormData();
+    form.append('file', file);
+    const res = await fetch('/api/branding/favicon', {
+      method: 'POST',
+      credentials: 'include',
+      body: form,
+    });
+    if (!res.ok) {
+      let errText = `${res.status} ${res.statusText}`;
+      try {
+        const data = (await res.json()) as { error?: string };
+        if (data.error) errText = data.error;
+      } catch {
+        // ignore json parse error
+      }
+      throw new Error(errText);
+    }
+    return res.json() as Promise<AppBranding>;
+  },
+
+  resetBrandingFavicon: () =>
+    request<AppBranding>('/api/branding/favicon', {
+      method: 'DELETE',
+    }),
 
   getConnection: (refresh = false) =>
     request<AgyConnectionResponse>(`/api/connection${refresh ? '?refresh=1' : ''}`),
@@ -240,6 +276,22 @@ export const api = {
     request<{ deleted: boolean; id: string }>(`/api/rooms/${encodeURIComponent(roomId)}`, {
       method: 'DELETE',
     }),
+
+  setMainRoom: (roomId: string) =>
+    request<{ roomId: string; familyKey: string; isMainThread: boolean }>(
+      `/api/rooms/${encodeURIComponent(roomId)}/set-main`,
+      {
+        method: 'POST',
+      }
+    ),
+
+  clearRoom: (roomId: string) =>
+    request<{ cleared: boolean; roomId: string }>(
+      `/api/rooms/${encodeURIComponent(roomId)}/clear`,
+      {
+        method: 'POST',
+      }
+    ),
 
   getRoomMessages: (roomId: string) =>
     request<{ room: Room; messages: Message[] }>(

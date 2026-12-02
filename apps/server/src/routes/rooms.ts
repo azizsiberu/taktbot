@@ -7,7 +7,7 @@ import type { CreateRoomInput, MessageAttachment, Room, SendMessageInput, Update
 import { formatDelegationLabel } from '@takt/shared';
 import type { TaktDb } from '../db/index.js';
 import { mapBotRow, mapMessageRow, mapRoomRow } from '../db/index.js';
-import { bots, messages, roomBotSessions, rooms } from '../db/schema.js';
+import { appMeta, bots, messages, roomAttachments, roomBotSessions, rooms } from '../db/schema.js';
 import { clampDirectRoomFields } from '../services/room-policy.js';
 import type { StreamHub } from '../runner/stream-hub.js';
 import type { MessageDispatcher } from '../services/dispatcher.js';
@@ -37,9 +37,42 @@ export function createRoomsRoutes(deps: {
     return token.length === expected.length && crypto.timingSafeEqual(token, expected);
   };
 
+  const MAIN_THREAD_META_PREFIX = 'room.mainThread.';
+  const getRoomFamilyKey = (row: {
+    id: string;
+    type: string;
+    parentRoomId?: string | null;
+    defaultBotId?: string | null;
+  }): string => {
+    if (row.type === 'direct' && row.defaultBotId) {
+      return `direct:${row.defaultBotId}`;
+    }
+    return row.parentRoomId ?? row.id;
+  };
+
   app.get('/', (c) => {
     const roomRows = deps.db.select().from(rooms).orderBy(desc(rooms.updatedAt)).all();
     const sessionRows = deps.db.select().from(roomBotSessions).all();
+    const roomIds = new Set(roomRows.map((r) => r.id));
+
+    const mainThreadOverrides = new Map<string, string>();
+    const metaRows = deps.db.select().from(appMeta).all();
+    for (const m of metaRows) {
+      if (m.key.startsWith(MAIN_THREAD_META_PREFIX) && roomIds.has(m.value)) {
+        mainThreadOverrides.set(m.key.slice(MAIN_THREAD_META_PREFIX.length), m.value);
+      }
+    }
+
+    // Fallback root room per family if no override is set
+    const fallbackRootByFamily = new Map<string, string>();
+    for (const r of roomRows) {
+      const fk = getRoomFamilyKey(r);
+      if (!r.parentRoomId) {
+        fallbackRootByFamily.set(fk, r.id);
+      } else if (!fallbackRootByFamily.has(fk)) {
+        fallbackRootByFamily.set(fk, r.id);
+      }
+    }
 
     const sessionsByRoom = new Map<string, Room['sessions']>();
     for (const s of sessionRows) {
@@ -90,8 +123,12 @@ export function createRoomsRoutes(deps: {
         }
       }
 
+      const fk = getRoomFamilyKey(row);
+      const effectiveMainId = mainThreadOverrides.get(fk) ?? fallbackRootByFamily.get(fk) ?? row.id;
+
       return {
         ...mapped,
+        isMainThread: row.id === effectiveMainId,
         lastMessagePreview: preview,
         lastMessageAt: lastMsg ? (lastMsg.completedAt ?? lastMsg.createdAt) : null,
         unreadCount: unreadByRoom.get(row.id) ?? 0,
@@ -259,8 +296,66 @@ export function createRoomsRoutes(deps: {
     if (!existing) {
       return c.json({ error: 'Room not found' }, 404);
     }
+    const metaKey = `${MAIN_THREAD_META_PREFIX}${getRoomFamilyKey(existing)}`;
+    const metaRow = deps.db.select().from(appMeta).where(eq(appMeta.key, metaKey)).get();
+    if (metaRow?.value === id) {
+      deps.db.delete(appMeta).where(eq(appMeta.key, metaKey)).run();
+    }
     deps.db.delete(rooms).where(eq(rooms.id, id)).run();
     return c.json({ deleted: true, id });
+  });
+
+  app.post('/:id/set-main', (c) => {
+    const id = c.req.param('id');
+    const existing = deps.db.select().from(rooms).where(eq(rooms.id, id)).get();
+    if (!existing) {
+      return c.json({ error: 'Room not found' }, 404);
+    }
+    const familyKey = getRoomFamilyKey(existing);
+    const metaKey = `${MAIN_THREAD_META_PREFIX}${familyKey}`;
+    deps.db
+      .insert(appMeta)
+      .values({ key: metaKey, value: id })
+      .onConflictDoUpdate({
+        target: appMeta.key,
+        set: { value: id },
+      })
+      .run();
+    return c.json({ roomId: id, familyKey, isMainThread: true });
+  });
+
+  app.post('/:id/clear', (c) => {
+    const id = c.req.param('id');
+    const existing = deps.db.select().from(rooms).where(eq(rooms.id, id)).get();
+    if (!existing) {
+      return c.json({ error: 'Room not found' }, 404);
+    }
+
+    const attachments = deps.db
+      .select()
+      .from(roomAttachments)
+      .where(eq(roomAttachments.roomId, id))
+      .all();
+    for (const att of attachments) {
+      try {
+        if (att.diskPath && fs.existsSync(att.diskPath)) {
+          fs.unlinkSync(att.diskPath);
+        }
+      } catch {
+        // ignore file cleanup errors
+      }
+    }
+
+    deps.db.delete(roomAttachments).where(eq(roomAttachments.roomId, id)).run();
+    deps.db.delete(messages).where(eq(messages.roomId, id)).run();
+    deps.db.delete(roomBotSessions).where(eq(roomBotSessions.roomId, id)).run();
+    deps.db
+      .update(rooms)
+      .set({ updatedAt: new Date().toISOString() })
+      .where(eq(rooms.id, id))
+      .run();
+
+    return c.json({ cleared: true, roomId: id });
   });
 
   /** Room-wide SSE stream for live bot-to-bot handoffs & streaming deltas */

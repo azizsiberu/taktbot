@@ -15,13 +15,14 @@ import {
   Sparkles,
   Terminal,
 } from 'lucide-react';
-import type { AgyConnectionStatus, UpdateAgyConnectionInput } from '@takt/shared';
+import type { AgyConnectionStatus, AppBranding, UpdateAgyConnectionInput } from '@takt/shared';
 import { api } from '../lib/api';
 import { BotAvatar } from './BotAvatar';
 import { TaktLogo } from './TaktLogo';
 
 interface AuthGateProps {
   mode: 'setup' | 'login';
+  branding: AppBranding;
   onSetup: (input: {
     name: string;
     username: string;
@@ -91,7 +92,7 @@ function CopyCommandBox({
   );
 }
 
-export function AuthGate({ mode, onSetup, onLogin }: AuthGateProps) {
+export function AuthGate({ mode, branding, onSetup, onLogin }: AuthGateProps) {
   // Account state
   const [name, setName] = useState('');
   const [username, setUsername] = useState('');
@@ -259,9 +260,9 @@ export function AuthGate({ mode, onSetup, onLogin }: AuthGateProps) {
           className="w-full max-w-[380px] rounded-[16px] border border-[rgba(255,255,255,0.1)] bg-[#121212] p-6 shadow-2xl"
         >
           <div className="mb-5">
-            <TaktLogo size={24} />
+            <TaktLogo size={24} appName={branding.appName} faviconUrl={branding.faviconUrl} />
             <h1 className="mt-4 font-display text-[19px] font-semibold text-[#F4F4F4]">
-              Sign in to Takt
+              Sign in to {branding.appName}
             </h1>
             <p className="mt-1 text-[12.5px] leading-[1.5] text-[#8A8A8A]">
               Registration is closed (Single-Owner). Sign in with your workspace owner account.
@@ -335,7 +336,7 @@ export function AuthGate({ mode, onSetup, onLogin }: AuthGateProps) {
         {/* Top Bar + Stepper */}
         <div className="border-b border-[rgba(255,255,255,0.07)] px-6 pt-5 pb-4">
           <div className="flex items-center justify-between">
-            <TaktLogo size={24} />
+            <TaktLogo size={24} appName={branding.appName} faviconUrl={branding.faviconUrl} />
             <span className="inline-flex items-center gap-1 rounded-full border border-[rgba(66,133,244,0.35)] bg-[rgba(66,133,244,0.1)] px-2.5 py-0.5 font-mono-tabular text-[10.5px] text-[#7CC8FF]">
               <ShieldCheck className="h-3 w-3" strokeWidth={1.6} />
               <span>Onboarding · Step {step}/4</span>
