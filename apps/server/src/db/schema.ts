@@ -161,6 +161,27 @@ export const messages = sqliteTable('messages', {
   completedAt: text('completed_at'),
 });
 
+export const backgroundJobs = sqliteTable('background_jobs', {
+  id: text('id').primaryKey(),
+  roomId: text('room_id')
+    .notNull()
+    .references(() => rooms.id, { onDelete: 'cascade' }),
+  botId: text('bot_id')
+    .notNull()
+    .references(() => bots.id, { onDelete: 'cascade' }),
+  label: text('label').notNull(),
+  command: text('command').notNull(),
+  cwd: text('cwd').notNull(),
+  pid: integer('pid'),
+  status: text('status').notNull().default('running'), // 'running' | 'completed' | 'failed' | 'canceled'
+  logPath: text('log_path').notNull(),
+  exitCode: integer('exit_code'),
+  followUpNotesJson: text('follow_up_notes_json').notNull().default('[]'),
+  startedAt: text('started_at').notNull(),
+  finishedAt: text('finished_at'),
+  reportMessageId: text('report_message_id'),
+});
+
 export type UserRow = typeof users.$inferSelect;
 export type BotRow = typeof bots.$inferSelect;
 export type RoomRow = typeof rooms.$inferSelect;
@@ -170,3 +191,4 @@ export type RoomReadRow = typeof roomReads.$inferSelect;
 export type SecretRow = typeof secrets.$inferSelect;
 export type RoomAttachmentRow = typeof roomAttachments.$inferSelect;
 export type RoutineRow = typeof routines.$inferSelect;
+export type BackgroundJobRow = typeof backgroundJobs.$inferSelect;

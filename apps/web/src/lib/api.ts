@@ -5,6 +5,8 @@ import type {
   AgyPlugin,
   AuthStatusResponse,
   AuthUser,
+  BackgroundJob,
+  BackgroundJobLogsResponse,
   Bot,
   BotSecret,
   BotSkill,
@@ -400,6 +402,19 @@ export const api = {
       { method: 'POST' }
     ),
 
+  listRoomJobs: (roomId: string, activeOnly = false) =>
+    request<{ jobs: BackgroundJob[] }>(
+      `/api/jobs/room/${encodeURIComponent(roomId)}${activeOnly ? '?active=1' : ''}`
+    ),
+
+  getJobLogs: (jobId: string, tail = 80) =>
+    request<BackgroundJobLogsResponse>(`/api/jobs/${encodeURIComponent(jobId)}/logs?tail=${tail}`),
+
+  cancelJob: (jobId: string) =>
+    request<{ job: BackgroundJob }>(`/api/jobs/${encodeURIComponent(jobId)}/cancel`, {
+      method: 'POST',
+    }),
+
   exportRoomUrl: (roomId: string) => `/api/rooms/${encodeURIComponent(roomId)}/export`,
 };
 
@@ -416,6 +431,7 @@ const SSE_EVENT_TYPES: TaktSseEvent['type'][] = [
   'run.error',
   'secret.request.created',
   'secret.request.resolved',
+  'job.updated',
 ];
 
 const GLOBAL_SSE_EVENT_TYPES: TaktSseEvent['type'][] = [
@@ -426,6 +442,7 @@ const GLOBAL_SSE_EVENT_TYPES: TaktSseEvent['type'][] = [
   'run.error',
   'secret.request.created',
   'secret.request.resolved',
+  'job.updated',
 ];
 
 export function subscribeRunStream(

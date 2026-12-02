@@ -1,4 +1,4 @@
-import { memo, useCallback, useState } from 'react';
+import { memo, useCallback, useEffect, useState } from 'react';
 import {
   ChevronDown,
   ChevronRight,
@@ -8,7 +8,10 @@ import {
   File as FileIcon,
   FileText,
   Music,
+  Play,
   Reply,
+  RotateCcw,
+  Square,
 } from 'lucide-react';
 import type { Bot, Message, MessageAttachment, MessageDelegation, ToolTraceItem } from '@takt/shared';
 import { delegationBadgeParts } from '@takt/shared';
@@ -307,6 +310,7 @@ interface MessageBlockProps {
   isGroupRoom?: boolean;
   onSelectBot?: (botId: string) => void;
   onCancelRun?: (runId: string) => void;
+  onQuickPrompt?: (prompt: string) => void;
   onOpenFile?: (botId: string, fileRef: string, label?: string) => void;
   onReply?: (message: Message) => void;
   onJumpToMessage?: (messageId: string) => void;
@@ -408,6 +412,8 @@ export const MessageBlock = memo(function MessageBlock({
   highlighted = false,
   isGroupRoom = false,
   onSelectBot,
+  onCancelRun,
+  onQuickPrompt,
   onOpenFile,
   onReply,
   onJumpToMessage,
@@ -416,7 +422,21 @@ export const MessageBlock = memo(function MessageBlock({
   const [delegationExpanded, setDelegationExpanded] = useState(false);
   const isUser = message.senderType === 'user';
   const isLive = message.status === 'queued' || message.status === 'streaming';
+  const [liveElapsedSec, setLiveElapsedSec] = useState<number>(() =>
+    Math.max(0, Math.floor((Date.now() - Date.parse(message.createdAt)) / 1000))
+  );
   const attachments = message.attachments ?? [];
+
+  useEffect(() => {
+    if (!isLive) return;
+    const update = () => {
+      const elapsed = Math.max(0, Math.floor((Date.now() - Date.parse(message.createdAt)) / 1000));
+      setLiveElapsedSec(elapsed);
+    };
+    update();
+    const timer = window.setInterval(update, 1000);
+    return () => window.clearInterval(timer);
+  }, [isLive, message.createdAt]);
 
   const resolvedBotId = bot?.id ?? message.botId ?? '_any';
   const delegationSourceBotId = message.delegation?.sourceBotId ?? '_any';
@@ -644,13 +664,76 @@ export const MessageBlock = memo(function MessageBlock({
               <span>
                 {message.status === 'queued' ? 'Menunggu antrean…' : 'Sedang mengetik…'}
               </span>
+              {liveElapsedSec >= 2 && (
+                <span className="font-mono-tabular text-[11px] text-[#666666]">
+                  {formatDuration(liveElapsedSec)}
+                </span>
+              )}
+              {message.runId && onCancelRun && (
+                <button
+                  type="button"
+                  onClick={() => onCancelRun(message.runId!)}
+                  title="Hentikan proses"
+                  className="ml-1 inline-flex items-center gap-1 rounded-full border border-white/10 bg-white/5 px-2 py-0.5 text-[10.5px] text-[#B0B0B0] transition-colors hover:border-[rgba(234,67,53,0.4)] hover:text-[#F5A8A2]"
+                >
+                  <Square className="h-2.5 w-2.5 fill-current" strokeWidth={1.6} />
+                  <span>Stop</span>
+                </button>
+              )}
             </div>
           </div>
         )}
 
+        {isLive && hasAnyRenderedText && liveElapsedSec >= 3 && (
+          <div className="flex items-center gap-2 pl-1 font-mono-tabular text-[11px] text-[#7A7A7A]">
+            <span className="inline-block h-1.5 w-1.5 rounded-full bg-[#0099FF] animate-takt-pulse" />
+            <span>Sedang berjalan · {formatDuration(liveElapsedSec)}</span>
+            {message.runId && onCancelRun && (
+              <button
+                type="button"
+                onClick={() => onCancelRun(message.runId!)}
+                className="inline-flex items-center gap-1 rounded-full border border-white/10 bg-white/5 px-2 py-0.5 text-[10.5px] text-[#B0B0B0] transition-colors hover:border-[rgba(234,67,53,0.4)] hover:text-[#F5A8A2]"
+              >
+                <Square className="h-2.5 w-2.5 fill-current" strokeWidth={1.6} />
+                <span>Stop</span>
+              </button>
+            )}
+          </div>
+        )}
+
         {message.status === 'error' && message.errorMessage && (
-          <div className="w-fit max-w-full rounded-[14px] border border-[rgba(217,83,79,0.28)] bg-[rgba(217,83,79,0.08)] px-3.5 py-2.5 font-mono-tabular text-[12px] text-[#E68A87]">
-            {message.errorMessage}
+          <div className="flex w-fit max-w-full flex-col gap-2 rounded-[14px] border border-[rgba(217,83,79,0.28)] bg-[rgba(217,83,79,0.08)] px-3.5 py-2.5 text-[12px] text-[#E68A87]">
+            <div className="font-mono-tabular whitespace-pre-wrap break-words">
+              {message.errorMessage}
+            </div>
+            {onQuickPrompt && (
+              <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const mention = isGroupRoom && bot?.handle ? `${bot.handle} ` : '';
+                    onQuickPrompt(
+                      `${mention}Lanjutkan pengerjaan terakhir dari progress yang sudah ada di workspace (jangan ulang dari awal jika output sudah tersedia). Jika ada proses berat/lama, jalankan pakai background job.`
+                    );
+                  }}
+                  className="inline-flex items-center gap-1 rounded-[8px] border border-[rgba(0,153,255,0.38)] bg-[rgba(0,153,255,0.14)] px-2.5 py-1 text-[11.5px] font-medium text-[#9FD4FF] transition-colors hover:bg-[rgba(0,153,255,0.24)]"
+                >
+                  <Play className="h-3 w-3 fill-current" strokeWidth={1.7} />
+                  <span>Lanjutkan (Resume)</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const mention = isGroupRoom && bot?.handle ? `${bot.handle} ` : '';
+                    onQuickPrompt(`${mention}Tolong coba ulang perintah terakhir tadi ya.`);
+                  }}
+                  className="inline-flex items-center gap-1 rounded-[8px] border border-white/12 bg-white/5 px-2.5 py-1 text-[11.5px] font-medium text-[#D4D4D4] transition-colors hover:bg-white/10"
+                >
+                  <RotateCcw className="h-3 w-3" strokeWidth={1.7} />
+                  <span>Coba Ulang</span>
+                </button>
+              </div>
+            )}
           </div>
         )}
       </div>

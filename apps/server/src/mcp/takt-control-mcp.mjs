@@ -27,6 +27,87 @@ const TOOLS = [
     inputSchema: { type: 'object', properties: { taskId: { type: 'string' } }, required: ['taskId'] },
   },
   {
+    name: 'takt_steer_task',
+    description: 'Steer or revise an active delegated task in-flight without starting from scratch. Stops the current worker turn and immediately resumes the same conversation with the revision.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        taskId: { type: 'string', description: 'Active task ID to revise' },
+        instruction: { type: 'string', description: 'New revision or steering instruction from the user' },
+      },
+      required: ['taskId', 'instruction'],
+    },
+  },
+  {
+    name: 'takt_cancel_task',
+    description: 'Cancel an active delegated task when the user asks to stop or abort it.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        taskId: { type: 'string', description: 'Active task ID to cancel' },
+      },
+      required: ['taskId'],
+    },
+  },
+  {
+    name: 'takt_start_job',
+    description: 'Start a long-running shell command (ffmpeg, video render, build, Python/Whisper, etc.) in the background managed by Takt server so it never hits print timeout. Immediately returns jobId so you can reply briefly to the user. Takt automatically wakes you once when the job completes or fails to deliver the final report.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        label: { type: 'string', description: 'Short human-readable job label (e.g. "Render video TikTok")' },
+        command: { type: 'string', description: 'Shell command to execute in the background' },
+        cwd: { type: 'string', description: 'Optional working directory relative to your bot workspace' },
+      },
+      required: ['label', 'command'],
+    },
+  },
+  {
+    name: 'takt_list_jobs',
+    description: 'List active or recent background jobs in the current chat room.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        activeOnly: { type: 'boolean', description: 'If true, only list currently running jobs' },
+      },
+    },
+  },
+  {
+    name: 'takt_job_status',
+    description: 'Check the status and recent log tail of a background job.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        jobId: { type: 'string', description: 'Background job ID' },
+        tail: { type: 'number', description: 'Number of log lines from the end (default 60)' },
+      },
+      required: ['jobId'],
+    },
+  },
+  {
+    name: 'takt_update_job_followup',
+    description: 'Attach a user revision or follow-up note to a currently running background job so it will be applied automatically when the job finishes.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        jobId: { type: 'string', description: 'Background job ID' },
+        note: { type: 'string', description: 'Revision or follow-up instruction to apply after job completion' },
+      },
+      required: ['jobId', 'note'],
+    },
+  },
+  {
+    name: 'takt_cancel_job',
+    description: 'Stop/cancel a running background job when the user asks to abort or restart it with revised parameters.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        jobId: { type: 'string', description: 'Background job ID to cancel' },
+      },
+      required: ['jobId'],
+    },
+  },
+  {
     name: 'takt_list_bots',
     description: 'List all bots currently configured in Takt, including their handle, role, model, and permission policy.',
     inputSchema: { type: 'object', properties: {} },
@@ -370,6 +451,69 @@ async function executeTool(name, args = {}) {
       });
     }
 
+    case 'takt_steer_task': {
+      return await apiFetch(`/api/rooms/${encodeURIComponent(process.env.TAKT_ROOM_ID || '')}/tasks/${encodeURIComponent(args.taskId)}/steer`, {
+        method: 'POST',
+        body: JSON.stringify({
+          runId: process.env.TAKT_RUN_ID,
+          token: process.env.TAKT_TASK_TOKEN,
+          instruction: args.instruction,
+        }),
+      });
+    }
+
+    case 'takt_cancel_task': {
+      return await apiFetch(`/api/rooms/${encodeURIComponent(process.env.TAKT_ROOM_ID || '')}/tasks/${encodeURIComponent(args.taskId)}/cancel`, {
+        method: 'POST',
+        body: JSON.stringify({
+          runId: process.env.TAKT_RUN_ID,
+          token: process.env.TAKT_TASK_TOKEN,
+        }),
+      });
+    }
+
+    case 'takt_start_job': {
+      const roomId = process.env.TAKT_ROOM_ID || '';
+      const botId = process.env.TAKT_BOT_ID || '';
+      if (!roomId || !botId) {
+        throw new Error('Missing TAKT_ROOM_ID or TAKT_BOT_ID runtime context');
+      }
+      return await apiFetch('/api/jobs', {
+        method: 'POST',
+        body: JSON.stringify({
+          roomId,
+          botId,
+          label: args.label,
+          command: args.command,
+          cwd: args.cwd || undefined,
+        }),
+      });
+    }
+
+    case 'takt_list_jobs': {
+      const roomId = process.env.TAKT_ROOM_ID || '';
+      const qs = args.activeOnly ? '?active=1' : '';
+      return await apiFetch(`/api/jobs/room/${encodeURIComponent(roomId)}${qs}`);
+    }
+
+    case 'takt_job_status': {
+      const tail = args.tail ? `?tail=${encodeURIComponent(args.tail)}` : '';
+      return await apiFetch(`/api/jobs/${encodeURIComponent(args.jobId)}${tail}`);
+    }
+
+    case 'takt_update_job_followup': {
+      return await apiFetch(`/api/jobs/${encodeURIComponent(args.jobId)}/followup`, {
+        method: 'POST',
+        body: JSON.stringify({ note: args.note }),
+      });
+    }
+
+    case 'takt_cancel_job': {
+      return await apiFetch(`/api/jobs/${encodeURIComponent(args.jobId)}/cancel`, {
+        method: 'POST',
+      });
+    }
+
     case 'takt_list_routines': {
       return await apiFetch('/api/routines');
     }
@@ -444,9 +588,22 @@ rl.on('line', async (line) => {
     return;
   }
 
+  const TASK_ONLY_TOOLS = [
+    'takt_list_bots',
+    'takt_delegate_task',
+    'takt_get_task',
+    'takt_steer_task',
+    'takt_cancel_task',
+    'takt_start_job',
+    'takt_list_jobs',
+    'takt_job_status',
+    'takt_update_job_followup',
+    'takt_cancel_job',
+  ];
+
   if (method === 'tools/list') {
     const tools = process.env.TAKT_TASK_ONLY === '1'
-      ? TOOLS.filter((tool) => ['takt_list_bots', 'takt_delegate_task', 'takt_get_task'].includes(tool.name))
+      ? TOOLS.filter((tool) => TASK_ONLY_TOOLS.includes(tool.name))
       : TOOLS;
     send({ jsonrpc: '2.0', id, result: { tools } });
     return;
@@ -456,8 +613,8 @@ rl.on('line', async (line) => {
     const toolName = params?.name;
     const toolArgs = params?.arguments || {};
     try {
-      if (process.env.TAKT_TASK_ONLY === '1' && !['takt_list_bots', 'takt_delegate_task', 'takt_get_task'].includes(toolName)) {
-        throw new Error('This task server only supports task handoffs and status checks');
+      if (process.env.TAKT_TASK_ONLY === '1' && !TASK_ONLY_TOOLS.includes(toolName)) {
+        throw new Error('This task server only supports task handoffs, background jobs, and steering');
       }
       const output = await executeTool(toolName, toolArgs);
       send({

@@ -31,7 +31,9 @@ import { createUsageRoutes } from './routes/usage.js';
 import { createConnectionRoutes } from './routes/connection.js';
 import { createSecretsRoutes } from './routes/secrets.js';
 import { createRoutinesRoutes } from './routes/routines.js';
+import { createJobsRoutes } from './routes/jobs.js';
 import { RoutineScheduler } from './services/routines.js';
+import { JobManager } from './services/jobs.js';
 import { eq } from 'drizzle-orm';
 import { routines } from './db/schema.js';
 import {
@@ -61,6 +63,8 @@ export function createTaktApp(opts: { config: ServerConfig; db: TaktDb }): TaktA
   const queue = new SessionQueue();
   const streamHub = new StreamHub();
   const secretRequestHub = new SecretRequestHub(streamHub);
+  const jobManager = new JobManager({ db: opts.db, streamHub });
+  jobManager.reconcileStaleJobs();
   syncSecretFiles(opts.db, sessionSecret, opts.config.dataDir);
   const dispatcher = new MessageDispatcher({
     db: opts.db,
@@ -69,6 +73,10 @@ export function createTaktApp(opts: { config: ServerConfig; db: TaktDb }): TaktA
     streamHub,
     printTimeout: opts.config.printTimeout,
     sessionSecret,
+    jobManager,
+  });
+  jobManager.setOnJobFinished((job, tailLogs) => {
+    dispatcher.triggerJobReport(job, tailLogs);
   });
   const routineScheduler = new RoutineScheduler({
     db: opts.db,
@@ -272,6 +280,7 @@ export function createTaktApp(opts: { config: ServerConfig; db: TaktDb }): TaktA
     })
   );
   app.route('/api/routines', createRoutinesRoutes({ db: opts.db, scheduler: routineScheduler }));
+  app.route('/api/jobs', createJobsRoutes({ jobManager }));
 
   // Serve built web app in production (or whenever apps/web/dist exists)
   if (fs.existsSync(opts.config.webDistDir)) {

@@ -80,7 +80,7 @@ export function loadConfig(): ServerConfig {
     agyBin,
     agyMode,
     agyConnection,
-    printTimeout: process.env.TAKT_PRINT_TIMEOUT ?? '300s',
+    printTimeout: process.env.TAKT_PRINT_TIMEOUT ?? '900s',
     authPassword: process.env.TAKT_AUTH_PASSWORD ?? '',
     authToken: process.env.TAKT_AUTH_TOKEN ?? '',
     disableAuth: process.env.TAKT_DISABLE_AUTH === 'true',

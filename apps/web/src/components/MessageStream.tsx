@@ -155,6 +155,7 @@ export function MessageStream({
                 isGroupRoom={isGroup}
                 onSelectBot={onSelectBot}
                 onCancelRun={onCancelRun}
+                onQuickPrompt={onQuickPrompt}
                 onOpenFile={onOpenFile}
                 onReply={onReplyMessage}
                 onJumpToMessage={handleJumpToMessage}

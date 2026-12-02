@@ -1,6 +1,14 @@
 import crypto from 'node:crypto';
 import { and, desc, eq, inArray } from 'drizzle-orm';
-import type { Bot, Message, MessageDelegation, Room, SendMessageResponse, TaktSseEvent } from '@takt/shared';
+import type {
+  BackgroundJob,
+  Bot,
+  Message,
+  MessageDelegation,
+  Room,
+  SendMessageResponse,
+  TaktSseEvent,
+} from '@takt/shared';
 import type { TaktDb } from '../db/index.js';
 import { mapBotRow, mapMessageRow, mapRoomRow } from '../db/index.js';
 import { bots, messages, roomBotSessions, rooms, tasks, type RoomAttachmentRow } from '../db/schema.js';
@@ -8,6 +16,7 @@ import { botMayReplyInRoom, personalRoomBotId, roomAllowsAutoRelay } from './roo
 import type { AgyRunner } from '../runner/agy-runner.js';
 import type { SessionQueue } from '../runner/queue.js';
 import type { StreamHub } from '../runner/stream-hub.js';
+import type { JobManager } from './jobs.js';
 import {
   resolveRoomAttachments,
   stageAttachmentsForBot,
@@ -127,6 +136,7 @@ export interface DispatcherDeps {
   streamHub: StreamHub;
   printTimeout: string;
   sessionSecret: string;
+  jobManager?: JobManager;
 }
 
 export class MessageDispatcher {
@@ -136,11 +146,13 @@ export class MessageDispatcher {
   private readonly streamHub: StreamHub;
   private readonly printTimeout: string;
   private readonly sessionSecret: string;
+  private readonly jobManager: JobManager | null;
   private readonly trackedRuns = new Map<
     string,
     { roomId: string; botId: string; messageId: string }
   >();
   private readonly canceledQueuedRuns = new Set<string>();
+  private readonly steeredMessageIds = new Set<string>();
 
   constructor(deps: DispatcherDeps) {
     this.db = deps.db;
@@ -149,6 +161,7 @@ export class MessageDispatcher {
     this.streamHub = deps.streamHub;
     this.printTimeout = deps.printTimeout;
     this.sessionSecret = deps.sessionSecret;
+    this.jobManager = deps.jobManager ?? null;
   }
 
   /**
@@ -357,7 +370,40 @@ export class MessageDispatcher {
     const secretVaultHabit =
       '[Takt Habit — Secret Vault: NEVER ask the user to paste API keys, tokens, or passwords directly in chat. Check `takt_list_secrets` first; if missing, call `takt_request_secret` (with env variable name, short title, and placeholder like `sk-...`) to open a masked secret card in chat. Takt saves it outside your workspace and returns only `{ status, name, filePath }` — read it from `filePath` directly in commands without ever printing, logging, writing it to workspace files, or putting it in chat. If `skipped`, do not insist.]';
 
-    const taskHabit = '[Takt Task Handoff: Use takt_delegate_task to assign work to a specialist or continue group work in your own personal chat (target yourself). Supply a self-contained brief with relevant decisions, references and acceptance criteria; never copy unrelated private history. Each task gets a separate personal thread and automatically reports the final result to this source chat. Only the destination bot works in that thread. Do not claim personal handoff is impossible. Use a stable requestKey for retries. Use takt_get_task to check status.]';
+    const taskHabit = '[Takt Task Handoff: Use takt_delegate_task to assign work to a specialist or continue group work in your own personal chat (target yourself). Supply a self-contained brief with relevant decisions, references and acceptance criteria; never copy unrelated private history. Each task gets a separate personal thread and automatically reports the final result to this source chat. Only the destination bot works in that thread. Do not claim personal handoff is impossible. Use a stable requestKey for retries. Use takt_get_task to check status, takt_steer_task to revise active tasks without starting over, and takt_cancel_task to stop them.]';
+
+    const backgroundJobHabit =
+      '[Takt Habit — Background Jobs & Concurrent Chat: For heavy/long shell commands (ffmpeg, Remotion/video render, Whisper, large builds, >1-2 min scripts), run them via `takt_start_job(label, command)` instead of blocking the turn so they never hit print timeout. Reply briefly that it is running in the background; Takt will automatically wake you ONCE when it finishes or fails so you can deliver the final report. If the user sends a follow-up message while a background job or delegated task is active: (1) if it is a different topic, answer directly without disturbing active work; (2) if it is a revision/addition, use `takt_steer_task`, `takt_update_job_followup`, or cancel+restart the job if input params changed; (3) if the user asks to stop/cancel, call `takt_cancel_job` or `takt_cancel_task` and confirm.]';
+
+    const activeWorkBlock = (() => {
+      const items: string[] = [];
+      const activeJobs = this.jobManager
+        ? this.jobManager.listJobsForRoom(opts.room.id, { activeOnly: true })
+        : [];
+      for (const job of activeJobs) {
+        const elapsedSec = Math.max(0, Math.round((Date.now() - Date.parse(job.startedAt)) / 1000));
+        const notes = job.followUpNotes.length > 0 ? ` | pending revisions: ${job.followUpNotes.join('; ')}` : '';
+        items.push(`- Background Job ${job.id} ("${job.label}", running ${elapsedSec}s${notes})`);
+      }
+
+      const activeTasks = this.db
+        .select()
+        .from(tasks)
+        .where(
+          and(
+            eq(tasks.sourceRoomId, opts.room.id),
+            inArray(tasks.status, ['queued', 'in_progress'])
+          )
+        )
+        .all();
+      for (const task of activeTasks) {
+        const target = opts.botLookup.get(task.targetBotId)?.handle ?? task.targetBotId;
+        items.push(`- Delegated Task ${task.id} (${target}, ${task.status}): "${task.prompt.slice(0, 120)}"`);
+      }
+
+      if (items.length === 0) return '';
+      return `[Active Background Work in this room — do NOT cancel unless the user asks to stop/revise it:\n${items.join('\n')}\n]`;
+    })();
 
     const workspaceToolsLine = (() => {
       const ws = inspectBotWorkspace(opts.targetBot.id, opts.targetBot.cwd);
@@ -414,6 +460,8 @@ export class MessageDispatcher {
         replyFirstHabit,
         secretVaultHabit,
         taskHabit,
+        backgroundJobHabit,
+        activeWorkBlock,
         '',
         replyContextLine,
         attachmentsBlock,
@@ -447,7 +495,11 @@ export class MessageDispatcher {
       replyFirstHabit,
       secretVaultHabit,
       taskHabit,
+      backgroundJobHabit,
     ];
+    if (activeWorkBlock) {
+      parts.push(activeWorkBlock);
+    }
 
     if (opts.room.autoRelay && peerHandles) {
       parts.push(
@@ -1011,7 +1063,162 @@ export class MessageDispatcher {
     return task;
   }
 
+  steerTask(runId: string, token: string, taskId: string, roomId: string, instruction: string) {
+    const caller = this.taskCaller(runId, token);
+    if (roomId !== caller.roomId) throw new Error('Task credential belongs to another chat');
+    const cleanInstruction = instruction.trim();
+    if (!cleanInstruction) throw new Error('Steering instruction is required');
+
+    const task = this.db.select().from(tasks).where(eq(tasks.id, taskId)).get();
+    if (!task || (task.sourceRoomId !== caller.roomId && task.targetRoomId !== caller.roomId)) {
+      throw new Error('Task was not found in this chat');
+    }
+    if (task.status !== 'queued' && task.status !== 'in_progress') {
+      throw new Error(`Task ${taskId} is already ${task.status} and cannot be steered`);
+    }
+
+    const targetRoomRow = this.db.select().from(rooms).where(eq(rooms.id, task.targetRoomId)).get();
+    const targetBotRow = this.db.select().from(bots).where(eq(bots.id, task.targetBotId)).get();
+    const sourceBotRow = this.db.select().from(bots).where(eq(bots.id, task.sourceBotId)).get();
+    if (!targetRoomRow || !targetBotRow || !sourceBotRow) {
+      throw new Error('Task room or bot was not found');
+    }
+
+    // Cancel the in-flight worker turn without triggering a premature canceled report to sourceRoom
+    if (task.messageId) {
+      this.steeredMessageIds.add(task.messageId);
+      const prevMsg = this.db.select().from(messages).where(eq(messages.id, task.messageId)).get();
+      if (prevMsg?.runId) {
+        this.cancelRun(prevMsg.runId);
+      }
+    }
+
+    const target = mapBotRow(targetBotRow);
+    const source = mapBotRow(sourceBotRow);
+    const targetRoom = mapRoomRow(targetRoomRow);
+
+    this.taskReceipt(task.targetRoomId, `[Revision / Steering]\n${cleanInstruction}`, {
+      kind: 'task',
+      sourceBotId: source.id,
+      targetBotId: target.id,
+      targetBotIds: [target.id],
+      taskId: task.id,
+      taskRoomId: task.targetRoomId,
+      taskStatus: 'in_progress',
+    });
+
+    const run = this.scheduleBotRun({
+      room: targetRoom,
+      bot: target,
+      promptText: `[User Revision / Steering for Task ${task.id}]: ${cleanInstruction}\nApply this revision immediately to your in-progress work without starting over unnecessarily. Your final response will be reported automatically to the source chat.`,
+      recentMessages: [],
+      botLookup: new Map([
+        [target.id, target],
+        [source.id, source],
+      ]),
+      triggeredByBot: source,
+      relayHop: 1,
+      createdAtIso: new Date(Date.now() + 1).toISOString(),
+    });
+
+    if (run) {
+      this.db
+        .update(tasks)
+        .set({ messageId: run.messageId, status: 'in_progress' })
+        .where(eq(tasks.id, task.id))
+        .run();
+      this.updateTaskMarkers(task.id, 'in_progress');
+    }
+
+    return this.db.select().from(tasks).where(eq(tasks.id, task.id)).get()!;
+  }
+
+  cancelTask(runId: string, token: string, taskId: string, roomId: string) {
+    const caller = this.taskCaller(runId, token);
+    if (roomId !== caller.roomId) throw new Error('Task credential belongs to another chat');
+
+    const task = this.db.select().from(tasks).where(eq(tasks.id, taskId)).get();
+    if (!task || (task.sourceRoomId !== caller.roomId && task.targetRoomId !== caller.roomId)) {
+      throw new Error('Task was not found in this chat');
+    }
+    if (task.status !== 'queued' && task.status !== 'in_progress') {
+      return task;
+    }
+
+    if (task.messageId) {
+      this.steeredMessageIds.add(task.messageId);
+      const prevMsg = this.db.select().from(messages).where(eq(messages.id, task.messageId)).get();
+      if (prevMsg?.runId) {
+        this.cancelRun(prevMsg.runId);
+      }
+    }
+
+    this.db
+      .update(tasks)
+      .set({ status: 'canceled', completedAt: new Date().toISOString() })
+      .where(eq(tasks.id, task.id))
+      .run();
+    this.updateTaskMarkers(task.id, 'canceled');
+    return this.db.select().from(tasks).where(eq(tasks.id, task.id)).get()!;
+  }
+
+  triggerJobReport(job: BackgroundJob, tailLogs: string): void {
+    const roomRow = this.db.select().from(rooms).where(eq(rooms.id, job.roomId)).get();
+    const botRow = this.db.select().from(bots).where(eq(bots.id, job.botId)).get();
+    if (!roomRow || !botRow) return;
+
+    const bot = mapBotRow(botRow);
+    if (!bot.isActive) return;
+
+    const room = mapRoomRow(roomRow);
+    const allBots = this.db.select().from(bots).all().map(mapBotRow);
+    const botLookup = new Map(allBots.map((b) => [b.id, b]));
+    const durationSec =
+      job.finishedAt && job.startedAt
+        ? Math.max(0, Math.round((Date.parse(job.finishedAt) - Date.parse(job.startedAt)) / 1000))
+        : null;
+
+    const followUpSection =
+      job.followUpNotes.length > 0
+        ? `\nPending user revisions/follow-up notes added while the job was running:\n${job.followUpNotes
+            .map((n, i) => `${i + 1}. ${n}`)
+            .join('\n')}\nAddress or apply these revisions now if needed, then report to the user.`
+        : '';
+
+    const promptText = [
+      `[Background Job Finished — Auto-Report Required]`,
+      `Job ID: ${job.id}`,
+      `Label: ${job.label}`,
+      `Status: ${job.status} (exit code: ${job.exitCode ?? 'unknown'}${durationSec !== null ? `, duration: ${durationSec}s` : ''})`,
+      `Command: ${job.command}`,
+      followUpSection,
+      tailLogs ? `\nLast log output:\n\`\`\`\n${tailLogs.slice(-4000)}\n\`\`\`` : '\n(No log output captured.)',
+      `\nInstructions: Report the final outcome concisely to the user in this chat. If completed and output files were produced in ./workspace/, embed or link them cleanly. If failed, explain the root cause from the logs and suggest the fix or next step. Do NOT re-run the same command automatically unless the user's pending revision explicitly requires it.`,
+    ]
+      .filter(Boolean)
+      .join('\n');
+
+    const run = this.scheduleBotRun({
+      room,
+      bot,
+      promptText,
+      recentMessages: this.getRecentRoomMessages(room.id),
+      botLookup,
+      relayHop: 0,
+      suppressAutoRelay: true,
+      createdAtIso: new Date().toISOString(),
+    });
+
+    if (run && this.jobManager) {
+      this.jobManager.markReportMessage(job.id, run.messageId);
+    }
+  }
+
   private finishTask(messageId: string): void {
+    if (this.steeredMessageIds.has(messageId)) {
+      this.steeredMessageIds.delete(messageId);
+      return;
+    }
     const task = this.db.select().from(tasks).where(eq(tasks.messageId, messageId)).get();
     if (!task || task.reportMessageId) return;
     const result = this.db.select().from(messages).where(eq(messages.id, messageId)).get();

@@ -6,6 +6,7 @@ import type {
   AgyModelOption,
   AgyPlugin,
   AuthUser,
+  BackgroundJob,
   Bot,
   BotWorkspaceMeta,
   CreateBotInput,
@@ -21,6 +22,8 @@ import type {
   UsageResponse,
 } from '@takt/shared';
 import { api, subscribeRoomEvents, subscribeRunStream, subscribeWorkspaceEvents } from './lib/api';
+import { notifyBackgroundCompletion, requestNotificationPermissionIfNeeded } from './lib/notifications';
+import { ActiveJobsBar } from './components/ActiveJobsBar';
 import { AuthGate } from './components/AuthGate';
 import { LeftRail } from './components/LeftRail';
 import { CanvasHeader } from './components/CanvasHeader';
@@ -51,7 +54,9 @@ export function App() {
   const [workspaceMeta, setWorkspaceMeta] = useState<BotWorkspaceMeta | null>(null);
   const [messages, setMessages] = useState<Message[]>([]);
   const [activeRuns, setActiveRuns] = useState<ActiveRunInfo[]>([]);
+  const [roomJobs, setRoomJobs] = useState<BackgroundJob[]>([]);
   const [secretRequests, setSecretRequests] = useState<SecretRequest[]>([]);
+  const consecutiveHealthFailuresRef = useRef(0);
   const [sending, setSending] = useState(false);
 
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -314,18 +319,39 @@ export function App() {
     void checkBootAuth();
   }, [checkBootAuth]);
 
-  // Load workspace + poll health
+  // Load workspace + idle-safe health polling (prevents false-alarm offline banners after tab sleep)
   useEffect(() => {
     if (authState !== 'ready') return;
     void loadWorkspace();
 
-    const interval = setInterval(() => {
+    const pollHealth = () => {
+      if (document.hidden) return;
       void api
         .getHealth()
         .then((h) => {
+          consecutiveHealthFailuresRef.current = 0;
           setServerOffline((wasOffline) => {
             if (wasOffline) {
               void loadWorkspace();
+              const openId = activeRoomIdRef.current;
+              if (openId) {
+                void api
+                  .getRoomMessages(openId)
+                  .then((res) => {
+                    if (activeRoomIdRef.current === openId) {
+                      setMessages(res.messages);
+                    }
+                  })
+                  .catch(() => {});
+                void api
+                  .listRoomJobs(openId, true)
+                  .then((res) => {
+                    if (activeRoomIdRef.current === openId) {
+                      setRoomJobs(res.jobs);
+                    }
+                  })
+                  .catch(() => {});
+              }
             }
             return false;
           });
@@ -387,12 +413,30 @@ export function App() {
           }
         })
         .catch(() => {
-          setServerOffline(true);
-          setHealth(null);
+          if (document.hidden) return;
+          consecutiveHealthFailuresRef.current += 1;
+          if (consecutiveHealthFailuresRef.current >= 3) {
+            setServerOffline(true);
+            setHealth(null);
+          }
         });
-    }, 4000);
+    };
 
-    return () => clearInterval(interval);
+    const interval = setInterval(pollHealth, 5000);
+    const onResume = () => {
+      if (!document.hidden) {
+        consecutiveHealthFailuresRef.current = 0;
+        pollHealth();
+      }
+    };
+    document.addEventListener('visibilitychange', onResume);
+    window.addEventListener('online', onResume);
+
+    return () => {
+      clearInterval(interval);
+      document.removeEventListener('visibilitychange', onResume);
+      window.removeEventListener('online', onResume);
+    };
   }, [authState, loadWorkspace]);
 
   const refreshRoomMessages = useCallback(async (roomId: string) => {
@@ -670,6 +714,29 @@ export function App() {
         upsertSecretRequest(event.request);
         break;
       }
+
+      case 'job.updated': {
+        if (event.job.status === 'running') {
+          requestNotificationPermissionIfNeeded();
+        } else if (event.job.status === 'completed' || event.job.status === 'failed') {
+          notifyBackgroundCompletion(
+            event.job.status === 'completed'
+              ? `Selesai: ${event.job.label}`
+              : `Gagal: ${event.job.label}`,
+            event.job.status === 'completed'
+              ? 'Background job selesai. Bot sedang mengirim laporan di Takt.'
+              : 'Background job gagal. Cek laporan error di Takt.'
+          );
+        }
+        if (event.roomId === activeRoomIdRef.current) {
+          setRoomJobs((prev) => {
+            const exists = prev.some((j) => j.id === event.job.id);
+            if (!exists) return [event.job, ...prev];
+            return prev.map((j) => (j.id === event.job.id ? event.job : j));
+          });
+        }
+        break;
+      }
     }
   }, [loadWorkspace, upsertSecretRequest]);
 
@@ -679,6 +746,24 @@ export function App() {
     const unsubscribeGlobal = subscribeWorkspaceEvents((event) => {
       if (event.type === 'secret.request.created' || event.type === 'secret.request.resolved') {
         upsertSecretRequest(event.request);
+        return;
+      }
+      if (event.type === 'job.updated') {
+        if (event.job.status === 'completed' || event.job.status === 'failed') {
+          notifyBackgroundCompletion(
+            event.job.status === 'completed'
+              ? `Selesai: ${event.job.label}`
+              : `Gagal: ${event.job.label}`,
+            'Background job selesai. Cek laporan di Takt.'
+          );
+        }
+        if (event.roomId === activeRoomIdRef.current) {
+          setRoomJobs((prev) => {
+            const exists = prev.some((j) => j.id === event.job.id);
+            if (!exists) return [event.job, ...prev];
+            return prev.map((j) => (j.id === event.job.id ? event.job : j));
+          });
+        }
         return;
       }
       // Events for the active room are already handled by subscribeRoomEvents
@@ -797,6 +882,15 @@ export function App() {
     );
     void api.markRoomRead(activeRoomId).catch(() => {});
     void refreshRoomMessages(activeRoomId);
+    setRoomJobs([]);
+    void api
+      .listRoomJobs(activeRoomId, true)
+      .then((res) => {
+        if (activeRoomIdRef.current === activeRoomId) {
+          setRoomJobs(res.jobs);
+        }
+      })
+      .catch(() => {});
 
     const unsubscribeRoom = subscribeRoomEvents(activeRoomId, applySseEvent);
     return () => {
@@ -1171,6 +1265,14 @@ export function App() {
           onReplyMessage={handleReplyFromStream}
           onSubmitSecretRequest={handleSubmitSecretRequest}
           onSkipSecretRequest={handleSkipSecretRequest}
+        />
+
+        <ActiveJobsBar
+          jobs={roomJobs}
+          botsById={botsById}
+          onCancelJob={(jobId) => {
+            void api.cancelJob(jobId).catch(() => {});
+          }}
         />
 
         <ComposerDock

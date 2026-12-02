@@ -566,6 +566,38 @@ export interface UpdateRoutineInput {
   enabled?: boolean;
 }
 
+export type BackgroundJobStatus = 'running' | 'completed' | 'failed' | 'canceled';
+
+export interface BackgroundJob {
+  id: string;
+  roomId: string;
+  botId: string;
+  label: string;
+  command: string;
+  cwd: string;
+  pid: number | null;
+  status: BackgroundJobStatus;
+  logPath: string;
+  exitCode: number | null;
+  followUpNotes: string[];
+  startedAt: string;
+  finishedAt: string | null;
+  reportMessageId: string | null;
+}
+
+export interface CreateBackgroundJobInput {
+  roomId: string;
+  botId: string;
+  label: string;
+  command: string;
+  cwd?: string;
+}
+
+export interface BackgroundJobLogsResponse {
+  job: BackgroundJob;
+  logs: string;
+}
+
 /** Normalized Takt SSE events streamed from /api/runs/:runId/stream and /api/rooms/:id/events */
 export type TaktSseEvent =
   | {
@@ -668,6 +700,12 @@ export type TaktSseEvent =
       type: 'secret.request.resolved';
       roomId: string;
       request: SecretRequest;
+      timestamp: string;
+    }
+  | {
+      type: 'job.updated';
+      roomId: string;
+      job: BackgroundJob;
       timestamp: string;
     };
 

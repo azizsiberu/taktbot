@@ -4,6 +4,8 @@ import Database from 'better-sqlite3';
 import { drizzle, type BetterSQLite3Database } from 'drizzle-orm/better-sqlite3';
 import * as schema from './schema.js';
 import type {
+  BackgroundJob,
+  BackgroundJobStatus,
   Bot,
   DelegationKind,
   Message,
@@ -175,6 +177,25 @@ export function createDatabase(dbPath: string): { db: TaktDb; sqlite: Database.D
       created_at TEXT NOT NULL,
       updated_at TEXT NOT NULL
     );
+
+    CREATE TABLE IF NOT EXISTS background_jobs (
+      id TEXT PRIMARY KEY,
+      room_id TEXT NOT NULL REFERENCES rooms(id) ON DELETE CASCADE,
+      bot_id TEXT NOT NULL REFERENCES bots(id) ON DELETE CASCADE,
+      label TEXT NOT NULL,
+      command TEXT NOT NULL,
+      cwd TEXT NOT NULL,
+      pid INTEGER,
+      status TEXT NOT NULL DEFAULT 'running',
+      log_path TEXT NOT NULL,
+      exit_code INTEGER,
+      follow_up_notes_json TEXT NOT NULL DEFAULT '[]',
+      started_at TEXT NOT NULL,
+      finished_at TEXT,
+      report_message_id TEXT
+    );
+    CREATE INDEX IF NOT EXISTS idx_background_jobs_room
+      ON background_jobs(room_id, started_at);
   `);
 
   const readCursor = new Date().toISOString();
@@ -380,5 +401,34 @@ export function mapRoutineRow(row: schema.RoutineRow): Routine {
     runCount: Number(row.runCount ?? 0),
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
+  };
+}
+
+export function mapBackgroundJobRow(row: schema.BackgroundJobRow): BackgroundJob {
+  let followUpNotes: string[] = [];
+  try {
+    const parsed = JSON.parse(row.followUpNotesJson);
+    if (Array.isArray(parsed)) {
+      followUpNotes = parsed.filter((item): item is string => typeof item === 'string');
+    }
+  } catch {
+    followUpNotes = [];
+  }
+
+  return {
+    id: row.id,
+    roomId: row.roomId,
+    botId: row.botId,
+    label: row.label,
+    command: row.command,
+    cwd: row.cwd,
+    pid: row.pid ?? null,
+    status: (row.status as BackgroundJobStatus) || 'running',
+    logPath: row.logPath,
+    exitCode: row.exitCode ?? null,
+    followUpNotes,
+    startedAt: row.startedAt,
+    finishedAt: row.finishedAt ?? null,
+    reportMessageId: row.reportMessageId ?? null,
   };
 }

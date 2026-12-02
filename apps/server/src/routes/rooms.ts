@@ -471,6 +471,45 @@ export function createRoomsRoutes(deps: {
     }
   });
 
+  app.post('/:id/tasks/:taskId/steer', async (c) => {
+    try {
+      const body = await c.req.json();
+      if (typeof body.runId !== 'string' || typeof body.token !== 'string' || typeof body.instruction !== 'string') {
+        return c.json({ error: 'runId, token, and instruction are required' }, 400);
+      }
+      const task = deps.dispatcher.steerTask(
+        body.runId,
+        body.token,
+        c.req.param('taskId'),
+        c.req.param('id'),
+        body.instruction
+      );
+      return c.json({ task });
+    } catch (err) {
+      const error = err instanceof Error ? err.message : 'Failed to steer task';
+      return c.json({ error }, error.includes('credential') ? 403 : 400);
+    }
+  });
+
+  app.post('/:id/tasks/:taskId/cancel', async (c) => {
+    try {
+      const body = await c.req.json();
+      if (typeof body.runId !== 'string' || typeof body.token !== 'string') {
+        return c.json({ error: 'Task credential is required' }, 403);
+      }
+      const task = deps.dispatcher.cancelTask(
+        body.runId,
+        body.token,
+        c.req.param('taskId'),
+        c.req.param('id')
+      );
+      return c.json({ task });
+    } catch (err) {
+      const error = err instanceof Error ? err.message : 'Failed to cancel task';
+      return c.json({ error }, error.includes('credential') ? 403 : 400);
+    }
+  });
+
   app.post('/:id/messages', async (c) => {
     const id = c.req.param('id');
     const body = (await c.req.json()) as Partial<SendMessageInput>;
