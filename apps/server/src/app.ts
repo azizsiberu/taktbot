@@ -32,8 +32,10 @@ import { createConnectionRoutes } from './routes/connection.js';
 import { createSecretsRoutes } from './routes/secrets.js';
 import { createRoutinesRoutes } from './routes/routines.js';
 import { createJobsRoutes } from './routes/jobs.js';
+import { createComposioRoutes } from './routes/composio.js';
 import { RoutineScheduler } from './services/routines.js';
 import { JobManager } from './services/jobs.js';
+import { connectComposioApiKey } from './services/composio.js';
 import { eq } from 'drizzle-orm';
 import { routines } from './db/schema.js';
 import {
@@ -132,6 +134,7 @@ export function createTaktApp(opts: { config: ServerConfig; db: TaktDb }): TaktA
       username?: string;
       password?: string;
       connection?: UpdateAgyConnectionInput;
+      composioApiKey?: string;
     };
     try {
       let nextConnection = null;
@@ -153,8 +156,24 @@ export function createTaktApp(opts: { config: ServerConfig; db: TaktDb }): TaktA
         runner.updateSettings(nextConnection);
       }
 
+      let composioConnected = false;
+      let composioError: string | null = null;
+      if (body.composioApiKey?.trim()) {
+        try {
+          await connectComposioApiKey({
+            db: opts.db,
+            runner,
+            sessionSecret,
+            apiKey: body.composioApiKey.trim(),
+          });
+          composioConnected = true;
+        } catch (err) {
+          composioError = err instanceof Error ? err.message : 'Gagal menghubungkan Composio';
+        }
+      }
+
       setAuthCookie(c, user.id, sessionSecret);
-      return c.json({ authenticated: true, user }, 201);
+      return c.json({ authenticated: true, user, composioConnected, composioError }, 201);
     } catch (err) {
       const status = (err as Error & { statusCode?: number }).statusCode === 403 ? 403 : 400;
       return c.json(
@@ -281,6 +300,10 @@ export function createTaktApp(opts: { config: ServerConfig; db: TaktDb }): TaktA
   );
   app.route('/api/routines', createRoutinesRoutes({ db: opts.db, scheduler: routineScheduler }));
   app.route('/api/jobs', createJobsRoutes({ jobManager }));
+  app.route(
+    '/api/composio',
+    createComposioRoutes({ db: opts.db, runner, sessionSecret })
+  );
 
   // Serve built web app in production (or whenever apps/web/dist exists)
   if (fs.existsSync(opts.config.webDistDir)) {

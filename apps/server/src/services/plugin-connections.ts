@@ -359,7 +359,7 @@ async function writeGlobalMcpConfig(
   fs.renameSync(tmpPath, filePath);
 }
 
-async function upsertGlobalMcpEntry(
+export async function upsertGlobalMcpEntry(
   runner: AgyRunner,
   key: string,
   entry: RawPluginMcpEntry
@@ -369,7 +369,7 @@ async function upsertGlobalMcpEntry(
   await writeGlobalMcpConfig(runner, cfg);
 }
 
-async function deleteGlobalMcpEntry(runner: AgyRunner, key: string): Promise<void> {
+export async function deleteGlobalMcpEntry(runner: AgyRunner, key: string): Promise<void> {
   const cfg = await readGlobalMcpConfig(runner);
   if (key in cfg.mcpServers) {
     delete cfg.mcpServers[key];

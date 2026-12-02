@@ -35,6 +35,7 @@ import {
   type PluginCatalogItem,
 } from '@takt/shared';
 import { api } from '../lib/api';
+import { ComposioCatalogSection } from './ComposioCatalogSection';
 
 export type ExtensionsTab = 'plugins-mcp' | 'skills';
 
@@ -315,10 +316,14 @@ export function ExtensionsModal({
   };
 
   // --- Global Plugins Actions ---
-  const openConnectionPanel = (plugin: AgyPlugin, startReconnect = false) => {
+  const openConnectionPanel = (
+    plugin: AgyPlugin,
+    startReconnect = false,
+    options?: { scrollToPanel?: boolean }
+  ) => {
     setError(null);
     setNotice(null);
-    if (expandedPluginName === plugin.name && !startReconnect) {
+    if (expandedPluginName === plugin.name && !startReconnect && !options?.scrollToPanel) {
       setExpandedPluginName(null);
       setReconnectMode(false);
       return;
@@ -335,6 +340,15 @@ export function ExtensionsModal({
       nextVars[v.name] = '';
     }
     setVariableInputs(nextVars);
+
+    if (options?.scrollToPanel) {
+      requestAnimationFrame(() => {
+        const el = document.querySelector(
+          `[data-installed-plugin="${CSS.escape(plugin.name)}"]`
+        );
+        el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      });
+    }
   };
 
   const handleInstallPlugin = async (target: string, key: string) => {
@@ -349,7 +363,7 @@ export function ExtensionsModal({
       const targetBase = target.split('@')[0]?.trim().toLowerCase();
       const installedPlugin = res.plugins.find((p) => p.name.toLowerCase() === targetBase);
       if (installedPlugin?.connection?.status === 'needs_auth') {
-        openConnectionPanel(installedPlugin, false);
+        openConnectionPanel(installedPlugin, false, { scrollToPanel: true });
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to install plugin');
@@ -1011,7 +1025,11 @@ export function ExtensionsModal({
                       const supportedMethods = conn?.supportedMethods ?? [];
 
                       return (
-                        <div key={plugin.name} className="transition-colors">
+                        <div
+                          key={plugin.name}
+                          data-installed-plugin={plugin.name}
+                          className="transition-colors"
+                        >
                           <div className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5">
                             <div className="min-w-0 flex-1">
                               <div className="flex flex-wrap items-center gap-2">
@@ -1687,7 +1705,9 @@ export function ExtensionsModal({
                               installed.connection?.status === 'needs_auth' ? (
                                 <button
                                   type="button"
-                                  onClick={() => openConnectionPanel(installed, false)}
+                                  onClick={() =>
+                                    openConnectionPanel(installed, false, { scrollToPanel: true })
+                                  }
                                   className="inline-flex shrink-0 items-center gap-1 rounded-[5px] border border-[rgba(0,153,255,0.45)] bg-[rgba(0,153,255,0.14)] px-2.5 py-1 font-mono-tabular text-[11px] text-[#5CC2FF] transition-colors hover:bg-[#0099FF] hover:text-white"
                                 >
                                   <Link2 className="h-3 w-3" strokeWidth={1.75} />
@@ -1760,6 +1780,9 @@ export function ExtensionsModal({
                   </button>
                 </form>
               </section>
+
+              {/* 3.5 Composio MCP Catalog (excludes native agy plugins) */}
+              <ComposioCatalogSection searchQuery={query} />
 
               {/* 4. Per-Bot Custom MCP Servers (.agents/mcp_config.json) */}
               {targetBot && (

@@ -598,6 +598,32 @@ export interface BackgroundJobLogsResponse {
   logs: string;
 }
 
+export interface ComposioToolkitItem {
+  slug: string;
+  name: string;
+  description: string;
+  logo?: string | null;
+  category?: string | null;
+  connected: boolean;
+  connectedAccountId?: string | null;
+}
+
+export interface ComposioStatusResponse {
+  configured: boolean;
+  apiKeyHint: string | null;
+  sessionId: string | null;
+  mcpUrl: string | null;
+  mcpKey: string;
+  connectedCount: number;
+  connectedAt: string | null;
+  lastError?: string | null;
+}
+
+export interface ComposioCatalogResponse {
+  status: ComposioStatusResponse;
+  toolkits: ComposioToolkitItem[];
+}
+
 /** Normalized Takt SSE events streamed from /api/runs/:runId/stream and /api/rooms/:id/events */
 export type TaktSseEvent =
   | {

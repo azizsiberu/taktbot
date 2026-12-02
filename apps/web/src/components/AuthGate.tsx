@@ -27,6 +27,7 @@ interface AuthGateProps {
     username: string;
     password: string;
     connection?: UpdateAgyConnectionInput;
+    composioApiKey?: string;
   }) => Promise<void>;
   onLogin: (input: { username: string; password: string }) => Promise<void>;
 }
@@ -112,6 +113,7 @@ export function AuthGate({ mode, onSetup, onLogin }: AuthGateProps) {
   const [sshKey, setSshKey] = useState('');
   const [remoteAgyBin, setRemoteAgyBin] = useState('agy');
   const [remoteBotsDir, setRemoteBotsDir] = useState('~/takt-bots');
+  const [composioApiKey, setComposioApiKey] = useState('');
 
   // Probe & submit state
   const [testing, setTesting] = useState(false);
@@ -219,6 +221,7 @@ export function AuthGate({ mode, onSetup, onLogin }: AuthGateProps) {
         username: username.trim().toLowerCase(),
         password,
         connection: buildConnectionPayload(!probeStatus?.available),
+        ...(composioApiKey.trim() ? { composioApiKey: composioApiKey.trim() } : {}),
       });
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Gagal menyelesaikan setup awal');
@@ -940,6 +943,40 @@ export function AuthGate({ mode, onSetup, onLogin }: AuthGateProps) {
                     <span className="text-[#7A7A7A]">Tim Awal</span>
                     <span className="text-[#C8BFF4]">Hanya @chief (kosong tanpa bot bawaan)</span>
                   </div>
+                </div>
+
+                {/* Optional Composio MCP Catalog API Key */}
+                <div className="mt-3.5 rounded-[12px] border border-[rgba(255,255,255,0.08)] bg-[#0E0E0E] p-3.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-1.5 text-[12.5px] font-medium text-[#EFEFEF]">
+                      <PlugZap className="h-3.5 w-3.5 text-[#7CC8FF]" strokeWidth={1.7} />
+                      <span>Composio MCP Catalog</span>
+                      <span className="rounded bg-white/8 px-1.5 py-0.5 font-mono-tabular text-[10px] text-[#8E8E8E]">
+                        Opsional
+                      </span>
+                    </div>
+                    <a
+                      href="https://app.composio.dev/settings"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="text-[11.5px] text-[#7CC8FF] hover:underline"
+                    >
+                      Ambil API Key →
+                    </a>
+                  </div>
+                  <p className="mt-1 text-[11.5px] leading-[1.45] text-[#8A8A8A]">
+                    Aktifkan katalog 1-klik OAuth untuk Figma, Slack, GitHub, Linear, Jira, dll di
+                    Extensions Studio (gratis 20k–100k calls/bln). Kosongkan saja jika ingin diatur
+                    nanti.
+                  </p>
+                  <input
+                    type="password"
+                    value={composioApiKey}
+                    onChange={(e) => setComposioApiKey(e.target.value)}
+                    placeholder="Tempel Composio API Key (misal ak_...)"
+                    autoComplete="off"
+                    className="mt-2.5 w-full rounded-[8px] border border-[rgba(255,255,255,0.12)] bg-[#080808] px-3 py-2 font-mono-tabular text-[12px] text-[#F4F4F4] placeholder-[#525252] outline-none focus:border-[#0099FF]"
+                  />
                 </div>
 
                 {/* Quick next-steps hint */}

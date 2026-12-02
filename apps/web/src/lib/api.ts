@@ -11,6 +11,8 @@ import type {
   BotSecret,
   BotSkill,
   BotWorkspaceMeta,
+  ComposioCatalogResponse,
+  ComposioStatusResponse,
   CreateBotInput,
   CreateRoomInput,
   CreateRoutineInput,
@@ -69,8 +71,14 @@ export const api = {
     username: string;
     password: string;
     connection?: UpdateAgyConnectionInput;
+    composioApiKey?: string;
   }) =>
-    request<{ authenticated: boolean; user: AuthUser }>('/api/auth/setup', {
+    request<{
+      authenticated: boolean;
+      user: AuthUser;
+      composioConnected?: boolean;
+      composioError?: string | null;
+    }>('/api/auth/setup', {
       method: 'POST',
       body: JSON.stringify(input),
     }),
@@ -413,6 +421,39 @@ export const api = {
   cancelJob: (jobId: string) =>
     request<{ job: BackgroundJob }>(`/api/jobs/${encodeURIComponent(jobId)}/cancel`, {
       method: 'POST',
+    }),
+
+  getComposioStatus: () => request<ComposioStatusResponse>('/api/composio/status'),
+
+  getComposioCatalog: (q?: string) =>
+    request<ComposioCatalogResponse>(
+      `/api/composio/catalog${q?.trim() ? `?q=${encodeURIComponent(q.trim())}` : ''}`
+    ),
+
+  connectComposio: (apiKey: string) =>
+    request<ComposioCatalogResponse>('/api/composio/connect', {
+      method: 'POST',
+      body: JSON.stringify({ apiKey }),
+    }),
+
+  createComposioToolkitLink: (slug: string, callbackUrl?: string) =>
+    request<{ redirectUrl: string; toolkit: string }>(
+      `/api/composio/toolkits/${encodeURIComponent(slug)}/link`,
+      {
+        method: 'POST',
+        body: JSON.stringify(callbackUrl ? { callbackUrl } : {}),
+      }
+    ),
+
+  disconnectComposioToolkit: (accountId: string) =>
+    request<ComposioCatalogResponse>(
+      `/api/composio/accounts/${encodeURIComponent(accountId)}`,
+      { method: 'DELETE' }
+    ),
+
+  disconnectComposio: () =>
+    request<ComposioCatalogResponse>('/api/composio/connect', {
+      method: 'DELETE',
     }),
 
   exportRoomUrl: (roomId: string) => `/api/rooms/${encodeURIComponent(roomId)}/export`,
