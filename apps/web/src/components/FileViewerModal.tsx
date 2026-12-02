@@ -69,7 +69,7 @@ export function FileViewerModal({
       })
       .catch((err) => {
         if (!active) return;
-        setError(err instanceof Error ? err.message : 'Gagal memuat isi dokumen');
+        setError(err instanceof Error ? err.message : 'Failed to load document');
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -178,7 +178,7 @@ export function FileViewerModal({
                 href={file.rawUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                title="Buka HTML di tab baru"
+                title="Open HTML in new tab"
                 className="inline-flex items-center gap-1.5 rounded-[7px] border border-[rgba(255,255,255,0.1)] bg-[#181818] px-2.5 py-1.5 font-mono-tabular text-[11.5px] text-[#D4D4D4] transition-colors hover:border-[rgba(255,255,255,0.22)] hover:text-white"
               >
                 <ExternalLink className="h-3.5 w-3.5" strokeWidth={1.6} />
@@ -190,13 +190,13 @@ export function FileViewerModal({
               <button
                 type="button"
                 onClick={() => void handleCopy()}
-                title="Salin isi dokumen"
+                title="Copy document contents"
                 className="inline-flex items-center gap-1.5 rounded-[7px] border border-[rgba(255,255,255,0.1)] bg-[#181818] px-2.5 py-1.5 font-mono-tabular text-[11.5px] text-[#D4D4D4] transition-colors hover:border-[rgba(255,255,255,0.22)] hover:text-white"
               >
                 {copied ? (
                   <>
                     <Check className="h-3.5 w-3.5 text-[#8BE0A4]" strokeWidth={1.7} />
-                    <span className="text-[#8BE0A4]">Tersalin</span>
+                    <span className="text-[#8BE0A4]">Copied</span>
                   </>
                 ) : (
                   <>
@@ -211,7 +211,7 @@ export function FileViewerModal({
               <a
                 href={file.downloadUrl}
                 download={file.name}
-                title="Download file ini"
+                title="Download this file"
                 className="inline-flex items-center gap-1.5 rounded-[7px] bg-[#4285F4] px-3 py-1.5 font-mono-tabular text-[11.5px] font-medium text-white transition-colors hover:bg-[#5390F5]"
               >
                 <Download className="h-3.5 w-3.5" strokeWidth={1.7} />
@@ -222,7 +222,7 @@ export function FileViewerModal({
             <button
               type="button"
               onClick={onClose}
-              aria-label="Tutup viewer"
+              aria-label="Close viewer"
               className="rounded-[7px] p-1.5 text-[#7A7A7A] transition-colors hover:bg-[#1E1E1E] hover:text-[#F4F4F4]"
             >
               <X className="h-4 w-4" strokeWidth={1.6} />
@@ -241,7 +241,7 @@ export function FileViewerModal({
           {loading && (
             <div className="flex h-full items-center justify-center gap-2 text-[13px] text-[#8A8A8A]">
               <Loader2 className="h-4 w-4 animate-spin text-[#4285F4]" />
-              <span>Memuat dokumen…</span>
+              <span>Loading document…</span>
             </div>
           )}
 
@@ -249,7 +249,7 @@ export function FileViewerModal({
             <div className="mx-auto mt-10 max-w-[460px] rounded-[12px] border border-[rgba(234,67,53,0.35)] bg-[rgba(234,67,53,0.08)] p-5 text-center">
               <AlertCircle className="mx-auto h-6 w-6 text-[#F28B82]" strokeWidth={1.6} />
               <div className="mt-2.5 text-[14px] font-semibold text-[#FAD2CF]">
-                Dokumen tidak dapat dibuka
+                Unable to open document
               </div>
               <p className="mt-1 font-mono-tabular text-[12px] text-[#E6A7A1]">{error}</p>
             </div>
@@ -264,7 +264,7 @@ export function FileViewerModal({
                   }`}
                 >
                   <span>
-                    File lebih besar dari 1 MB — preview dipotong. Gunakan tombol Download untuk melihat file utuh.
+                    File is larger than 1 MB — preview truncated. Use the Download button to view the full file.
                   </span>
                 </div>
               )}
@@ -334,8 +334,8 @@ export function FileViewerModal({
                   <FileText className="mx-auto h-8 w-8 text-[#7A7A7A]" strokeWidth={1.5} />
                   <h3 className="mt-3 text-[15px] font-semibold text-[#F4F4F4]">{file.name}</h3>
                   <p className="mt-1 text-[12.5px] text-[#8A8A8A]">
-                    Format file biner ({formatBytes(file.sizeBytes)}) tidak bisa di-preview langsung
-                    di browser.
+                    Binary file ({formatBytes(file.sizeBytes)}) cannot be previewed directly
+                    in the browser.
                   </p>
                   <a
                     href={file.downloadUrl}

@@ -74,7 +74,7 @@ export function MessageStream({
   if (!room) {
     return (
       <div className="flex flex-1 items-center justify-center px-6">
-        <p className="text-[13.5px] text-[#666666]">Pilih bot atau grup untuk mulai ngobrol.</p>
+        <p className="text-[13.5px] text-[#666666]">Select a bot or group to start chatting.</p>
       </div>
     );
   }
@@ -85,18 +85,20 @@ export function MessageStream({
 
   const starterPrompts = isChief
     ? [
-        'Aku butuh bot @coder buat ngoding & review kode, dan @ops buat urus server/Docker',
-        'Bikinin tim konten: @research buat riset topik dan @writer buat nulis dokumen',
-        'Bantu aku rancang susunan tim bot AI yang pas buat kerjaan harianku',
+        'I need a @coder bot for coding & code review, and @ops for server/Docker tasks',
+        'Build a content team: @research for topic research and @writer for drafting docs',
+        'Help me design an AI bot team tailored to my daily workflow',
       ]
     : isGroup
       ? [
-          'Bantu bagi tugas ke anggota grup ini dan rangkum langkah eksekusinya',
-          'Diskusikan pendekatan terbaik lalu tentukan rencana kerja paling efisien',
+          'Help split tasks across this group and outline the execution steps',
+          'Discuss the best approach and agree on the most efficient work plan',
         ]
       : [
-          `Halo ${defaultBot?.name ?? ''}, kamu bisa bantu apa aja di workspace ini?`,
-          'Bantu buatkan rencana kerja ringkas langkah demi langkah',
+          defaultBot?.name
+            ? `Hi ${defaultBot.name}, what can you help with in this workspace?`
+            : 'Hi, what can you help with in this workspace?',
+          'Help me put together a concise step-by-step work plan',
         ];
 
   return (
@@ -117,8 +119,8 @@ export function MessageStream({
             </h2>
             <p className="mt-1.5 max-w-[440px] text-[13.5px] leading-[1.6] text-[#8E8E8E]">
               {isChief
-                ? 'Asisten utama kamu — bisa bikin bot baru, pasang skill & plugin, dan koordinasi semua bot lain.'
-                : defaultBot?.tagline || 'Tulis pesan apa saja untuk mulai berdiskusi.'}
+                ? 'Your primary assistant — can recruit new bots, install skills & plugins, and coordinate your whole team.'
+                : defaultBot?.tagline || 'Send any message to start the conversation.'}
             </p>
 
             <div className="mt-7 flex w-full max-w-[520px] flex-col gap-2">

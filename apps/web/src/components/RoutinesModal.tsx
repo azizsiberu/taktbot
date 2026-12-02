@@ -211,7 +211,7 @@ export function RoutinesModal({ bots, onFailedCountChange, onClose }: RoutinesMo
           <div className="min-w-0 flex-1">
             <h2 className="font-display text-[16px] font-semibold text-[#F4F4F4]">Routines</h2>
             <p className="mt-1 text-[12px] leading-[1.45] text-[#848484]">
-              Tiap bot punya routine sendiri — selalu jalan di personal chat (DM) PIC bot, bukan di grup.
+              Each bot has its own routines — always run in the bot&apos;s personal chat (DM), never in groups.
             </p>
           </div>
           <div className="flex shrink-0 items-center gap-2 pt-0.5">
@@ -398,15 +398,15 @@ export function RoutinesModal({ bots, onFailedCountChange, onClose }: RoutinesMo
                   onChange={(e) => setReportTarget(e.target.value as RoutineReportTarget)}
                   className="rounded-[7px] border border-[rgba(255,255,255,0.1)] bg-[#141414] px-3 py-2 text-[12.5px] text-[#F4F4F4] focus:border-[#0099FF] focus:outline-none"
                 >
-                  <option value="room">Post ke personal chat PIC</option>
-                  <option value="new_thread">Thread baru di personal chat PIC</option>
+                  <option value="room">Post to bot&apos;s personal chat</option>
+                  <option value="new_thread">New thread in bot&apos;s personal chat</option>
                   <option value="muted">Muted (silent run)</option>
                 </select>
 
                 <div className="flex items-center rounded-[7px] border border-[rgba(255,255,255,0.08)] bg-[#121212] px-3 py-2 font-mono-tabular text-[12px] text-[#8E8E8E]">
                   {reportTarget === 'muted'
-                    ? 'Silent — tidak kirim pesan'
-                    : `Tujuan: DM ${selectedPicBot?.handle ?? 'PIC bot'}`}
+                    ? 'Silent — no message sent'
+                    : `Target: DM ${selectedPicBot?.handle ?? 'bot'}`}
                 </div>
               </div>
 
@@ -451,10 +451,10 @@ export function RoutinesModal({ bots, onFailedCountChange, onClose }: RoutinesMo
               <p className="mt-3 text-[13.5px] font-semibold text-[#EAEAEA]">
                 {filterBotId === 'all'
                   ? 'No routines yet'
-                  : `Belum ada routine untuk ${botsById.get(filterBotId)?.handle ?? 'bot ini'}`}
+                  : `No routines yet for ${botsById.get(filterBotId)?.handle ?? 'this bot'}`}
               </p>
               <p className="mt-1 max-w-[360px] text-[12px] leading-[1.5] text-[#848484]">
-                Tiap routine dijalankan langsung di personal chat (DM) PIC bot secara terisolasi.
+                Each routine runs directly and privately in the assigned bot&apos;s personal chat (DM).
               </p>
               <button
                 type="button"

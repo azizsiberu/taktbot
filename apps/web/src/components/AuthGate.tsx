@@ -34,7 +34,7 @@ interface AuthGateProps {
 
 type EnvChoice = 'pc-windows' | 'pc-unix' | 'vps-linux' | 'docker' | 'remote-ssh';
 
-const STEP_LABELS = ['Akun Owner', 'Pilih Mesin', 'Setup agy CLI', 'Selesai'] as const;
+const STEP_LABELS = ['Owner Account', 'Select Machine', 'Setup agy CLI', 'Finish'] as const;
 
 function CopyCommandBox({
   stepNumber,
@@ -73,7 +73,7 @@ function CopyCommandBox({
           {copied ? (
             <>
               <Check className="h-3 w-3 text-[#8BE0A4]" strokeWidth={1.8} />
-              <span className="text-[#8BE0A4]">Tersalin</span>
+              <span className="text-[#8BE0A4]">Copied</span>
             </>
           ) : (
             <>
@@ -150,7 +150,7 @@ export function AuthGate({ mode, onSetup, onLogin }: AuthGateProps) {
   const handleTestConnection = async () => {
     setError(null);
     if (isSsh && !sshHost.trim()) {
-      setError('Isi Host / IP / SSH Alias terlebih dahulu sebelum mengetes koneksi.');
+      setError('Enter a Host / IP / SSH Alias before testing the connection.');
       return;
     }
 
@@ -161,7 +161,7 @@ export function AuthGate({ mode, onSetup, onLogin }: AuthGateProps) {
       const res = await api.testConnection({ ...payload, requestedMode: 'cli' });
       setProbeStatus(res.status);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Gagal mengecek koneksi agy CLI');
+      setError(err instanceof Error ? err.message : 'Failed to check agy CLI connection');
     } finally {
       setTesting(false);
     }
@@ -170,19 +170,19 @@ export function AuthGate({ mode, onSetup, onLogin }: AuthGateProps) {
   const validateStep1 = (): boolean => {
     setError(null);
     if (name.trim().length < 2) {
-      setError('Nama tampilan minimal 2 karakter.');
+      setError('Display name must be at least 2 characters.');
       return false;
     }
     if (username.trim().length < 2) {
-      setError('Username minimal 2 karakter.');
+      setError('Username must be at least 2 characters.');
       return false;
     }
     if (password.length < 6) {
-      setError('Password minimal 6 karakter.');
+      setError('Password must be at least 6 characters.');
       return false;
     }
     if (password !== confirmPassword) {
-      setError('Konfirmasi password tidak cocok.');
+      setError('Password confirmation does not match.');
       return false;
     }
     return true;
@@ -202,7 +202,7 @@ export function AuthGate({ mode, onSetup, onLogin }: AuthGateProps) {
   const goNextFromStep3 = () => {
     setError(null);
     if (isSsh && !sshHost.trim()) {
-      setError('Isi Host / IP server SSH dulu, atau kembali untuk pilih PC/VPS lokal.');
+      setError('Enter the SSH server Host / IP first, or go back to select a local PC/VPS.');
       return;
     }
     setStep(4);
@@ -224,7 +224,7 @@ export function AuthGate({ mode, onSetup, onLogin }: AuthGateProps) {
         ...(composioApiKey.trim() ? { composioApiKey: composioApiKey.trim() } : {}),
       });
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Gagal menyelesaikan setup awal');
+      setError(err instanceof Error ? err.message : 'Failed to complete initial setup');
     } finally {
       setSubmitting(false);
     }
@@ -234,7 +234,7 @@ export function AuthGate({ mode, onSetup, onLogin }: AuthGateProps) {
     e.preventDefault();
     setError(null);
     if (!password.trim()) {
-      setError('Masukkan password.');
+      setError('Please enter your password.');
       return;
     }
     setSubmitting(true);
@@ -244,7 +244,7 @@ export function AuthGate({ mode, onSetup, onLogin }: AuthGateProps) {
         password,
       });
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Autentikasi gagal');
+      setError(err instanceof Error ? err.message : 'Authentication failed');
     } finally {
       setSubmitting(false);
     }
@@ -261,10 +261,10 @@ export function AuthGate({ mode, onSetup, onLogin }: AuthGateProps) {
           <div className="mb-5">
             <TaktLogo size={24} />
             <h1 className="mt-4 font-display text-[19px] font-semibold text-[#F4F4F4]">
-              Masuk ke Takt
+              Sign in to Takt
             </h1>
             <p className="mt-1 text-[12.5px] leading-[1.5] text-[#8A8A8A]">
-              Registrasi ditutup (Single-Owner). Masuk dengan akun owner workspace kamu.
+              Registration is closed (Single-Owner). Sign in with your workspace owner account.
             </p>
           </div>
 
@@ -293,7 +293,7 @@ export function AuthGate({ mode, onSetup, onLogin }: AuthGateProps) {
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 autoComplete="current-password"
-                placeholder="Masukkan password"
+                placeholder="Enter password"
                 className="w-full rounded-[8px] border border-[rgba(255,255,255,0.1)] bg-[#0A0A0A] px-3 py-2 font-mono-tabular text-[13px] text-[#F4F4F4] placeholder-[#525252] focus:border-[rgba(255,255,255,0.28)] focus:outline-none"
               />
             </div>
@@ -310,7 +310,7 @@ export function AuthGate({ mode, onSetup, onLogin }: AuthGateProps) {
             disabled={submitting}
             className="mt-4 w-full rounded-[8px] bg-[#4285F4] py-2.5 text-[13.5px] font-medium text-white transition-colors hover:bg-[#5390F5] disabled:opacity-40"
           >
-            {submitting ? 'Memverifikasi…' : 'Masuk'}
+            {submitting ? 'Verifying…' : 'Sign In'}
           </button>
         </form>
       </div>
@@ -319,14 +319,14 @@ export function AuthGate({ mode, onSetup, onLogin }: AuthGateProps) {
 
   const envLabel =
     envChoice === 'pc-windows'
-      ? 'PC Ini (Windows)'
+      ? 'This PC (Windows)'
       : envChoice === 'pc-unix'
-        ? 'PC Ini (macOS / Linux)'
+        ? 'This PC (macOS / Linux)'
         : envChoice === 'vps-linux'
-          ? 'VPS / Server Linux (Host yang Sama)'
+          ? 'Linux VPS / Server (Same Host)'
           : envChoice === 'docker'
             ? 'Docker Compose (All-in-One)'
-            : `Server Remote SSH (${sshUser ? `${sshUser}@` : ''}${sshHost || 'belum diisi'})`;
+            : `Remote SSH Server (${sshUser ? `${sshUser}@` : ''}${sshHost || 'not set'})`;
 
   // Interactive 4-Step First-Run Onboarding Wizard
   return (
@@ -338,7 +338,7 @@ export function AuthGate({ mode, onSetup, onLogin }: AuthGateProps) {
             <TaktLogo size={24} />
             <span className="inline-flex items-center gap-1 rounded-full border border-[rgba(66,133,244,0.35)] bg-[rgba(66,133,244,0.1)] px-2.5 py-0.5 font-mono-tabular text-[10.5px] text-[#7CC8FF]">
               <ShieldCheck className="h-3 w-3" strokeWidth={1.6} />
-              <span>Onboarding · Langkah {step}/4</span>
+              <span>Onboarding · Step {step}/4</span>
             </span>
           </div>
 
@@ -388,12 +388,11 @@ export function AuthGate({ mode, onSetup, onLogin }: AuthGateProps) {
                 transition={{ duration: 0.16 }}
               >
                 <h1 className="font-display text-[19px] font-semibold text-[#F4F4F4]">
-                  Buat Akun Owner
+                  Create Owner Account
                 </h1>
                 <p className="mt-1 text-[12.5px] leading-[1.55] text-[#8A8A8A]">
-                  Takt bersifat <strong className="text-[#D4D4D4]">Single-Owner</strong>. Daftar
-                  sekali sebagai pemilik workspace ini — setelah selesai, halaman registrasi
-                  otomatis terkunci permanen.
+                  Takt is <strong className="text-[#D4D4D4]">Single-Owner</strong>. Sign up once as
+                  the owner of this workspace — once completed, registration is permanently locked.
                 </p>
 
                 <form
@@ -405,14 +404,14 @@ export function AuthGate({ mode, onSetup, onLogin }: AuthGateProps) {
                 >
                   <div>
                     <label className="mb-1 block font-mono-tabular text-[11px] uppercase tracking-[0.06em] text-[#7A7A7A]">
-                      Nama Tampilan
+                      Display Name
                     </label>
                     <input
                       type="text"
                       value={name}
                       onChange={(e) => setName(e.target.value)}
                       autoFocus
-                      placeholder="mis. Aziz"
+                      placeholder="e.g. Aziz"
                       className="w-full rounded-[8px] border border-[rgba(255,255,255,0.1)] bg-[#0A0A0A] px-3 py-2 text-[13.5px] text-[#F4F4F4] placeholder-[#525252] focus:border-[rgba(255,255,255,0.28)] focus:outline-none"
                     />
                   </div>
@@ -441,21 +440,21 @@ export function AuthGate({ mode, onSetup, onLogin }: AuthGateProps) {
                         value={password}
                         onChange={(e) => setPassword(e.target.value)}
                         autoComplete="new-password"
-                        placeholder="Min. 6 karakter"
+                        placeholder="Min. 6 characters"
                         className="w-full rounded-[8px] border border-[rgba(255,255,255,0.1)] bg-[#0A0A0A] px-3 py-2 font-mono-tabular text-[13px] text-[#F4F4F4] placeholder-[#525252] focus:border-[rgba(255,255,255,0.28)] focus:outline-none"
                       />
                     </div>
 
                     <div>
                       <label className="mb-1 block font-mono-tabular text-[11px] uppercase tracking-[0.06em] text-[#7A7A7A]">
-                        Konfirmasi Password
+                        Confirm Password
                       </label>
                       <input
                         type="password"
                         value={confirmPassword}
                         onChange={(e) => setConfirmPassword(e.target.value)}
                         autoComplete="new-password"
-                        placeholder="Ulangi password"
+                        placeholder="Repeat password"
                         className="w-full rounded-[8px] border border-[rgba(255,255,255,0.1)] bg-[#0A0A0A] px-3 py-2 font-mono-tabular text-[13px] text-[#F4F4F4] placeholder-[#525252] focus:border-[rgba(255,255,255,0.28)] focus:outline-none"
                       />
                     </div>
@@ -472,7 +471,7 @@ export function AuthGate({ mode, onSetup, onLogin }: AuthGateProps) {
                       type="submit"
                       className="inline-flex items-center gap-1.5 rounded-[8px] bg-[#4285F4] px-4 py-2.5 text-[13px] font-medium text-white transition-colors hover:bg-[#5390F5]"
                     >
-                      <span>Lanjut</span>
+                      <span>Continue</span>
                       <ArrowRight className="h-4 w-4" strokeWidth={1.7} />
                     </button>
                   </div>
@@ -489,11 +488,11 @@ export function AuthGate({ mode, onSetup, onLogin }: AuthGateProps) {
                 transition={{ duration: 0.16 }}
               >
                 <h1 className="font-display text-[19px] font-semibold text-[#F4F4F4]">
-                  Di Mana Takt &amp; `agy` CLI Dijalankan?
+                  Where Are Takt &amp; `agy` CLI Running?
                 </h1>
                 <p className="mt-1 text-[12.5px] leading-[1.55] text-[#8A8A8A]">
-                  Pilih perangkatmu supaya kami tampilkan panduan install &amp; login yang paling pas.
-                  Cara paling bersih adalah menjalankan Takt di <strong className="text-[#D4D4D4]">mesin yang sama</strong> dengan `agy` CLI.
+                  Choose your environment so we can show the best install &amp; sign-in guide.
+                  The cleanest setup is running Takt on the <strong className="text-[#D4D4D4]">same machine</strong> as `agy` CLI.
                 </p>
 
                 <div className="mt-4 space-y-2.5">
@@ -502,35 +501,35 @@ export function AuthGate({ mode, onSetup, onLogin }: AuthGateProps) {
                       {
                         id: 'pc-windows',
                         icon: Laptop,
-                        badge: 'Rekomendasi PC',
-                        title: 'PC Ini — Windows',
-                        desc: 'Install agy CLI lewat PowerShell & login akun Google langsung di komputer Windows ini.',
+                        badge: 'Recommended for PC',
+                        title: 'This PC — Windows',
+                        desc: 'Install agy CLI via PowerShell & sign in with Google directly on this Windows machine.',
                       },
                       {
                         id: 'pc-unix',
                         icon: Laptop,
-                        title: 'PC Ini — macOS / Linux',
-                        desc: 'Install agy CLI lewat curl di terminal macOS atau Linux lokal ini.',
+                        title: 'This PC — macOS / Linux',
+                        desc: 'Install agy CLI via curl in your local macOS or Linux terminal.',
                       },
                       {
                         id: 'vps-linux',
                         icon: Server,
-                        badge: 'Rekomendasi Server',
-                        title: 'VPS / Server Linux (Host yang Sama)',
-                        desc: 'Takt berjalan langsung di VPS Linux yang sama dengan agy CLI (login headless via URL + kode).',
+                        badge: 'Recommended for Server',
+                        title: 'Linux VPS / Server (Same Host)',
+                        desc: 'Takt runs directly on the same Linux VPS as agy CLI (headless sign-in via URL + code).',
                       },
                       {
                         id: 'docker',
                         icon: Server,
                         badge: 'All-in-One',
                         title: 'Docker Compose (Takt + agy CLI)',
-                        desc: 'agy CLI sudah terpasang otomatis di dalam container — cukup login sekali lewat docker compose exec.',
+                        desc: 'agy CLI is pre-installed inside the container — just sign in once via docker compose exec.',
                       },
                       {
                         id: 'remote-ssh',
                         icon: PlugZap,
-                        title: 'Server Remote via SSH (Opsional)',
-                        desc: 'Takt berjalan di PC ini, namun mengeksekusi binary agy di server Linux lain lewat SSH.',
+                        title: 'Remote Server via SSH (Optional)',
+                        desc: 'Takt runs on this PC, but executes the agy binary on another Linux server over SSH.',
                       },
                     ] as Array<{
                       id: EnvChoice;
@@ -592,14 +591,14 @@ export function AuthGate({ mode, onSetup, onLogin }: AuthGateProps) {
                     className="inline-flex items-center gap-1.5 rounded-[8px] px-3 py-2 text-[12.5px] text-[#9A9A9A] transition-colors hover:bg-[#1C1C1C] hover:text-[#F4F4F4]"
                   >
                     <ArrowLeft className="h-3.5 w-3.5" strokeWidth={1.7} />
-                    <span>Kembali</span>
+                    <span>Back</span>
                   </button>
                   <button
                     type="button"
                     onClick={goNextFromStep2}
                     className="inline-flex items-center gap-1.5 rounded-[8px] bg-[#4285F4] px-4 py-2.5 text-[13px] font-medium text-white transition-colors hover:bg-[#5390F5]"
                   >
-                    <span>Lanjut ke Tutorial</span>
+                    <span>Continue to Guide</span>
                     <ArrowRight className="h-4 w-4" strokeWidth={1.7} />
                   </button>
                 </div>
@@ -616,7 +615,7 @@ export function AuthGate({ mode, onSetup, onLogin }: AuthGateProps) {
               >
                 <div className="flex items-center justify-between gap-2">
                   <h1 className="font-display text-[19px] font-semibold text-[#F4F4F4]">
-                    {isSsh ? 'Hubungkan Server Remote (SSH)' : 'Tutorial Install & Login agy CLI'}
+                    {isSsh ? 'Connect Remote Server (SSH)' : 'Install & Sign In to agy CLI'}
                   </h1>
                   <span className="shrink-0 rounded-full bg-[#1C1C1C] px-2.5 py-0.5 font-mono-tabular text-[10.5px] text-[#A8A8A8]">
                     {envChoice === 'pc-windows'
@@ -637,19 +636,19 @@ export function AuthGate({ mode, onSetup, onLogin }: AuthGateProps) {
                       <>
                         <CopyCommandBox
                           stepNumber={1}
-                          title="Build & jalankan container (sudah termasuk agy CLI)"
+                          title="Build & start container (includes agy CLI)"
                           command="docker compose up -d --build"
-                          hint="Dockerfile otomatis menginstall agy CLI di /home/takt/.local/bin/agy dan menyimpan sesi login di volume takt_gemini."
+                          hint="The Dockerfile automatically installs agy CLI at /home/takt/.local/bin/agy and persists login sessions in the takt_gemini volume."
                         />
                         <CopyCommandBox
                           stepNumber={2}
-                          title="Login akun Google di dalam container"
+                          title="Sign in with Google inside the container"
                           command="docker compose exec -it takt agy"
-                          hint="Buka URL + masukkan one-time code yang muncul di terminal lewat browser HP/laptop, lalu ketik /exit."
+                          hint="Open the URL and enter the one-time code printed in the terminal using your phone or laptop browser, then type /exit."
                         />
                         <CopyCommandBox
                           stepNumber={3}
-                          title="Tes mode headless di dalam container (opsional)"
+                          title="Test headless mode inside the container (optional)"
                           command='docker compose exec takt agy -p "ping" --output-format stream-json'
                         />
                       </>
@@ -657,19 +656,19 @@ export function AuthGate({ mode, onSetup, onLogin }: AuthGateProps) {
                       <>
                         <CopyCommandBox
                           stepNumber={1}
-                          title="Install agy CLI di PowerShell"
+                          title="Install agy CLI in PowerShell"
                           command="irm https://antigravity.google/cli/install.ps1 | iex"
-                          hint="Binary otomatis terpasang di %LOCALAPPDATA%\agy\bin\agy.exe."
+                          hint="The binary is installed automatically to %LOCALAPPDATA%\agy\bin\agy.exe."
                         />
                         <CopyCommandBox
                           stepNumber={2}
-                          title="Buka terminal baru & login akun Google"
+                          title="Open a new terminal & sign in with Google"
                           command="agy"
-                          hint="Ikuti login OAuth di browser (atau otomatis jika sudah login di Antigravity App), lalu ketik /exit."
+                          hint="Complete OAuth sign-in in your browser (or automatic if already signed in to the Antigravity App), then type /exit."
                         />
                         <CopyCommandBox
                           stepNumber={3}
-                          title="Tes mode headless (opsional)"
+                          title="Test headless mode (optional)"
                           command='agy -p "ping" --output-format stream-json'
                         />
                       </>
@@ -677,27 +676,27 @@ export function AuthGate({ mode, onSetup, onLogin }: AuthGateProps) {
                       <>
                         <CopyCommandBox
                           stepNumber={1}
-                          title="Install agy CLI di terminal"
+                          title="Install agy CLI in your terminal"
                           command="curl -fsSL https://antigravity.google/cli/install.sh | bash"
-                          hint="Binary otomatis terpasang di ~/.local/bin/agy."
+                          hint="The binary is installed automatically to ~/.local/bin/agy."
                         />
                         <CopyCommandBox
                           stepNumber={2}
                           title={
                             envChoice === 'vps-linux'
-                              ? 'Login akun Google di VPS (URL + one-time code)'
-                              : 'Login akun Google sekali'
+                              ? 'Sign in with Google on VPS (URL + one-time code)'
+                              : 'Sign in with Google once'
                           }
                           command='export PATH="$HOME/.local/bin:$PATH" && agy'
                           hint={
                             envChoice === 'vps-linux'
-                              ? 'Di VPS tanpa browser, agy akan mencetak URL + kode satu kali — buka URL itu di browser HP/laptop kamu, lalu ketik /exit.'
-                              : 'Ikuti login akun Google di browser, lalu ketik /exit.'
+                              ? 'On a headless VPS without a browser, agy will print a URL and one-time code — open that URL on your phone or laptop, then type /exit.'
+                              : 'Complete Google sign-in in your browser, then type /exit.'
                           }
                         />
                         <CopyCommandBox
                           stepNumber={3}
-                          title="Tes mode headless (opsional)"
+                          title="Test headless mode (optional)"
                           command='agy -p "ping" --output-format stream-json'
                         />
                       </>
@@ -707,7 +706,7 @@ export function AuthGate({ mode, onSetup, onLogin }: AuthGateProps) {
                     <div className="rounded-[10px] border border-[rgba(255,255,255,0.06)] bg-[#0E0E0E] px-3 py-2.5">
                       <label className="mb-1 flex items-center gap-1.5 font-mono-tabular text-[10.5px] text-[#7A7A7A]">
                         <Terminal className="h-3 w-3" strokeWidth={1.6} />
-                        <span>Path Binary agy (biarkan default jika pakai installer di atas)</span>
+                        <span>agy Binary Path (keep default if you used the installer above)</span>
                       </label>
                       <input
                         type="text"
@@ -729,7 +728,7 @@ export function AuthGate({ mode, onSetup, onLogin }: AuthGateProps) {
                           type="text"
                           value={sshHost}
                           onChange={(e) => setSshHost(e.target.value)}
-                          placeholder="mis. 192.168.1.50 atau vps-agy"
+                          placeholder="e.g. 192.168.1.50 or vps-agy"
                           className="w-full rounded-[6px] border border-[rgba(255,255,255,0.1)] bg-[#141414] px-2.5 py-1.5 font-mono-tabular text-[12px] text-[#F4F4F4] placeholder-[#525252] focus:border-[rgba(255,255,255,0.28)] focus:outline-none"
                         />
                       </div>
@@ -751,7 +750,7 @@ export function AuthGate({ mode, onSetup, onLogin }: AuthGateProps) {
                     <div className="grid grid-cols-2 gap-2.5">
                       <div>
                         <label className="mb-1 block font-mono-tabular text-[10.5px] text-[#7A7A7A]">
-                          Username SSH
+                          SSH Username
                         </label>
                         <input
                           type="text"
@@ -763,7 +762,7 @@ export function AuthGate({ mode, onSetup, onLogin }: AuthGateProps) {
                       </div>
                       <div>
                         <label className="mb-1 block font-mono-tabular text-[10.5px] text-[#7A7A7A]">
-                          Path Private Key (opsional)
+                          Private Key Path (optional)
                         </label>
                         <input
                           type="text"
@@ -778,7 +777,7 @@ export function AuthGate({ mode, onSetup, onLogin }: AuthGateProps) {
                     <div className="grid grid-cols-2 gap-2.5">
                       <div>
                         <label className="mb-1 block font-mono-tabular text-[10.5px] text-[#7A7A7A]">
-                          Binary agy di Server
+                          Remote agy Binary
                         </label>
                         <input
                           type="text"
@@ -790,7 +789,7 @@ export function AuthGate({ mode, onSetup, onLogin }: AuthGateProps) {
                       </div>
                       <div>
                         <label className="mb-1 block font-mono-tabular text-[10.5px] text-[#7A7A7A]">
-                          Folder Workspace Remote
+                          Remote Workspace Directory
                         </label>
                         <input
                           type="text"
@@ -809,10 +808,10 @@ export function AuthGate({ mode, onSetup, onLogin }: AuthGateProps) {
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="min-w-0 flex-1">
                       <div className="text-[12.5px] font-medium text-[#F4F4F4]">
-                        Verifikasi Koneksi agy CLI
+                        Verify agy CLI Connection
                       </div>
                       <div className="mt-0.5 text-[11px] text-[#8A8A8A]">
-                        Sudah selesai install &amp; login? Klik tombol di kanan untuk cek langsung.
+                        Finished installing &amp; signing in? Click the button on the right to check now.
                       </div>
                     </div>
                     <button
@@ -825,7 +824,7 @@ export function AuthGate({ mode, onSetup, onLogin }: AuthGateProps) {
                         className={`h-3.5 w-3.5 ${testing ? 'animate-spin' : ''}`}
                         strokeWidth={1.7}
                       />
-                      <span>{testing ? 'Mengecek…' : 'Cek Koneksi'}</span>
+                      <span>{testing ? 'Checking…' : 'Check Connection'}</span>
                     </button>
                   </div>
 
@@ -845,8 +844,8 @@ export function AuthGate({ mode, onSetup, onLogin }: AuthGateProps) {
                       <div className="min-w-0">
                         <div className="font-medium">
                           {probeStatus.available
-                            ? `Terhubung! agy CLI siap dipakai (${probeStatus.version ?? 'installed'})`
-                            : 'agy CLI belum terdeteksi — kamu tetap bisa lanjut pakai Mode Simulator dulu.'}
+                            ? `Connected! agy CLI is ready (${probeStatus.version ?? 'installed'})`
+                            : 'agy CLI not detected yet — you can still continue using Simulator Mode for now.'}
                         </div>
                         {!probeStatus.available && probeStatus.error && (
                           <div className="mt-0.5 font-mono-tabular text-[10.5px] opacity-85 break-all">
@@ -874,7 +873,7 @@ export function AuthGate({ mode, onSetup, onLogin }: AuthGateProps) {
                     className="inline-flex items-center gap-1.5 rounded-[8px] px-3 py-2 text-[12.5px] text-[#9A9A9A] transition-colors hover:bg-[#1C1C1C] hover:text-[#F4F4F4]"
                   >
                     <ArrowLeft className="h-3.5 w-3.5" strokeWidth={1.7} />
-                    <span>Kembali</span>
+                    <span>Back</span>
                   </button>
 
                   <button
@@ -883,7 +882,7 @@ export function AuthGate({ mode, onSetup, onLogin }: AuthGateProps) {
                     className="inline-flex items-center gap-1.5 rounded-[8px] bg-[#4285F4] px-4 py-2.5 text-[13px] font-medium text-white transition-colors hover:bg-[#5390F5]"
                   >
                     <span>
-                      {probeStatus?.available ? 'Lanjut' : 'Lanjut (Bisa Atur Nanti)'}
+                      {probeStatus?.available ? 'Continue' : 'Continue (Configure Later)'}
                     </span>
                     <ArrowRight className="h-4 w-4" strokeWidth={1.7} />
                   </button>
@@ -903,12 +902,12 @@ export function AuthGate({ mode, onSetup, onLogin }: AuthGateProps) {
                   <BotAvatar id="bot_chief" isChief size={52} />
                   <div>
                     <h1 className="font-display text-[19px] font-semibold text-[#F4F4F4]">
-                      Siap Masuk ke Workspace!
+                      Ready to Enter Workspace!
                     </h1>
                     <p className="mt-0.5 text-[12.5px] text-[#8A8A8A]">
-                      <strong className="text-[#D4D4D4]">Chief of Staff (`@chief`)</strong> sudah
-                      menunggu di <code className="text-[#C8BFF4]">#hq</code> untuk membantu rekrut
-                      bot pertamamu.
+                      <strong className="text-[#D4D4D4]">Chief of Staff (`@chief`)</strong> is
+                      waiting in <code className="text-[#C8BFF4]">#hq</code> to help recruit your
+                      first bot.
                     </p>
                   </div>
                 </div>
@@ -922,26 +921,26 @@ export function AuthGate({ mode, onSetup, onLogin }: AuthGateProps) {
                     </span>
                   </div>
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-[#7A7A7A]">Lingkungan</span>
+                    <span className="text-[#7A7A7A]">Environment</span>
                     <span className="font-mono-tabular text-[12px] text-[#D4D4D4]">{envLabel}</span>
                   </div>
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-[#7A7A7A]">Status agy CLI</span>
+                    <span className="text-[#7A7A7A]">agy CLI Status</span>
                     {probeStatus?.available ? (
                       <span className="inline-flex items-center gap-1 font-mono-tabular text-[11.5px] text-[#8BE0A4]">
                         <CheckCircle2 className="h-3.5 w-3.5" strokeWidth={1.7} />
-                        <span>Terhubung ({probeStatus.version ?? 'live'})</span>
+                        <span>Connected ({probeStatus.version ?? 'live'})</span>
                       </span>
                     ) : (
                       <span className="inline-flex items-center gap-1 font-mono-tabular text-[11.5px] text-[#FDE69E]">
                         <AlertTriangle className="h-3.5 w-3.5" strokeWidth={1.7} />
-                        <span>Mode Simulator dulu (bisa diubah nanti)</span>
+                        <span>Simulator Mode for now (can change later)</span>
                       </span>
                     )}
                   </div>
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-[#7A7A7A]">Tim Awal</span>
-                    <span className="text-[#C8BFF4]">Hanya @chief (kosong tanpa bot bawaan)</span>
+                    <span className="text-[#7A7A7A]">Starting Team</span>
+                    <span className="text-[#C8BFF4]">@chief only (clean slate, no preset bots)</span>
                   </div>
                 </div>
 
@@ -952,7 +951,7 @@ export function AuthGate({ mode, onSetup, onLogin }: AuthGateProps) {
                       <PlugZap className="h-3.5 w-3.5 text-[#7CC8FF]" strokeWidth={1.7} />
                       <span>Composio MCP Catalog</span>
                       <span className="rounded bg-white/8 px-1.5 py-0.5 font-mono-tabular text-[10px] text-[#8E8E8E]">
-                        Opsional
+                        Optional
                       </span>
                     </div>
                     <a
@@ -961,19 +960,18 @@ export function AuthGate({ mode, onSetup, onLogin }: AuthGateProps) {
                       rel="noopener noreferrer"
                       className="text-[11.5px] text-[#7CC8FF] hover:underline"
                     >
-                      Ambil API Key →
+                      Get API Key →
                     </a>
                   </div>
                   <p className="mt-1 text-[11.5px] leading-[1.45] text-[#8A8A8A]">
-                    Aktifkan katalog 1-klik OAuth untuk Figma, Slack, GitHub, Linear, Jira, dll di
-                    Extensions Studio (gratis 20k–100k calls/bln). Kosongkan saja jika ingin diatur
-                    nanti.
+                    Enable 1-click OAuth catalog for Figma, Slack, GitHub, Linear, Jira, and more
+                    in Extensions Studio (20k–100k free calls/mo). Leave blank to configure later.
                   </p>
                   <input
                     type="password"
                     value={composioApiKey}
                     onChange={(e) => setComposioApiKey(e.target.value)}
-                    placeholder="Tempel Composio API Key (misal ak_...)"
+                    placeholder="Paste Composio API Key (e.g. ak_...)"
                     autoComplete="off"
                     className="mt-2.5 w-full rounded-[8px] border border-[rgba(255,255,255,0.12)] bg-[#080808] px-3 py-2 font-mono-tabular text-[12px] text-[#F4F4F4] placeholder-[#525252] outline-none focus:border-[#0099FF]"
                   />
@@ -983,16 +981,16 @@ export function AuthGate({ mode, onSetup, onLogin }: AuthGateProps) {
                 <div className="mt-3.5 rounded-[10px] border border-[rgba(66,133,244,0.22)] bg-[rgba(66,133,244,0.06)] p-3.5 text-[12px] leading-[1.55] text-[#B8D4F8]">
                   <div className="flex items-center gap-1.5 font-medium text-[#DDECFD]">
                     <Sparkles className="h-3.5 w-3.5 text-[#7CC8FF]" strokeWidth={1.7} />
-                    <span>Langkah pertama di dalam Takt:</span>
+                    <span>First steps in Takt:</span>
                   </div>
                   <ul className="mt-1.5 list-disc space-y-1 pl-4 text-[#A9C4E8]">
                     <li>
-                      Balas sapaan <strong>Chief of Staff</strong> di <code>#hq</code> dan sebutkan
-                      bot apa saja yang kamu butuhkan.
+                      Reply to <strong>Chief of Staff</strong> in <code>#hq</code> and describe the
+                      bots you need.
                     </li>
                     <li>
-                      Jika <code>agy</code> belum terpasang, banner peringatan di atas chat siap
-                      memandu kapan saja.
+                      If <code>agy</code> isn&apos;t installed yet, the warning banner above the
+                      chat will guide you anytime.
                     </li>
                   </ul>
                 </div>
@@ -1014,7 +1012,7 @@ export function AuthGate({ mode, onSetup, onLogin }: AuthGateProps) {
                     className="inline-flex items-center gap-1.5 rounded-[8px] px-3 py-2 text-[12.5px] text-[#9A9A9A] transition-colors hover:bg-[#1C1C1C] hover:text-[#F4F4F4] disabled:opacity-40"
                   >
                     <ArrowLeft className="h-3.5 w-3.5" strokeWidth={1.7} />
-                    <span>Kembali</span>
+                    <span>Back</span>
                   </button>
 
                   <button
@@ -1024,7 +1022,7 @@ export function AuthGate({ mode, onSetup, onLogin }: AuthGateProps) {
                     className="inline-flex items-center gap-2 rounded-[8px] bg-[#34A853] px-5 py-2.5 text-[13.5px] font-medium text-white transition-colors hover:bg-[#3EB860] disabled:opacity-40"
                   >
                     <Check className="h-4 w-4" strokeWidth={2} />
-                    <span>{submitting ? 'Menyiapkan Workspace…' : 'Done & Mulai Takt'}</span>
+                    <span>{submitting ? 'Setting up Workspace…' : 'Done & Launch Takt'}</span>
                   </button>
                 </div>
               </motion.div>

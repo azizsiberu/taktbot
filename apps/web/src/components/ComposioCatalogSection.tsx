@@ -85,7 +85,7 @@ export function ComposioCatalogSection({ searchQuery }: ComposioCatalogSectionPr
       setStatus(res.status);
       setToolkits(res.toolkits);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Gagal memuat katalog Composio.');
+      setError(err instanceof Error ? err.message : 'Failed to load Composio catalog.');
     } finally {
       setLoading(false);
     }
@@ -127,9 +127,9 @@ export function ComposioCatalogSection({ searchQuery }: ComposioCatalogSectionPr
       setStatus(res.status);
       setToolkits(res.toolkits);
       setApiKeyInput('');
-      setNotice('Composio terhubung dan global MCP `takt-composio` aktif untuk semua bot.');
+      setNotice('Composio connected and global MCP `takt-composio` is now active for all bots.');
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Gagal menghubungkan Composio API Key.');
+      setError(err instanceof Error ? err.message : 'Failed to connect Composio API Key.');
     } finally {
       setBusySlug(null);
     }
@@ -143,9 +143,9 @@ export function ComposioCatalogSection({ searchQuery }: ComposioCatalogSectionPr
       const res = await api.disconnectComposio();
       setStatus(res.status);
       setToolkits([]);
-      setNotice('Koneksi Composio diputus dan `takt-composio` dihapus dari global MCP.');
+      setNotice('Composio disconnected and `takt-composio` removed from global MCP.');
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Gagal memutus Composio.');
+      setError(err instanceof Error ? err.message : 'Failed to disconnect Composio.');
     } finally {
       setBusySlug(null);
     }
@@ -160,10 +160,10 @@ export function ComposioCatalogSection({ searchQuery }: ComposioCatalogSectionPr
       setAwaitingOAuth(true);
       window.open(res.redirectUrl, '_blank', 'noopener,noreferrer');
       setNotice(
-        `Tab OAuth untuk ${toolkit.name} dibuka. Selesaikan login di browser lalu kembali ke sini untuk refresh otomatis.`
+        `Opened OAuth tab for ${toolkit.name}. Complete sign-in in your browser and return here to refresh automatically.`
       );
     } catch (err) {
-      setError(err instanceof Error ? err.message : `Gagal membuka OAuth ${toolkit.name}.`);
+      setError(err instanceof Error ? err.message : `Failed to start OAuth for ${toolkit.name}.`);
     } finally {
       setBusySlug(null);
     }
@@ -178,9 +178,9 @@ export function ComposioCatalogSection({ searchQuery }: ComposioCatalogSectionPr
       const res = await api.disconnectComposioToolkit(toolkit.connectedAccountId);
       setStatus(res.status);
       setToolkits(res.toolkits);
-      setNotice(`Koneksi ${toolkit.name} diputus.`);
+      setNotice(`Disconnected ${toolkit.name}.`);
     } catch (err) {
-      setError(err instanceof Error ? err.message : `Gagal memutus ${toolkit.name}.`);
+      setError(err instanceof Error ? err.message : `Failed to disconnect ${toolkit.name}.`);
     } finally {
       setBusySlug(null);
     }
@@ -244,7 +244,7 @@ export function ComposioCatalogSection({ searchQuery }: ComposioCatalogSectionPr
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2 text-[13px] font-medium text-[#F4F4F4]">
               <PlugZap className="h-4 w-4 text-[#7CC8FF]" strokeWidth={1.7} />
-              <span>Aktifkan Katalog 1-Klik OAuth via Composio</span>
+              <span>Enable 1-Click OAuth Catalog via Composio</span>
             </div>
             <a
               href="https://app.composio.dev/settings"
@@ -252,14 +252,14 @@ export function ComposioCatalogSection({ searchQuery }: ComposioCatalogSectionPr
               rel="noopener noreferrer"
               className="inline-flex items-center gap-1 text-[11.5px] text-[#7CC8FF] hover:underline"
             >
-              <span>Ambil API Key</span>
+              <span>Get API Key</span>
               <ExternalLink className="h-3 w-3" strokeWidth={1.6} />
             </a>
           </div>
           <p className="mt-1.5 text-[12px] leading-[1.5] text-[#8A8A8A]">
-            Masukkan Composio API Key untuk membuka katalog 1-klik OAuth (Figma, Slack, GitHub,
-            Linear, Jira, HubSpot, dll). Plugin native <code>agy</code> (Google Workspace, Notion,
-            Cloudflare, ClickUp) otomatis dikecualikan agar tidak duplikat.
+            Enter your Composio API Key to unlock the 1-click OAuth catalog (Figma, Slack, GitHub,
+            Linear, Jira, HubSpot, etc.). Native <code>agy</code> plugins (Google Workspace, Notion,
+            Cloudflare, ClickUp) are automatically excluded to avoid duplicates.
           </p>
           <form onSubmit={(e) => void handleConnectKey(e)} className="mt-3 flex flex-col gap-2 sm:flex-row">
             <div className="relative flex-1">
@@ -279,16 +279,16 @@ export function ComposioCatalogSection({ searchQuery }: ComposioCatalogSectionPr
               className="inline-flex items-center justify-center gap-1.5 rounded-[6px] bg-[#0099FF] px-3.5 py-1.5 text-[12.5px] font-medium text-white transition-colors hover:bg-[#19A3FF] disabled:opacity-40"
             >
               {busySlug === '__connect_key__' && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-              <span>Hubungkan Composio</span>
+              <span>Connect Composio</span>
             </button>
           </form>
         </div>
       ) : (
         <div className="space-y-2">
           <p className="text-[11.5px] text-[#7A7A7A]">
-            Tersinkron sebagai global MCP <code className="text-[#A8A8A8]">{status.mcpKey}</code>.
-            Google Workspace, Notion, Cloudflare, dan ClickUp dikecualikan karena sudah tersedia
-            native di atas.
+            Synced as global MCP <code className="text-[#A8A8A8]">{status.mcpKey}</code>.
+            Google Workspace, Notion, Cloudflare, and ClickUp are excluded since they are available
+            natively above.
           </p>
 
           {/* Category Filter Pills */}
@@ -303,7 +303,7 @@ export function ComposioCatalogSection({ searchQuery }: ComposioCatalogSectionPr
                     : 'border border-[rgba(255,255,255,0.08)] bg-[#121212] text-[#9A9A9A] hover:bg-[#1B1B1B] hover:text-[#E8E8E8]'
                 }`}
               >
-                Semua ({toolkits.length})
+                All ({toolkits.length})
               </button>
               {status.connectedCount > 0 && (
                 <button
@@ -338,11 +338,11 @@ export function ComposioCatalogSection({ searchQuery }: ComposioCatalogSectionPr
           {loading && toolkits.length === 0 ? (
             <div className="flex items-center gap-2 rounded-[6px] border border-[rgba(255,255,255,0.06)] bg-[#0E0E0E] px-3.5 py-3 text-[12px] text-[#8A8A8A]">
               <Loader2 className="h-3.5 w-3.5 animate-spin text-[#7CC8FF]" />
-              <span>Memuat katalog Composio…</span>
+              <span>Loading Composio catalog…</span>
             </div>
           ) : groupedToolkits.length === 0 ? (
             <div className="rounded-[6px] border border-[rgba(255,255,255,0.06)] bg-[#0E0E0E] px-3.5 py-3 text-[12px] text-[#7A7A7A]">
-              Tidak ada app Composio yang cocok dengan filter ini.
+              No Composio apps match this filter.
             </div>
           ) : (
             <div className="space-y-3.5 pt-1">
@@ -386,7 +386,7 @@ export function ComposioCatalogSection({ searchQuery }: ComposioCatalogSectionPr
                                   onClick={() => void handleDisconnectToolkit(tk)}
                                   className="font-mono-tabular text-[10px] text-[#8A8A8A] hover:text-[#E68A87] disabled:opacity-40"
                                 >
-                                  {isBusy ? 'Memutus…' : 'Disconnect'}
+                                  {isBusy ? 'Disconnecting…' : 'Disconnect'}
                                 </button>
                               )}
                             </div>

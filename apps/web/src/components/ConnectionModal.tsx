@@ -58,7 +58,7 @@ export function ConnectionModal({ onClose, onSaved }: ConnectionModalProps) {
       })
       .catch((err) => {
         if (!mounted) return;
-        setError(err instanceof Error ? err.message : 'Gagal memuat konfigurasi koneksi');
+        setError(err instanceof Error ? err.message : 'Failed to load connection configuration');
       })
       .finally(() => {
         if (mounted) setLoading(false);
@@ -92,14 +92,14 @@ export function ConnectionModal({ onClose, onSaved }: ConnectionModalProps) {
       const res = await api.testConnection(settings);
       setStatus(res.status);
       if (res.status.available) {
-        setTestNotice(`Terhubung ke ${res.status.targetLabel} (${res.status.version ?? 'agy siap'})`);
+        setTestNotice(`Connected to ${res.status.targetLabel} (${res.status.version ?? 'agy ready'})`);
       } else if (res.status.effectiveMode === 'mock') {
-        setTestNotice('Mode Simulator (mock) aktif — tidak menghubungi binary agy.');
+        setTestNotice('Simulator Mode (mock) is active — not connecting to the agy binary.');
       } else {
-        setError(res.status.error || 'Tidak dapat menghubungi agy CLI pada target ini.');
+        setError(res.status.error || 'Could not reach agy CLI on this target.');
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Tes koneksi gagal');
+      setError(err instanceof Error ? err.message : 'Connection test failed');
     } finally {
       setTesting(false);
     }
@@ -117,7 +117,7 @@ export function ConnectionModal({ onClose, onSaved }: ConnectionModalProps) {
       await onSaved(res);
       onClose();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Gagal menyimpan koneksi');
+      setError(err instanceof Error ? err.message : 'Failed to save connection');
     } finally {
       setSaving(false);
     }
@@ -127,7 +127,7 @@ export function ConnectionModal({ onClose, onSaved }: ConnectionModalProps) {
     <div
       role="dialog"
       aria-modal="true"
-      aria-label="Pengaturan Koneksi agy CLI"
+      aria-label="agy CLI Connection Settings"
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-3 sm:p-4"
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) onClose();
@@ -146,17 +146,17 @@ export function ConnectionModal({ onClose, onSaved }: ConnectionModalProps) {
             <div className="flex items-center gap-2">
               <PlugZap className="h-4 w-4 text-[#4285F4]" strokeWidth={1.6} />
               <h2 className="font-display truncate text-[16px] font-semibold text-[#F4F4F4]">
-                Koneksi agy CLI
+                agy CLI Connection
               </h2>
             </div>
             <p className="mt-0.5 truncate font-mono-tabular text-[11px] text-[#666666]">
-              Pilih apakah agy CLI dijalankan di komputer ini atau di server remote (SSH)
+              Choose whether agy CLI runs on this machine or on a remote server (SSH)
             </p>
           </div>
           <button
             type="button"
             onClick={onClose}
-            aria-label="Tutup"
+            aria-label="Close"
             className="rounded p-1 text-[#7A7A7A] transition-colors hover:bg-[#1C1C1C] hover:text-[#F4F4F4]"
           >
             <X className="h-4 w-4" strokeWidth={1.5} />
@@ -185,10 +185,10 @@ export function ConnectionModal({ onClose, onSaved }: ConnectionModalProps) {
                   <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 font-medium">
                     <span>
                       {status.available
-                        ? `Terhubung · ${status.targetLabel}`
+                        ? `Connected · ${status.targetLabel}`
                         : status.effectiveMode === 'mock'
                           ? `Simulator Mode · ${status.targetLabel}`
-                          : `Belum terhubung · ${status.targetLabel}`}
+                          : `Not connected · ${status.targetLabel}`}
                     </span>
                     {status.version && (
                       <span className="font-mono-tabular text-[11px] opacity-80">
@@ -208,7 +208,7 @@ export function ConnectionModal({ onClose, onSaved }: ConnectionModalProps) {
             {/* Transport Selector Cards */}
             <div>
               <label className="mb-2 block font-mono-tabular text-[11px] uppercase tracking-[0.06em] text-[#7A7A7A]">
-                Lokasi Eksekusi agy CLI
+                agy CLI Execution Location
               </label>
               <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
                 <button
@@ -232,11 +232,11 @@ export function ConnectionModal({ onClose, onSaved }: ConnectionModalProps) {
                   </div>
                   <div className="min-w-0">
                     <div className="text-[13px] font-semibold text-[#F4F4F4]">
-                      Komputer Ini (Lokal)
+                      This Machine (Local)
                     </div>
                     <p className="mt-0.5 text-[11.5px] leading-[1.4] text-[#8A8A8A]">
-                      Jalankan binary <code className="text-[#CCCCCC]">agy</code> langsung di mesin
-                      ini (atau fallback ke simulator).
+                      Run the <code className="text-[#CCCCCC]">agy</code> binary directly on this
+                      machine (or fall back to the simulator).
                     </p>
                   </div>
                 </button>
@@ -262,11 +262,11 @@ export function ConnectionModal({ onClose, onSaved }: ConnectionModalProps) {
                   </div>
                   <div className="min-w-0">
                     <div className="text-[13px] font-semibold text-[#F4F4F4]">
-                      Server Remote (SSH)
+                      Remote Server (SSH)
                     </div>
                     <p className="mt-0.5 text-[11.5px] leading-[1.4] text-[#8A8A8A]">
-                      Sambungkan ke <code className="text-[#CCCCCC]">agy</code> CLI yang sudah aktif
-                      &amp; login di VPS/server remote via SSH.
+                      Connect to an <code className="text-[#CCCCCC]">agy</code> CLI already active
+                      &amp; signed in on a remote VPS/server via SSH.
                     </p>
                   </div>
                 </button>
@@ -276,14 +276,14 @@ export function ConnectionModal({ onClose, onSaved }: ConnectionModalProps) {
             {/* Execution Mode */}
             <div>
               <label className="mb-1.5 block font-mono-tabular text-[11px] uppercase tracking-[0.06em] text-[#7A7A7A]">
-                Mode Eksekusi
+                Execution Mode
               </label>
               <div className="grid grid-cols-3 gap-2">
                 {(
                   [
-                    { id: 'cli', label: 'Strict CLI', desc: 'Selalu pakai agy asli' },
-                    { id: 'auto', label: 'Auto', desc: 'CLI → fallback mock' },
-                    { id: 'mock', label: 'Simulator', desc: 'Mock lokal tanpa agy' },
+                    { id: 'cli', label: 'Strict CLI', desc: 'Always use real agy' },
+                    { id: 'auto', label: 'Auto', desc: 'CLI → mock fallback' },
+                    { id: 'mock', label: 'Simulator', desc: 'Local mock without agy' },
                   ] as Array<{ id: AgyRequestedMode; label: string; desc: string }>
                 ).map((opt) => (
                   <button
@@ -308,11 +308,11 @@ export function ConnectionModal({ onClose, onSaved }: ConnectionModalProps) {
               <div className="space-y-3 rounded-[10px] border border-[rgba(255,255,255,0.08)] bg-[#0E0E0E] p-3.5">
                 <div className="flex items-center gap-1.5 font-mono-tabular text-[11px] uppercase tracking-[0.06em] text-[#8E8E8E]">
                   <Terminal className="h-3.5 w-3.5" strokeWidth={1.6} />
-                  <span>Konfigurasi Lokal</span>
+                  <span>Local Configuration</span>
                 </div>
                 <div>
                   <label className="mb-1 block font-mono-tabular text-[11px] text-[#7A7A7A]">
-                    Path Binary agy
+                    agy Binary Path
                   </label>
                   <input
                     type="text"
@@ -324,15 +324,15 @@ export function ConnectionModal({ onClose, onSaved }: ConnectionModalProps) {
                     className="w-full rounded-[8px] border border-[rgba(255,255,255,0.1)] bg-[#141414] px-3 py-2 font-mono-tabular text-[12.5px] text-[#F4F4F4] placeholder-[#525252] focus:border-[rgba(255,255,255,0.28)] focus:outline-none"
                   />
                   <p className="mt-1 text-[11px] text-[#6E6E6E]">
-                    Biarkan <code className="text-[#A8A8A8]">agy</code> untuk auto-detect di PATH
-                    atau <code className="text-[#A8A8A8]">%LOCALAPPDATA%\agy\bin\agy.exe</code>.
+                    Leave as <code className="text-[#A8A8A8]">agy</code> to auto-detect in PATH
+                    or <code className="text-[#A8A8A8]">%LOCALAPPDATA%\agy\bin\agy.exe</code>.
                   </p>
                 </div>
 
                 {!status?.available && (
                   <div className="rounded-[8px] border border-[rgba(251,188,4,0.25)] bg-[rgba(251,188,4,0.06)] p-3 text-[11.5px] leading-[1.5] text-[#D6C48D]">
                     <div className="font-medium text-[#FDE69E]">
-                      Belum install atau belum login agy CLI di mesin ini?
+                      Haven&apos;t installed or signed in to agy CLI on this machine yet?
                     </div>
                     <div className="mt-1.5 space-y-1 font-mono-tabular text-[11px] text-[#E6E6E6]">
                       <div>
@@ -348,7 +348,7 @@ export function ConnectionModal({ onClose, onSaved }: ConnectionModalProps) {
                         </code>
                       </div>
                       <div>
-                        <span className="text-[#8E8E8E]">Lalu login sekali: </span>
+                        <span className="text-[#8E8E8E]">Then sign in once: </span>
                         <code className="select-all rounded bg-black/40 px-1.5 py-0.5">agy</code>
                       </div>
                     </div>
@@ -361,7 +361,7 @@ export function ConnectionModal({ onClose, onSaved }: ConnectionModalProps) {
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-1.5 font-mono-tabular text-[11px] uppercase tracking-[0.06em] text-[#8E8E8E]">
                     <Server className="h-3.5 w-3.5" strokeWidth={1.6} />
-                    <span>Detail Server Remote (SSH)</span>
+                    <span>Remote Server Details (SSH)</span>
                   </div>
                   <span className="font-mono-tabular text-[10.5px] text-[#666666]">
                     BatchMode · Key / SSH Agent
@@ -382,13 +382,13 @@ export function ConnectionModal({ onClose, onSaved }: ConnectionModalProps) {
                           ssh: { ...prev.ssh, host: e.target.value },
                         }))
                       }
-                      placeholder="mis. 192.168.1.50 atau vps-agy"
+                      placeholder="e.g. 192.168.1.50 or vps-agy"
                       className="w-full rounded-[8px] border border-[rgba(255,255,255,0.1)] bg-[#141414] px-3 py-2 font-mono-tabular text-[12.5px] text-[#F4F4F4] placeholder-[#525252] focus:border-[rgba(255,255,255,0.28)] focus:outline-none"
                     />
                   </div>
                   <div>
                     <label className="mb-1 block font-mono-tabular text-[11px] text-[#7A7A7A]">
-                      Port SSH
+                      SSH Port
                     </label>
                     <input
                       type="number"
@@ -409,7 +409,7 @@ export function ConnectionModal({ onClose, onSaved }: ConnectionModalProps) {
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                   <div>
                     <label className="mb-1 block font-mono-tabular text-[11px] text-[#7A7A7A]">
-                      Username SSH (opsional)
+                      SSH Username (optional)
                     </label>
                     <input
                       type="text"
@@ -420,13 +420,13 @@ export function ConnectionModal({ onClose, onSaved }: ConnectionModalProps) {
                           ssh: { ...prev.ssh, username: e.target.value },
                         }))
                       }
-                      placeholder="mis. ubuntu atau root"
+                      placeholder="e.g. ubuntu or root"
                       className="w-full rounded-[8px] border border-[rgba(255,255,255,0.1)] bg-[#141414] px-3 py-2 font-mono-tabular text-[12.5px] text-[#F4F4F4] placeholder-[#525252] focus:border-[rgba(255,255,255,0.28)] focus:outline-none"
                     />
                   </div>
                   <div>
                     <label className="mb-1 block font-mono-tabular text-[11px] text-[#7A7A7A]">
-                      Path Private Key (opsional)
+                      Private Key Path (optional)
                     </label>
                     <input
                       type="text"
@@ -437,7 +437,7 @@ export function ConnectionModal({ onClose, onSaved }: ConnectionModalProps) {
                           ssh: { ...prev.ssh, identityFile: e.target.value },
                         }))
                       }
-                      placeholder="mis. ~/.ssh/id_ed25519"
+                      placeholder="e.g. ~/.ssh/id_ed25519"
                       className="w-full rounded-[8px] border border-[rgba(255,255,255,0.1)] bg-[#141414] px-3 py-2 font-mono-tabular text-[12.5px] text-[#F4F4F4] placeholder-[#525252] focus:border-[rgba(255,255,255,0.28)] focus:outline-none"
                     />
                   </div>
@@ -446,7 +446,7 @@ export function ConnectionModal({ onClose, onSaved }: ConnectionModalProps) {
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                   <div>
                     <label className="mb-1 block font-mono-tabular text-[11px] text-[#7A7A7A]">
-                      Binary agy di Server
+                      Remote agy Binary
                     </label>
                     <input
                       type="text"
@@ -457,13 +457,13 @@ export function ConnectionModal({ onClose, onSaved }: ConnectionModalProps) {
                           ssh: { ...prev.ssh, remoteAgyBin: e.target.value },
                         }))
                       }
-                      placeholder="agy atau ~/.local/bin/agy"
+                      placeholder="agy or ~/.local/bin/agy"
                       className="w-full rounded-[8px] border border-[rgba(255,255,255,0.1)] bg-[#141414] px-3 py-2 font-mono-tabular text-[12.5px] text-[#F4F4F4] placeholder-[#525252] focus:border-[rgba(255,255,255,0.28)] focus:outline-none"
                     />
                   </div>
                   <div>
                     <label className="mb-1 block font-mono-tabular text-[11px] text-[#7A7A7A]">
-                      Folder Workspace Bot di Server
+                      Remote Bot Workspace Directory
                     </label>
                     <input
                       type="text"
@@ -481,9 +481,9 @@ export function ConnectionModal({ onClose, onSaved }: ConnectionModalProps) {
                 </div>
 
                 <p className="text-[11px] leading-[1.45] text-[#6E6E6E]">
-                  Pastikan SSH ke server bisa login tanpa prompt password (pakai SSH key /{' '}
-                  <code className="text-[#A8A8A8]">~/.ssh/config</code>) dan{' '}
-                  <code className="text-[#A8A8A8]">agy</code> sudah login di server tersebut.
+                  Make sure SSH can log in without a password prompt (using an SSH key /{' '}
+                  <code className="text-[#A8A8A8]">~/.ssh/config</code>) and{' '}
+                  <code className="text-[#A8A8A8]">agy</code> is already signed in on that server.
                 </p>
               </div>
             )}
@@ -510,7 +510,7 @@ export function ConnectionModal({ onClose, onSaved }: ConnectionModalProps) {
               className="inline-flex items-center gap-1.5 rounded-[8px] border border-[rgba(255,255,255,0.12)] bg-[#181818] px-3.5 py-2 text-[12.5px] font-medium text-[#E4E4E4] transition-colors hover:border-[rgba(255,255,255,0.24)] hover:bg-[#222222] disabled:opacity-40"
             >
               <RefreshCw className={`h-3.5 w-3.5 ${testing ? 'animate-spin' : ''}`} strokeWidth={1.6} />
-              <span>{testing ? 'Mengetes…' : 'Tes Koneksi'}</span>
+              <span>{testing ? 'Testing…' : 'Test Connection'}</span>
             </button>
 
             <div className="flex items-center gap-2">
@@ -519,14 +519,14 @@ export function ConnectionModal({ onClose, onSaved }: ConnectionModalProps) {
                 onClick={onClose}
                 className="rounded-[8px] px-3.5 py-2 text-[12.5px] text-[#9A9A9A] transition-colors hover:bg-[#1C1C1C] hover:text-[#F4F4F4]"
               >
-                Batal
+                Cancel
               </button>
               <button
                 type="submit"
                 disabled={loading || saving}
                 className="rounded-[8px] bg-[#4285F4] px-4 py-2 text-[12.5px] font-medium text-white transition-colors hover:bg-[#5390F5] disabled:opacity-40"
               >
-                {saving ? 'Menyimpan…' : 'Simpan & Terapkan'}
+                {saving ? 'Saving…' : 'Save & Apply'}
               </button>
             </div>
           </div>

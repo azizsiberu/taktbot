@@ -65,7 +65,7 @@ function AttachmentGallery({
               key={img.id}
               type="button"
               onClick={() => onOpenImage(img)}
-              title={`${img.name} — klik untuk memperbesar`}
+              title={`${img.name} — click to enlarge`}
               className="group relative overflow-hidden rounded-[14px] border border-[rgba(255,255,255,0.12)] bg-[#141414] transition-colors hover:border-[rgba(255,255,255,0.28)]"
             >
               <img
@@ -153,7 +153,7 @@ function AttachmentGallery({
                 href={att.url}
                 target="_blank"
                 rel="noopener noreferrer"
-                title="Buka file"
+                title="Open file"
                 className="flex h-7 w-7 items-center justify-center rounded-full text-[#A6A6A6] transition-colors hover:bg-[#2A2A2A] hover:text-white"
               >
                 <ExternalLink className="h-3.5 w-3.5" strokeWidth={1.6} />
@@ -161,7 +161,7 @@ function AttachmentGallery({
               <a
                 href={`${att.url}?download=1`}
                 download={att.name}
-                title="Unduh file"
+                title="Download file"
                 className="flex h-7 w-7 items-center justify-center rounded-full text-[#A6A6A6] transition-colors hover:bg-[#2A2A2A] hover:text-white"
               >
                 <Download className="h-3.5 w-3.5" strokeWidth={1.6} />
@@ -238,7 +238,7 @@ function DelegationBadge({
           type="button"
           onClick={onToggleExpand}
           aria-expanded={expanded}
-          title={expanded ? 'Sembunyikan isi pesan' : 'Klik untuk lihat isi pesan'}
+          title={expanded ? 'Hide message content' : 'Click to view message content'}
           className="inline-flex max-w-full items-center gap-1.5 rounded-full border border-[rgba(255,255,255,0.08)] bg-[#141414] px-2.5 py-1 text-[12px] text-[#B8B8B8] transition-colors hover:border-[rgba(255,255,255,0.2)] hover:bg-[#1B1B1B] hover:text-[#F4F4F4]"
         >
           <span className="font-medium text-[#9A9A9A]">{verb}</span>
@@ -268,7 +268,7 @@ function DelegationBadge({
         {delegation.taskRoomId && delegation.kind !== 'task' && (
           <a
             href={`/?room=${encodeURIComponent(delegation.taskRoomId)}`}
-            title="Buka thread task personal"
+            title="Open personal task thread"
             className="inline-flex items-center gap-1 rounded-full border border-[rgba(255,255,255,0.08)] bg-[#121212] px-2 py-1 font-mono-tabular text-[10.5px] text-[#8A8A8A] transition-colors hover:border-[rgba(0,153,255,0.35)] hover:text-[#7CC8FF]"
           >
             <span>Open task</span>
@@ -361,7 +361,7 @@ function summarizeReplyText(md: string): string {
     .replace(/[*_`>#]/g, '')
     .replace(/\s+/g, ' ')
     .trim();
-  if (!cleaned) return 'Pesan';
+  if (!cleaned) return 'Message';
   return cleaned.length > 140 ? `${cleaned.slice(0, 140)}…` : cleaned;
 }
 
@@ -377,7 +377,7 @@ function ReplyQuoteBanner({
   onJump?: () => void;
 }) {
   const senderLabel =
-    replyToMessage.senderType === 'user' ? 'Kamu' : replyToBot?.name ?? 'Bot';
+    replyToMessage.senderType === 'user' ? 'You' : replyToBot?.name ?? 'Bot';
   const accentColor =
     replyToMessage.senderType === 'user' ? '#4285F4' : replyToBot?.color ?? '#8B7EC8';
 
@@ -385,7 +385,7 @@ function ReplyQuoteBanner({
     <button
       type="button"
       onClick={onJump}
-      title="Klik untuk lompat ke pesan yang dibalas"
+      title="Click to jump to replied message"
       className={`mb-1.5 flex max-w-[85%] items-start gap-2 rounded-[10px] border border-[rgba(255,255,255,0.08)] bg-[#141414] px-2.5 py-1.5 text-left transition-colors hover:border-[rgba(255,255,255,0.18)] hover:bg-[#1B1B1B] sm:max-w-[70%] ${
         alignRight ? 'self-end' : 'self-start'
       }`}
@@ -498,7 +498,7 @@ export const MessageBlock = memo(function MessageBlock({
             <button
               type="button"
               onClick={() => onReply(message)}
-              title="Balas pesan ini"
+              title="Reply to this message"
               aria-label="Reply to message"
               className="mt-1 flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[#6B6B6B] opacity-0 transition-all hover:bg-[#1E1E1E] hover:text-[#F4F4F4] group-hover:opacity-100 focus:opacity-100"
             >
@@ -534,7 +534,7 @@ export const MessageBlock = memo(function MessageBlock({
                     rel="noopener noreferrer"
                     className="inline-flex items-center gap-1 text-[#7CC8FF] hover:underline"
                   >
-                    <span>Buka</span>
+                    <span>Open</span>
                     <ExternalLink className="h-3 w-3" strokeWidth={1.6} />
                   </a>
                 </div>
@@ -662,7 +662,7 @@ export const MessageBlock = memo(function MessageBlock({
             <div className="flex items-center gap-2 text-[13px] text-[#8E8E8E]">
               <span className="inline-block h-2 w-2 rounded-full bg-[#0099FF] animate-takt-pulse" />
               <span>
-                {message.status === 'queued' ? 'Menunggu antrean…' : 'Sedang mengetik…'}
+                {message.status === 'queued' ? 'Queued…' : 'Typing…'}
               </span>
               {liveElapsedSec >= 2 && (
                 <span className="font-mono-tabular text-[11px] text-[#666666]">
@@ -673,7 +673,7 @@ export const MessageBlock = memo(function MessageBlock({
                 <button
                   type="button"
                   onClick={() => onCancelRun(message.runId!)}
-                  title="Hentikan proses"
+                  title="Stop process"
                   className="ml-1 inline-flex items-center gap-1 rounded-full border border-white/10 bg-white/5 px-2 py-0.5 text-[10.5px] text-[#B0B0B0] transition-colors hover:border-[rgba(234,67,53,0.4)] hover:text-[#F5A8A2]"
                 >
                   <Square className="h-2.5 w-2.5 fill-current" strokeWidth={1.6} />
@@ -687,7 +687,7 @@ export const MessageBlock = memo(function MessageBlock({
         {isLive && hasAnyRenderedText && liveElapsedSec >= 3 && (
           <div className="flex items-center gap-2 pl-1 font-mono-tabular text-[11px] text-[#7A7A7A]">
             <span className="inline-block h-1.5 w-1.5 rounded-full bg-[#0099FF] animate-takt-pulse" />
-            <span>Sedang berjalan · {formatDuration(liveElapsedSec)}</span>
+            <span>Running · {formatDuration(liveElapsedSec)}</span>
             {message.runId && onCancelRun && (
               <button
                 type="button"
@@ -713,24 +713,24 @@ export const MessageBlock = memo(function MessageBlock({
                   onClick={() => {
                     const mention = isGroupRoom && bot?.handle ? `${bot.handle} ` : '';
                     onQuickPrompt(
-                      `${mention}Lanjutkan pengerjaan terakhir dari progress yang sudah ada di workspace (jangan ulang dari awal jika output sudah tersedia). Jika ada proses berat/lama, jalankan pakai background job.`
+                      `${mention}Resume the last task from existing progress in the workspace (do not restart from scratch if output already exists). For heavy or long-running work, run it as a background job.`
                     );
                   }}
                   className="inline-flex items-center gap-1 rounded-[8px] border border-[rgba(0,153,255,0.38)] bg-[rgba(0,153,255,0.14)] px-2.5 py-1 text-[11.5px] font-medium text-[#9FD4FF] transition-colors hover:bg-[rgba(0,153,255,0.24)]"
                 >
                   <Play className="h-3 w-3 fill-current" strokeWidth={1.7} />
-                  <span>Lanjutkan (Resume)</span>
+                  <span>Resume</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => {
                     const mention = isGroupRoom && bot?.handle ? `${bot.handle} ` : '';
-                    onQuickPrompt(`${mention}Tolong coba ulang perintah terakhir tadi ya.`);
+                    onQuickPrompt(`${mention}Please retry the last request.`);
                   }}
                   className="inline-flex items-center gap-1 rounded-[8px] border border-white/12 bg-white/5 px-2.5 py-1 text-[11.5px] font-medium text-[#D4D4D4] transition-colors hover:bg-white/10"
                 >
                   <RotateCcw className="h-3 w-3" strokeWidth={1.7} />
-                  <span>Coba Ulang</span>
+                  <span>Retry</span>
                 </button>
               </div>
             )}
@@ -745,7 +745,7 @@ export const MessageBlock = memo(function MessageBlock({
             <button
               type="button"
               onClick={() => onReply(message)}
-              title={`Balas pesan ${bot?.name ?? 'ini'}`}
+              title={bot ? `Reply to ${bot.name}` : 'Reply to this message'}
               className="inline-flex items-center gap-1 rounded-full px-1.5 py-0.5 text-[#8A8A8A] transition-colors hover:bg-[#1E1E1E] hover:text-[#F4F4F4]"
             >
               <Reply className="h-3 w-3" strokeWidth={1.7} />
@@ -759,7 +759,7 @@ export const MessageBlock = memo(function MessageBlock({
           {message.usage && (
             <span>· {formatTokens(message.usage.totalTokens)} tok</span>
           )}
-          {message.status === 'canceled' && <span>· Dihentikan</span>}
+          {message.status === 'canceled' && <span>· Stopped</span>}
         </div>
       )}
     </div>

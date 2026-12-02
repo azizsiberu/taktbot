@@ -50,7 +50,7 @@ function formatUnread(count: number): string {
 
 function stripMarkdownPreview(raw: string): string {
   return raw
-    .replace(/```[\s\S]*?```/g, '[kode]')
+    .replace(/```[\s\S]*?```/g, '[code]')
     .replace(/`([^`]+)`/g, '$1')
     .replace(/!\[([^\]]*)\]\([^)]*\)/g, '$1')
     .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
@@ -346,7 +346,7 @@ function RailInner({
               )}
               {hqNeedsSecret && (
                 <span
-                  title="Menunggu input secret"
+                  title="Waiting for secret input"
                   className="absolute -top-1 -left-1.5 flex h-4 w-4 items-center justify-center rounded-full bg-[#D4A359] text-[#121212] ring-2 ring-[#181818]"
                 >
                   <KeyRound className="h-2.5 w-2.5" strokeWidth={2.2} />
@@ -422,7 +422,7 @@ function RailInner({
                       <BotAvatar id={bot.id} name={bot.name} color={bot.color} size={36} />
                       {needsSecret && (
                         <span
-                          title="Menunggu input secret"
+                          title="Waiting for secret input"
                           className="absolute -top-1 -right-1 flex h-4 w-4 items-center justify-center rounded-full bg-[#D4A359] text-[#121212] ring-2 ring-[#121212]"
                         >
                           <KeyRound className="h-2.5 w-2.5" strokeWidth={2.2} />
@@ -507,7 +507,7 @@ function RailInner({
                     <BotAvatar id={room.id} color={leadBot?.color ?? '#5FA777'} isGroup size={36} />
                     {needsSecret && (
                       <span
-                        title="Menunggu input secret"
+                        title="Waiting for secret input"
                         className="absolute -top-1 -right-1 flex h-4 w-4 items-center justify-center rounded-full bg-[#D4A359] text-[#121212] ring-2 ring-[#121212]"
                       >
                         <KeyRound className="h-2.5 w-2.5" strokeWidth={2.2} />
@@ -687,7 +687,7 @@ function RailInner({
             }}
             title={
               failedRoutineCount > 0
-                ? `Routines & Schedules (${failedRoutineCount} gagal)`
+                ? `Routines & Schedules (${failedRoutineCount} failed)`
                 : 'Routines & Schedules'
             }
             aria-label="Open routines"

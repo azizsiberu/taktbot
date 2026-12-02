@@ -71,7 +71,7 @@ export function SecretRequestCard({
       await onSubmit(request.id, value, scope);
       setValue('');
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Gagal menyimpan secret');
+      setError(err instanceof Error ? err.message : 'Failed to save secret');
     } finally {
       setBusy(false);
     }
@@ -84,7 +84,7 @@ export function SecretRequestCard({
     try {
       await onSkip(request.id);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Gagal membatalkan permintaan');
+      setError(err instanceof Error ? err.message : 'Failed to cancel request');
     } finally {
       setBusy(false);
     }

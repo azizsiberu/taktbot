@@ -25,7 +25,7 @@ export function SecretsModal({ bots, onClose }: SecretsModalProps) {
       .getSecrets()
       .then((res) => setSecrets(res.secrets))
       .catch((err: unknown) => {
-        setError(err instanceof Error ? err.message : 'Gagal memuat secret');
+        setError(err instanceof Error ? err.message : 'Failed to load secrets');
       });
   }, []);
 
@@ -73,7 +73,7 @@ export function SecretsModal({ bots, onClose }: SecretsModalProps) {
       }
       resetForm();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Gagal menyimpan secret');
+      setError(err instanceof Error ? err.message : 'Failed to save secret');
     } finally {
       setBusy(false);
     }
@@ -87,7 +87,7 @@ export function SecretsModal({ bots, onClose }: SecretsModalProps) {
       setSecrets((prev) => prev.filter((item) => item.id !== id));
       if (editingId === id) resetForm();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Gagal menghapus secret');
+      setError(err instanceof Error ? err.message : 'Failed to delete secret');
     } finally {
       setBusy(false);
     }

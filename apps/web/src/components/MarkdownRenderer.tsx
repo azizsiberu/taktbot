@@ -329,7 +329,7 @@ function CodeBlock({
             <button
               type="button"
               onClick={handleOpenInTab}
-              title="Buka preview di tab baru"
+              title="Open preview in new tab"
               className="flex items-center gap-1 rounded px-1.5 py-0.5 font-mono-tabular text-[11px] text-[#8E8E8E] transition-colors hover:bg-[#1E1E1E] hover:text-[#F4F4F4]"
             >
               <ExternalLink className="h-3 w-3" strokeWidth={1.5} />
@@ -408,7 +408,7 @@ const MarkdownImage: Components['img'] = ({ src, alt }) => {
       <button
         type="button"
         onClick={() => openLightbox({ src: resolvedSrc, alt: alt || rawSrc, downloadUrl })}
-        title="Klik untuk memperbesar gambar"
+        title="Click to enlarge image"
         className="group relative block overflow-hidden rounded-[12px] border border-[rgba(255,255,255,0.1)] bg-[#0D0D0D] text-left transition-colors hover:border-[rgba(255,255,255,0.25)]"
       >
         <img
@@ -459,7 +459,7 @@ const MarkdownLink: Components['a'] = ({ href, children }) => {
               className="inline-flex shrink-0 items-center gap-1 rounded px-1.5 py-0.5 text-[11px] text-[#8AC4FF] hover:bg-[#222222]"
             >
               <Download className="h-3 w-3" strokeWidth={1.6} />
-              <span>Unduh</span>
+              <span>Download</span>
             </a>
           </span>
           <video
@@ -501,7 +501,7 @@ const MarkdownLink: Components['a'] = ({ href, children }) => {
         <button
           type="button"
           onClick={() => openFile(fileRef, label || fileRef)}
-          title={`Buka "${label || fileRef}" di Document Viewer`}
+          title={`Open "${label || fileRef}" in Document Viewer`}
           className="mx-0.5 inline-flex max-w-full items-center gap-1.5 overflow-hidden rounded-[7px] border border-[rgba(66,133,244,0.35)] bg-[rgba(66,133,244,0.12)] px-2 py-0.5 align-baseline font-mono-tabular text-[12.5px] font-medium text-[#8AC4FF] no-underline transition-colors hover:border-[rgba(66,133,244,0.65)] hover:bg-[rgba(66,133,244,0.22)] hover:text-white"
         >
           <FileText className="h-3.5 w-3.5 shrink-0" strokeWidth={1.7} />
@@ -607,7 +607,7 @@ export const MarkdownRenderer = memo(function MarkdownRenderer({
       content.replace(
         /<plugin-card\s+[^>]*catalog-id=["']([^"']+)["'][^>]*>\s*<\/plugin-card>/gi,
         (_m, id: string) =>
-          `\n> 🔌 **Plugin \`${id}\`** — buka **Extensions Studio** di sidebar untuk install / connect akun.\n`
+          `\n> 🔌 **Plugin \`${id}\`** — open **Extensions Studio** in the sidebar to install or connect your account.\n`
       ),
     [content]
   );

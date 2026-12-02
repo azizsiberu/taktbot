@@ -145,7 +145,7 @@ export function ComposerDock({
         setAttachments((prev) => [...prev, ...uploaded].slice(0, 10));
         requestAnimationFrame(() => textareaRef.current?.focus());
       } catch (err) {
-        setUploadError(err instanceof Error ? err.message : 'Gagal mengunggah file');
+        setUploadError(err instanceof Error ? err.message : 'Failed to upload file');
       } finally {
         setUploading(false);
       }
@@ -333,7 +333,7 @@ export function ComposerDock({
         {mentionCandidates.length > 0 && (
           <div className="absolute bottom-full left-0 z-20 mb-2 w-72 max-w-[calc(100vw-24px)] overflow-hidden rounded-[14px] border border-[rgba(255,255,255,0.12)] bg-[#181818] p-1 shadow-2xl">
             <div className="px-2.5 py-1 text-[11px] font-medium text-[#7A7A7A]">
-              Panggil Bot
+              Mention Bot
             </div>
             {mentionCandidates.map((bot, idx) => (
               <button
@@ -433,7 +433,7 @@ export function ComposerDock({
             <div className="fixed inset-0 z-20" onClick={() => setModelMenuOpen(false)} />
             <div className="absolute bottom-full left-10 z-30 mb-2 max-h-[340px] w-72 max-w-[calc(100vw-32px)] overflow-y-auto rounded-[14px] border border-[rgba(255,255,255,0.12)] bg-[#181818] p-1.5 shadow-2xl">
               <div className="flex items-center justify-between px-2.5 py-1 text-[11px] font-medium text-[#7A7A7A]">
-                <span>Model untuk {activeBot.name}</span>
+                <span>Model for {activeBot.name}</span>
                 <span className="font-mono-tabular text-[10px]">{models.length}</span>
               </div>
 
@@ -543,9 +543,9 @@ export function ComposerDock({
                 <Reply className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#7CC8FF]" strokeWidth={1.7} />
                 <div className="min-w-0 flex-1">
                   <div className="truncate text-[11.5px] font-semibold text-[#E2E2E2]">
-                    Membalas{' '}
+                    Replying to{' '}
                     {replyTo.message.senderType === 'user'
-                      ? 'pesanmu'
+                      ? 'your message'
                       : replyTo.bot?.name ?? 'Bot'}
                   </div>
                   <div className="truncate text-[11.5px] text-[#8A8A8A]">
@@ -555,14 +555,14 @@ export function ComposerDock({
                       .replace(/[*_`>#]/g, '')
                       .replace(/\s+/g, ' ')
                       .trim()
-                      .slice(0, 140) || 'Pesan'}
+                      .slice(0, 140) || 'Message'}
                   </div>
                 </div>
               </div>
               <button
                 type="button"
                 onClick={onCancelReply}
-                title="Batal balas (Esc)"
+                title="Cancel reply (Esc)"
                 aria-label="Cancel reply"
                 className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[#7A7A7A] transition-colors hover:bg-[#242424] hover:text-[#F4F4F4]"
               >
@@ -592,7 +592,7 @@ export function ComposerDock({
                         onClick={() =>
                           setAttachments((prev) => prev.filter((item) => item.id !== att.id))
                         }
-                        title="Hapus lampiran"
+                        title="Remove attachment"
                         aria-label={`Remove ${att.name}`}
                         className="absolute top-1 right-1 flex h-4.5 w-4.5 items-center justify-center rounded-full bg-black/75 text-white opacity-90 transition-opacity hover:bg-black"
                       >
@@ -628,7 +628,7 @@ export function ComposerDock({
                         onClick={() =>
                           setAttachments((prev) => prev.filter((item) => item.id !== att.id))
                         }
-                        title="Hapus lampiran"
+                        title="Remove attachment"
                         aria-label={`Remove ${att.name}`}
                         className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[#7A7A7A] transition-colors hover:bg-[#2A2A2A] hover:text-white"
                       >
@@ -710,7 +710,7 @@ export function ComposerDock({
                     setActionsOpen(false);
                     setModelMenuOpen((v) => !v);
                   }}
-                  title={`Ganti model untuk ${activeBot.name}`}
+                  title={`Switch model for ${activeBot.name}`}
                   className="inline-flex max-w-[230px] items-center gap-1.5 rounded-full px-2.5 py-1.5 text-[12.5px] font-medium text-[#D4D4D4] transition-colors hover:bg-[#232323] hover:text-[#FFFFFF] disabled:opacity-50 sm:max-w-[300px]"
                 >
                   <span className="truncate">{activeModelLabel}</span>
@@ -729,7 +729,7 @@ export function ComposerDock({
                 <button
                   type="button"
                   onClick={onToggleInspector}
-                  title={`Permission policy: ${activeBot.permissionMode} (klik untuk buka pengaturan bot)`}
+                  title={`Permission policy: ${activeBot.permissionMode} (click to open bot settings)`}
                   className="hidden items-center gap-1 rounded-full px-2.5 py-1 text-[12px] text-[#8E8E8E] transition-colors hover:bg-[#232323] hover:text-[#E0E0E0] sm:inline-flex"
                 >
                   <Shield className="h-3.5 w-3.5" strokeWidth={1.6} />
@@ -741,7 +741,7 @@ export function ComposerDock({
                 <button
                   type="button"
                   onClick={() => onCancelRun(roomActiveRuns[0].runId)}
-                  title="Hentikan proses berjalan"
+                  title="Stop running process"
                   aria-label="Stop"
                   className="flex h-8 w-8 items-center justify-center rounded-full border border-[rgba(217,83,79,0.45)] bg-[rgba(217,83,79,0.16)] text-[#F0A09E] transition-colors hover:bg-[rgba(217,83,79,0.28)]"
                 >

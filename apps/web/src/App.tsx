@@ -721,11 +721,11 @@ export function App() {
         } else if (event.job.status === 'completed' || event.job.status === 'failed') {
           notifyBackgroundCompletion(
             event.job.status === 'completed'
-              ? `Selesai: ${event.job.label}`
-              : `Gagal: ${event.job.label}`,
+              ? `Completed: ${event.job.label}`
+              : `Failed: ${event.job.label}`,
             event.job.status === 'completed'
-              ? 'Background job selesai. Bot sedang mengirim laporan di Takt.'
-              : 'Background job gagal. Cek laporan error di Takt.'
+              ? 'Background job completed. The bot is posting its report in Takt.'
+              : 'Background job failed. Check the error report in Takt.'
           );
         }
         if (event.roomId === activeRoomIdRef.current) {
@@ -752,9 +752,9 @@ export function App() {
         if (event.job.status === 'completed' || event.job.status === 'failed') {
           notifyBackgroundCompletion(
             event.job.status === 'completed'
-              ? `Selesai: ${event.job.label}`
-              : `Gagal: ${event.job.label}`,
-            'Background job selesai. Cek laporan di Takt.'
+              ? `Completed: ${event.job.label}`
+              : `Failed: ${event.job.label}`,
+            'Background job finished. Check the report in Takt.'
           );
         }
         if (event.roomId === activeRoomIdRef.current) {
@@ -1114,14 +1114,14 @@ export function App() {
             <ServerCrash className="h-6 w-6" strokeWidth={1.6} />
           </div>
           <h1 className="mt-4 font-display text-[19px] font-semibold text-[#F4F4F4]">
-            Server Takt Belum Aktif
+            Takt Server Offline
           </h1>
           <p className="mt-1.5 text-[13px] leading-[1.55] text-[#9A9A9A]">
-            Aplikasi web tidak bisa menghubungi backend API Takt. Pastikan server sudah dijalankan
-            di mesin ini (port <code className="text-[#E0E0E0]">3001</code>).
+            The web app cannot reach the Takt backend API. Make sure the server is running
+            on this machine (port <code className="text-[#E0E0E0]">3001</code>).
           </p>
           <div className="mt-4 rounded-[10px] border border-[rgba(255,255,255,0.08)] bg-[#0A0A0A] p-3 text-left font-mono-tabular text-[11.5px] text-[#CFCFCF]">
-            <div className="text-[#7A7A7A]"># Jalankan server Takt</div>
+            <div className="text-[#7A7A7A]"># Start Takt server</div>
             <div className="mt-1">npm run build &amp;&amp; npm run start</div>
           </div>
           <button
@@ -1134,7 +1134,7 @@ export function App() {
               className={`h-4 w-4 ${recheckingConnection ? 'animate-spin' : ''}`}
               strokeWidth={1.7}
             />
-            <span>{recheckingConnection ? 'Menghubungkan…' : 'Coba Sambungkan Ulang'}</span>
+            <span>{recheckingConnection ? 'Connecting…' : 'Try Reconnecting'}</span>
           </button>
         </div>
       </div>

@@ -309,7 +309,7 @@ function InspectorBody({
                       key={fileName}
                       type="button"
                       onClick={() => onOpenFile(bot.id, `workspace/${fileName}`, fileName)}
-                      title={`Buka ${fileName}`}
+                      title={`Open ${fileName}`}
                       className="flex w-full items-center gap-2 rounded-[5px] border border-[rgba(255,255,255,0.06)] bg-[#0D0D0D] px-2.5 py-1.5 text-left text-[#D4D4D4] transition-colors hover:border-[rgba(66,133,244,0.4)] hover:bg-[#141A24] hover:text-white"
                     >
                       <FileText className="h-3.5 w-3.5 shrink-0 text-[#7CC8FF]" strokeWidth={1.6} />

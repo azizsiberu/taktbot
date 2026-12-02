@@ -27,14 +27,14 @@ export function ConnectionWarningBanner({
           <ServerCrash className="mt-0.5 h-4 w-4 shrink-0 text-[#F28B82]" strokeWidth={1.7} />
           <div className="min-w-0 text-[12.5px] leading-[1.45]">
             <div className="font-semibold text-[#FAD2CF]">
-              Server Takt belum terhubung
+              Takt server disconnected
             </div>
             <p className="text-[#E6A7A1]">
-              Backend API tidak merespons. Pastikan server Takt sudah berjalan (
+              Backend API is not responding. Make sure the Takt server is running (
               <code className="rounded bg-black/30 px-1 py-0.5 font-mono-tabular text-[11px] text-[#FAD2CF]">
                 npm run start
               </code>{' '}
-              atau{' '}
+              or{' '}
               <code className="rounded bg-black/30 px-1 py-0.5 font-mono-tabular text-[11px] text-[#FAD2CF]">
                 node apps/server/dist/index.js
               </code>
@@ -49,7 +49,7 @@ export function ConnectionWarningBanner({
           className="inline-flex shrink-0 items-center gap-1.5 rounded-[8px] border border-[rgba(242,139,130,0.4)] bg-[rgba(234,67,53,0.18)] px-3 py-1.5 text-[12px] font-medium text-[#FAD2CF] transition-colors hover:bg-[rgba(234,67,53,0.28)] disabled:opacity-50"
         >
           <RefreshCw className={`h-3.5 w-3.5 ${rechecking ? 'animate-spin' : ''}`} strokeWidth={1.7} />
-          <span>{rechecking ? 'Mengecek…' : 'Coba Lagi'}</span>
+          <span>{rechecking ? 'Checking…' : 'Try Again'}</span>
         </button>
       </div>
     );
@@ -66,20 +66,20 @@ export function ConnectionWarningBanner({
   const isSsh = health.agyTransport === 'ssh';
 
   const title = isStrictError
-    ? `agy CLI belum terhubung (${health.agyTargetLabel})`
+    ? `agy CLI disconnected (${health.agyTargetLabel})`
     : isExplicitMock
-      ? 'Mode Simulator aktif — bukan agy CLI asli'
+      ? 'Simulator Mode active — not the real agy CLI'
       : isSsh
-        ? `agy CLI di server remote belum terhubung (${health.agyTargetLabel})`
-        : 'agy CLI belum terdeteksi di mesin ini — berjalan di Mode Simulator';
+        ? `agy CLI on remote server disconnected (${health.agyTargetLabel})`
+        : 'agy CLI not detected on this machine — running in Simulator Mode';
 
   const description = isStrictError
     ? isSsh
-      ? 'Koneksi SSH ke server remote gagal atau binary agy belum terpasang. Pesan ke bot akan gagal sampai koneksi diperbaiki.'
-      : 'Binary agy tidak ditemukan di mesin ini. Install & login agy CLI terlebih dahulu, atau ubah pengaturan koneksi.'
+      ? 'SSH connection to the remote server failed or the agy binary is not installed. Bot messages will fail until the connection is fixed.'
+      : 'The agy binary was not found on this machine. Install and sign in to agy CLI first, or update connection settings.'
     : isExplicitMock
-      ? 'Semua balasan bot saat ini adalah simulasi lokal. Ubah mode ke Strict CLI atau Auto untuk memakai akun agy asli.'
-      : 'Balasan bot saat ini hanya simulasi lokal (mock), bukan AI Antigravity asli. Install & login agy CLI di mesin ini atau atur koneksi server.';
+      ? 'All bot replies are currently locally simulated. Switch to Strict CLI or Auto mode to use your real agy account.'
+      : 'Bot replies are currently locally simulated (mock), not the real Antigravity AI. Install and sign in to agy CLI on this machine or configure a server connection.';
 
   return (
     <div
@@ -117,7 +117,7 @@ export function ConnectionWarningBanner({
           }`}
         >
           <RefreshCw className={`h-3.5 w-3.5 ${rechecking ? 'animate-spin' : ''}`} strokeWidth={1.7} />
-          <span>{rechecking ? 'Mengecek…' : 'Cek Ulang'}</span>
+          <span>{rechecking ? 'Checking…' : 'Recheck'}</span>
         </button>
 
         <button
@@ -130,7 +130,7 @@ export function ConnectionWarningBanner({
           }`}
         >
           <PlugZap className="h-3.5 w-3.5" strokeWidth={1.8} />
-          <span>{isStrictError ? 'Perbaiki Koneksi' : 'Atur Koneksi'}</span>
+          <span>{isStrictError ? 'Fix Connection' : 'Configure Connection'}</span>
         </button>
       </div>
     </div>

@@ -43,11 +43,11 @@ export function ActiveJobsBar({ jobs, botsById, onCancelJob }: ActiveJobsBarProp
         setLoadingLogs(true);
         const res = await api.getJobLogs(expandedJobId, 80);
         if (!cancelled) {
-          setLogText(res.logs || '(Belum ada output log…)');
+          setLogText(res.logs || '(No log output yet…)');
         }
       } catch {
         if (!cancelled) {
-          setLogText('(Gagal memuat log)');
+          setLogText('(Failed to load logs)');
         }
       } finally {
         if (!cancelled) setLoadingLogs(false);
@@ -92,7 +92,7 @@ export function ActiveJobsBar({ jobs, botsById, onCancelJob }: ActiveJobsBarProp
                   </span>
                   {job.followUpNotes.length > 0 && (
                     <span className="hidden rounded-full bg-[rgba(251,188,4,0.16)] px-2 py-0.5 text-[10.5px] text-[#FDD663] sm:inline">
-                      +{job.followUpNotes.length} revisi
+                      +{job.followUpNotes.length} {job.followUpNotes.length === 1 ? 'revision' : 'revisions'}
                     </span>
                   )}
                 </div>
@@ -114,7 +114,7 @@ export function ActiveJobsBar({ jobs, botsById, onCancelJob }: ActiveJobsBarProp
                   <button
                     type="button"
                     onClick={() => onCancelJob(job.id)}
-                    title="Hentikan background job"
+                    title="Stop background job"
                     className="inline-flex items-center gap-1 rounded-[8px] border border-[rgba(234,67,53,0.38)] bg-[rgba(234,67,53,0.14)] px-2 py-1 text-[11px] font-medium text-[#F5A8A2] transition-colors hover:bg-[rgba(234,67,53,0.28)]"
                   >
                     <Square className="h-2.5 w-2.5 fill-current" strokeWidth={1.8} />
@@ -127,10 +127,10 @@ export function ActiveJobsBar({ jobs, botsById, onCancelJob }: ActiveJobsBarProp
                 <div className="border-t border-white/8 bg-[#080E14] px-3 py-2">
                   <div className="mb-1 flex items-center justify-between text-[10.5px] text-[#6E8BA6]">
                     <span className="truncate font-mono-tabular">{job.command}</span>
-                    {loadingLogs && <span className="shrink-0">memperbarui…</span>}
+                    {loadingLogs && <span className="shrink-0">updating…</span>}
                   </div>
                   <pre className="max-h-[180px] overflow-auto whitespace-pre-wrap break-words font-mono-tabular text-[11px] leading-[1.45] text-[#C5D8EA]">
-                    {logText || '(Belum ada output log…)'}
+                    {logText || '(No log output yet…)'}
                   </pre>
                 </div>
               )}

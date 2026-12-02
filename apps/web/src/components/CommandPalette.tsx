@@ -131,7 +131,7 @@ export function CommandPalette({
       {
         id: 'action-secrets',
         group: 'Actions',
-        label: 'Secret vault (API key per bot atau semua bot)',
+        label: 'Secret Vault (API keys per bot or all bots)',
         hint: 'Secrets',
         onSelect: () => {
           onClose();
@@ -151,7 +151,7 @@ export function CommandPalette({
       {
         id: 'action-connection',
         group: 'Actions',
-        label: 'Koneksi agy CLI (Komputer Lokal / Server Remote SSH)',
+        label: 'agy CLI Connection (Local / Remote SSH Server)',
         hint: 'SSH / Local',
         onSelect: () => {
           onClose();

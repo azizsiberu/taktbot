@@ -175,18 +175,18 @@ export function ExtensionsModal({
       if (data.ok) {
         setError(null);
         const toolSuffix =
-          typeof data.toolCount === 'number' ? ` (${data.toolCount} MCP tools aktif)` : '';
+          typeof data.toolCount === 'number' ? ` (${data.toolCount} active MCP tools)` : '';
         setNotice(
           data.detail
             ? data.detail
-            : `${formatPluginDisplayName(data.plugin || 'Plugin')} terhubung!${toolSuffix}`
+            : `${formatPluginDisplayName(data.plugin || 'Plugin')} connected!${toolSuffix}`
         );
         void api
           .getPlugins()
           .then((res) => onPluginsChange(res.plugins))
           .catch(() => {});
       } else {
-        setError(data.detail || 'OAuth authorization gagal atau dibatalkan.');
+        setError(data.detail || 'OAuth authorization failed or was canceled.');
       }
     };
 
@@ -213,9 +213,9 @@ export function ExtensionsModal({
             setError(null);
             const toolSuffix =
               typeof match.connection.toolCount === 'number'
-                ? ` (${match.connection.toolCount} MCP tools aktif)`
+                ? ` (${match.connection.toolCount} active MCP tools)`
                 : '';
-            setNotice(`${formatPluginDisplayName(match.name)} terhubung!${toolSuffix}`);
+            setNotice(`${formatPluginDisplayName(match.name)} connected!${toolSuffix}`);
           }
         })
         .catch(() => {});
@@ -435,7 +435,7 @@ export function ExtensionsModal({
       );
       oauthPopupRef.current = popup;
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Gagal memulai OAuth login');
+      setError(err instanceof Error ? err.message : 'Failed to start OAuth sign-in');
     } finally {
       setBusyKey(null);
     }
@@ -454,7 +454,7 @@ export function ExtensionsModal({
       for (let i = 0; i < gwsUninstalledItems.length; i++) {
         const item = gwsUninstalledItems[i]!;
         setNotice(
-          `Menginstall ${item.displayName} (${i + 1}/${gwsUninstalledItems.length})…`
+          `Installing ${item.displayName} (${i + 1}/${gwsUninstalledItems.length})…`
         );
         try {
           const res = await api.installPlugin(item.target);
@@ -462,7 +462,7 @@ export function ExtensionsModal({
           onPluginsChange(res.plugins);
         } catch (err) {
           failed.push(
-            `${item.displayName}: ${err instanceof Error ? err.message : 'gagal install'}`
+            `${item.displayName}: ${err instanceof Error ? err.message : 'install failed'}`
           );
         }
       }
@@ -475,12 +475,12 @@ export function ExtensionsModal({
         installedGws[0];
 
       if (failed.length > 0) {
-        setError(`Sebagian gagal diinstall: ${failed.join(' · ')}`);
+        setError(`Some plugins failed to install: ${failed.join(' · ')}`);
       }
 
       if (primaryGws) {
         setNotice(
-          `Semua plugin Google Workspace siap (${installedGws.length} terinstall). Membuka Google OAuth untuk gabung semua scope…`
+          `All Google Workspace plugins ready (${installedGws.length} installed). Opening Google OAuth to grant all scopes…`
         );
         await handleStartOAuth(primaryGws);
       }
@@ -512,15 +512,15 @@ export function ExtensionsModal({
       const parts: string[] = [];
       if (res.accountLabel) parts.push(res.accountLabel);
       if (res.coveredPlugins.length > 1) {
-        parts.push(`plugin aktif: ${res.coveredPlugins.join(', ')}`);
+        parts.push(`active plugins: ${res.coveredPlugins.join(', ')}`);
       }
       const suffix = parts.length > 0 ? ` (${parts.join(' · ')})` : '';
       setNotice(
-        `${formatPluginDisplayName(res.pluginName)} berhasil terhubung${suffix}!`
+        `${formatPluginDisplayName(res.pluginName)} connected successfully${suffix}!`
       );
     } catch (err) {
       setError(
-        err instanceof Error ? err.message : 'Gagal menyelesaikan OAuth dari URL redirect'
+        err instanceof Error ? err.message : 'Failed to complete OAuth from redirect URL'
       );
     } finally {
       setBusyKey(null);
@@ -549,9 +549,9 @@ export function ExtensionsModal({
       setReconnectMode(false);
       const label = res.accountLabel ? ` (${res.accountLabel})` : '';
       const tools = typeof res.toolCount === 'number' ? ` · ${res.toolCount} tools` : '';
-      setNotice(`${formatPluginDisplayName(plugin.name)} berhasil terhubung${label}${tools}!`);
+      setNotice(`${formatPluginDisplayName(plugin.name)} connected successfully${label}${tools}!`);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Gagal menghubungkan plugin');
+      setError(err instanceof Error ? err.message : 'Failed to connect plugin');
     } finally {
       setBusyKey(null);
     }
@@ -569,12 +569,12 @@ export function ExtensionsModal({
         if (res.accountLabel) parts.push(res.accountLabel);
         if (typeof res.toolCount === 'number') parts.push(`${res.toolCount} MCP tools`);
         const suffix = parts.length > 0 ? ` — ${parts.join(' · ')}` : '';
-        setNotice(`Koneksi ${plugin.name} aktif dan terverifikasi${suffix}`);
+        setNotice(`${plugin.name} connection is active and verified${suffix}`);
       } else {
-        setError(res.error || `Koneksi ${plugin.name} gagal diverifikasi`);
+        setError(res.error || `Failed to verify ${plugin.name} connection`);
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : `Gagal menguji koneksi ${plugin.name}`);
+      setError(err instanceof Error ? err.message : `Failed to test ${plugin.name} connection`);
     } finally {
       setBusyKey(null);
     }
@@ -588,9 +588,9 @@ export function ExtensionsModal({
       const res = await api.disconnectPlugin(plugin.name);
       onPluginsChange(res.plugins);
       setReconnectMode(false);
-      setNotice(`Koneksi ${plugin.name} diputus.`);
+      setNotice(`Disconnected ${plugin.name}.`);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Gagal memutus koneksi plugin');
+      setError(err instanceof Error ? err.message : 'Failed to disconnect plugin');
     } finally {
       setBusyKey(null);
     }
@@ -644,7 +644,7 @@ export function ExtensionsModal({
     if (mcpTransport === 'http' && mcpAuthMode === 'oauth') {
       const cleanUrl = mcpUrl.trim();
       if (!cleanUrl) {
-        setError('Masukkan URL MCP server (contoh: https://mcp.supabase.com/mcp)');
+        setError('Enter an MCP server URL (e.g. https://mcp.supabase.com/mcp)');
         return;
       }
       setError(null);
@@ -675,7 +675,7 @@ export function ExtensionsModal({
         );
         oauthPopupRef.current = popup;
       } catch (err) {
-        setError(err instanceof Error ? err.message : 'Gagal memulai OAuth MCP');
+        setError(err instanceof Error ? err.message : 'Failed to start MCP OAuth');
       } finally {
         setBusyKey(null);
       }
@@ -1148,13 +1148,13 @@ export function ExtensionsModal({
                                 <div className="space-y-2 text-[12px] text-[#9A9A9A]">
                                   <p className="leading-[1.5]">
                                     {conn.cliHint ||
-                                      'Plugin ini tidak menggunakan MCP server dan memerlukan login akun lewat CLI interaktif.'}
+                                      'This plugin does not use an MCP server and requires signing in via the interactive CLI.'}
                                   </p>
                                   <div className="rounded-[5px] border border-[rgba(255,255,255,0.08)] bg-[#121212] px-3 py-2 font-mono-tabular text-[11.5px] text-[#D4D4D4]">
                                     <div># Docker: docker exec -it takt-workspace agy</div>
-                                    <div># Lokal/VPS: agy</div>
+                                    <div># Local/VPS: agy</div>
                                     <div className="text-[#8AC99E]">
-                                      # Di dalam TUI ketik: /plugin → pilih {plugin.name}
+                                      # Inside the TUI, type: /plugin → select {plugin.name}
                                     </div>
                                   </div>
                                 </div>
@@ -1268,12 +1268,12 @@ export function ExtensionsModal({
                                   {selectedMethod === 'oauth' && (
                                     <div className="space-y-2.5">
                                       <p className="text-[12px] leading-[1.5] text-[#9A9A9A]">
-                                        Login langsung via OAuth 2.0 ke{' '}
+                                        Sign in directly via OAuth 2.0 to{' '}
                                         <span className="font-mono-tabular text-[#D4D4D4]">
                                           {conn.serverUrl || formatPluginDisplayName(plugin.name)}
                                         </span>
-                                        . Token otomatis disinkronkan ke semua bot dan di-refresh
-                                        otomatis sebelum kedaluwarsa.
+                                        . Tokens are automatically synced across all bots and refreshed
+                                        before they expire.
                                       </p>
 
                                       {isOAuthWaiting && oauthPending ? (
@@ -1283,8 +1283,8 @@ export function ExtensionsModal({
                                               <Loader2 className="h-3.5 w-3.5 animate-spin" />
                                               <span>
                                                 {oauthPending.manualCallback
-                                                  ? 'Mode remote/domain: klik Allow di Google, lalu paste URL redirect di bawah'
-                                                  : 'Menunggu persetujuan di browser…'}
+                                                  ? 'Remote/domain mode: click Allow in Google, then paste the redirect URL below'
+                                                  : 'Waiting for authorization in browser…'}
                                               </span>
                                             </div>
                                             <div className="flex items-center gap-2">
@@ -1294,7 +1294,7 @@ export function ExtensionsModal({
                                                 rel="noopener noreferrer"
                                                 className="inline-flex items-center gap-1 font-mono-tabular text-[11px] text-[#5CC2FF] underline hover:text-white"
                                               >
-                                                <span>Buka ulang link</span>
+                                                <span>Reopen link</span>
                                                 <ExternalLink className="h-3 w-3" />
                                               </a>
                                               <button
@@ -1305,7 +1305,7 @@ export function ExtensionsModal({
                                                 }}
                                                 className="font-mono-tabular text-[11px] text-[#8A8A8A] hover:text-[#F4F4F4]"
                                               >
-                                                Batal
+                                                Cancel
                                               </button>
                                             </div>
                                           </div>
@@ -1317,15 +1317,15 @@ export function ExtensionsModal({
                                             <p className="text-[11.5px] leading-[1.45] text-[#B8D8F0]">
                                               {oauthPending.manualCallback ? (
                                                 <>
-                                                  Setelah klik <strong>Allow</strong>, browser akan pindah ke{' '}
+                                                  After clicking <strong>Allow</strong>, your browser will redirect to{' '}
                                                   <code className="font-mono-tabular text-[#E8F4FF]">
                                                     http://127.0.0.1/oauth2callback?...
                                                   </code>{' '}
-                                                  (halaman error / gagal muat itu <strong>normal</strong>). Copy seluruh URL dari address bar lalu paste di sini:
+                                                  (a page error / failed load is <strong>normal</strong>). Copy the full URL from the address bar and paste it here:
                                                 </>
                                               ) : (
                                                 <>
-                                                  Jika browser tidak otomatis kembali setelah klik <strong>Allow</strong>, copy URL redirect dari address bar lalu paste di sini:
+                                                  If your browser does not return automatically after clicking <strong>Allow</strong>, copy the redirect URL from the address bar and paste it here:
                                                 </>
                                               )}
                                             </p>
@@ -1348,7 +1348,7 @@ export function ExtensionsModal({
                                                 {busyKey === 'oauth-manual-complete' && (
                                                   <Loader2 className="h-3.5 w-3.5 animate-spin" />
                                                 )}
-                                                <span>Selesaikan Login</span>
+                                                <span>Complete Sign-In</span>
                                               </button>
                                             </div>
                                           </form>
@@ -1372,7 +1372,7 @@ export function ExtensionsModal({
                                           </button>
                                           {supportedMethods.includes('stdio_token') && (
                                             <span className="font-mono-tabular text-[11px] text-[#666666]">
-                                              atau gunakan tab API Token untuk setup headless
+                                              or use the API Token tab for headless setup
                                             </span>
                                           )}
                                         </div>
@@ -1607,8 +1607,8 @@ export function ExtensionsModal({
                             <Loader2 className="h-3.5 w-3.5 animate-spin" />
                             <span>
                               {oauthPending.manualCallback
-                                ? 'Mode remote/domain: klik Allow di Google, lalu paste URL redirect di bawah'
-                                : 'Menunggu persetujuan Google Workspace di browser (1x login untuk semua plugin terinstall)…'}
+                                ? 'Remote/domain mode: click Allow in Google, then paste the redirect URL below'
+                                : 'Waiting for Google Workspace authorization in browser (one sign-in for all installed plugins)…'}
                             </span>
                           </div>
                           <div className="flex items-center gap-2">
@@ -1618,7 +1618,7 @@ export function ExtensionsModal({
                               rel="noopener noreferrer"
                               className="inline-flex items-center gap-1 font-mono-tabular text-[11px] text-[#5CC2FF] underline hover:text-white"
                             >
-                              <span>Buka Google Sign-In</span>
+                              <span>Open Google Sign-In</span>
                               <ExternalLink className="h-3 w-3" />
                             </a>
                             <button
@@ -1629,7 +1629,7 @@ export function ExtensionsModal({
                               }}
                               className="font-mono-tabular text-[11px] text-[#8A8A8A] hover:text-[#F4F4F4]"
                             >
-                              Batal
+                              Cancel
                             </button>
                           </div>
                         </div>
@@ -1641,15 +1641,15 @@ export function ExtensionsModal({
                           <p className="text-[11.5px] leading-[1.45] text-[#B8D8F0]">
                             {oauthPending.manualCallback ? (
                               <>
-                                Setelah klik <strong>Allow</strong>, browser akan pindah ke{' '}
+                                After clicking <strong>Allow</strong>, your browser will redirect to{' '}
                                 <code className="font-mono-tabular text-[#E8F4FF]">
                                   http://127.0.0.1/oauth2callback?...
                                 </code>{' '}
-                                (halaman error itu <strong>normal</strong>). Copy seluruh URL dari address bar lalu paste di sini:
+                                (an error page is <strong>normal</strong>). Copy the full URL from the address bar and paste it here:
                               </>
                             ) : (
                               <>
-                                Jika browser tidak otomatis kembali setelah klik <strong>Allow</strong>, copy URL redirect dari address bar lalu paste di sini:
+                                If your browser does not return automatically after clicking <strong>Allow</strong>, copy the redirect URL from the address bar and paste it here:
                               </>
                             )}
                           </p>
@@ -1672,7 +1672,7 @@ export function ExtensionsModal({
                               {busyKey === 'oauth-manual-complete' && (
                                 <Loader2 className="h-3.5 w-3.5 animate-spin" />
                               )}
-                              <span>Selesaikan Login</span>
+                              <span>Complete Sign-In</span>
                             </button>
                           </div>
                         </form>
@@ -1903,7 +1903,7 @@ export function ExtensionsModal({
                     <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
                       <div className="space-y-1">
                         <label className="font-mono-tabular text-[10.5px] text-[#7A7A7A]">
-                          Nama Server
+                          Server Name
                         </label>
                         <input
                           type="text"
@@ -1974,9 +1974,9 @@ export function ExtensionsModal({
                         {mcpAuthMode === 'oauth' && (
                           <div className="space-y-2">
                             <p className="text-[11.5px] leading-[1.45] text-[#8A8A8A]">
-                              Otomatis pakai OAuth 2.0 + PKCE + Dynamic Client Registration (cocok untuk{' '}
+                              Automatically uses OAuth 2.0 + PKCE + Dynamic Client Registration (ideal for{' '}
                               <span className="text-[#CCCCCC]">Supabase, Linear, Vercel, Sentry, Notion, Figma</span>
-                              ). Token disinkronkan ke semua bot &amp; auto-refresh.
+                              ). Tokens are synced to all bots with auto-refresh.
                             </p>
 
                             {oauthPending &&
@@ -1989,7 +1989,7 @@ export function ExtensionsModal({
                                     <div className="flex items-center gap-2 font-mono-tabular text-[11.5px] text-[#8AD0FF]">
                                       <Loader2 className="h-3.5 w-3.5 animate-spin" />
                                       <span>
-                                        Menunggu persetujuan OAuth untuk {oauthPending.pluginName}…
+                                        Waiting for OAuth authorization for {oauthPending.pluginName}…
                                       </span>
                                     </div>
                                     <div className="flex items-center gap-2">
@@ -1999,7 +1999,7 @@ export function ExtensionsModal({
                                         rel="noopener noreferrer"
                                         className="inline-flex items-center gap-1 font-mono-tabular text-[11px] text-[#5CC2FF] underline hover:text-white"
                                       >
-                                        <span>Buka ulang link</span>
+                                        <span>Reopen link</span>
                                         <ExternalLink className="h-3 w-3" />
                                       </a>
                                       <button
@@ -2010,7 +2010,7 @@ export function ExtensionsModal({
                                         }}
                                         className="font-mono-tabular text-[11px] text-[#8A8A8A] hover:text-[#F4F4F4]"
                                       >
-                                        Batal
+                                        Cancel
                                       </button>
                                     </div>
                                   </div>
@@ -2019,7 +2019,7 @@ export function ExtensionsModal({
                                       type="url"
                                       value={manualCallbackUrl}
                                       onChange={(e) => setManualCallbackUrl(e.target.value)}
-                                      placeholder="Jika perlu manual, paste URL redirect di sini…"
+                                      placeholder="If manual completion is needed, paste the redirect URL here…"
                                       className="min-w-0 flex-1 rounded-[6px] border border-[rgba(255,255,255,0.14)] bg-[#0E0E0E] px-2.5 py-1.5 font-mono-tabular text-[11.5px] text-[#F4F4F4] placeholder-[#5C5C5C] focus:border-[#0099FF] focus:outline-none"
                                     />
                                     <button
@@ -2038,7 +2038,7 @@ export function ExtensionsModal({
                                       {busyKey === 'oauth-manual-complete' && (
                                         <Loader2 className="h-3.5 w-3.5 animate-spin" />
                                       )}
-                                      <span>Selesaikan Login</span>
+                                      <span>Complete Sign-In</span>
                                     </button>
                                   </div>
                                 </div>
@@ -2052,7 +2052,7 @@ export function ExtensionsModal({
                               type={showMcpToken ? 'text' : 'password'}
                               value={mcpBearerToken}
                               onChange={(e) => setMcpBearerToken(e.target.value)}
-                              placeholder="Paste Bearer / Personal Access Token (otomatis dipasang di Authorization header)"
+                              placeholder="Paste Bearer / Personal Access Token (automatically added to the Authorization header)"
                               className="w-full rounded-[6px] border border-[rgba(255,255,255,0.1)] bg-[#0A0A0A] py-1.5 pr-9 pl-3 font-mono-tabular text-[12px] text-[#F4F4F4] placeholder-[#4E4E4E] focus:border-[rgba(255,255,255,0.24)] focus:outline-none"
                             />
                             <button
@@ -2075,7 +2075,7 @@ export function ExtensionsModal({
                             rows={2}
                             value={mcpHeadersText}
                             onChange={(e) => setMcpHeadersText(e.target.value)}
-                            placeholder="Optional HTTP headers (e.g. x-api-key: YOUR_KEY per line; kosongkan jika tanpa auth)"
+                            placeholder="Optional HTTP headers (e.g. x-api-key: YOUR_KEY per line; leave empty if no auth)"
                             className="w-full resize-none rounded-[6px] border border-[rgba(255,255,255,0.1)] bg-[#0A0A0A] px-3 py-1.5 font-mono-tabular text-[12px] text-[#F4F4F4] placeholder-[#4E4E4E] focus:border-[rgba(255,255,255,0.24)] focus:outline-none"
                           />
                         )}
