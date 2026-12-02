@@ -308,24 +308,43 @@ export function createTaktApp(opts: { config: ServerConfig; db: TaktDb }): TaktA
   );
   app.route('/api/branding', createBrandingRoutes({ db: opts.db, dataDir: opts.config.dataDir }));
 
-  // Dynamic PWA manifest reflecting custom workspace appName & favicon
+  // Dynamic PWA manifest reflecting custom workspace appName & PNG/SVG icons
   app.get('/manifest.webmanifest', (c) => {
     const branding = getAppBranding(opts.db, opts.config.dataDir);
-    const icons =
-      branding.faviconUrl
-        ? [
-            {
-              src: branding.faviconUrl,
-              sizes: 'any',
-              ...(branding.iconType === 'preset' ? { type: 'image/svg+xml' } : {}),
-              purpose: 'any',
-            },
-          ]
-        : [
-            { src: '/icon-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
-            { src: '/icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },
-            { src: '/favicon.svg', sizes: 'any', type: 'image/svg+xml', purpose: 'any' },
-          ];
+    const icons: Array<{ src: string; sizes: string; type?: string; purpose: string }> = [];
+
+    if (branding.pwaIcon192Url) {
+      icons.push({
+        src: branding.pwaIcon192Url,
+        sizes: '192x192',
+        type: 'image/png',
+        purpose: 'any maskable',
+      });
+    }
+    if (branding.pwaIcon512Url) {
+      icons.push({
+        src: branding.pwaIcon512Url,
+        sizes: '512x512',
+        type: 'image/png',
+        purpose: 'any maskable',
+      });
+    }
+    if (branding.faviconUrl) {
+      icons.push({
+        src: branding.faviconUrl,
+        sizes: 'any',
+        ...(branding.iconType === 'preset' ? { type: 'image/svg+xml' } : {}),
+        purpose: 'any',
+      });
+    }
+    if (icons.length === 0) {
+      icons.push(
+        { src: '/icon-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
+        { src: '/icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },
+        { src: '/favicon.svg', sizes: 'any', type: 'image/svg+xml', purpose: 'any' }
+      );
+    }
+
     return c.json(
       {
         name: `${branding.appName} — Multi-Bot Agent Workspace`,

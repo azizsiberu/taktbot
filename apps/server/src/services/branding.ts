@@ -70,6 +70,20 @@ function removeExistingCustomFile(db: TaktDb, dataDir: string): void {
   deleteMeta(db, META_CUSTOM_MIME);
 }
 
+function removeExistingPwaIcons(dataDir: string): void {
+  const dir = getBrandingDir(dataDir);
+  for (const name of ['icon-192.png', 'icon-512.png']) {
+    const fullPath = path.join(dir, name);
+    try {
+      if (fs.existsSync(fullPath)) {
+        fs.unlinkSync(fullPath);
+      }
+    } catch {
+      // ignore cleanup errors
+    }
+  }
+}
+
 export function getAppBranding(db: TaktDb, dataDir: string): AppBranding {
   const rawName = (getMeta(db, META_APP_NAME) ?? '').trim();
   const appName = rawName || DEFAULT_APP_NAME;
@@ -95,12 +109,23 @@ export function getAppBranding(db: TaktDb, dataDir: string): AppBranding {
   const versionQuery = updatedAt ? `?v=${encodeURIComponent(updatedAt)}` : '';
   const faviconUrl =
     iconType === 'default' ? null : `/api/branding/favicon${versionQuery}`;
+  const dir = getBrandingDir(dataDir);
+  const pwaIcon192Url =
+    iconType !== 'default' && fs.existsSync(path.join(dir, 'icon-192.png'))
+      ? `/api/branding/icon-192.png${versionQuery}`
+      : null;
+  const pwaIcon512Url =
+    iconType !== 'default' && fs.existsSync(path.join(dir, 'icon-512.png'))
+      ? `/api/branding/icon-512.png${versionQuery}`
+      : null;
 
   return {
     appName,
     iconType,
     presetId: iconType === 'preset' ? presetId : null,
     faviconUrl,
+    pwaIcon192Url,
+    pwaIcon512Url,
     updatedAt,
   };
 }
@@ -124,6 +149,7 @@ export function updateAppBranding(
 
   if (input.iconType === 'default') {
     removeExistingCustomFile(db, dataDir);
+    removeExistingPwaIcons(dataDir);
     setMeta(db, META_ICON_TYPE, 'default');
     deleteMeta(db, META_PRESET_ID);
   } else if (input.iconType === 'preset') {
@@ -177,10 +203,58 @@ export function saveCustomFavicon(
 
 export function resetBrandingFavicon(db: TaktDb, dataDir: string): AppBranding {
   removeExistingCustomFile(db, dataDir);
+  removeExistingPwaIcons(dataDir);
   setMeta(db, META_ICON_TYPE, 'default');
   deleteMeta(db, META_PRESET_ID);
   setMeta(db, META_UPDATED_AT, new Date().toISOString());
   return getAppBranding(db, dataDir);
+}
+
+function isPngBuffer(buf: Buffer): boolean {
+  return (
+    buf.byteLength >= 8 &&
+    buf[0] === 0x89 &&
+    buf[1] === 0x50 &&
+    buf[2] === 0x4e &&
+    buf[3] === 0x47
+  );
+}
+
+export function savePwaIcons(
+  db: TaktDb,
+  dataDir: string,
+  opts: { icon192?: Buffer; icon512?: Buffer }
+): AppBranding {
+  const dir = getBrandingDir(dataDir);
+  fs.mkdirSync(dir, { recursive: true });
+
+  if (opts.icon192) {
+    if (opts.icon192.byteLength > MAX_FAVICON_BYTES || !isPngBuffer(opts.icon192)) {
+      throw new Error('icon-192 harus berupa file PNG valid (maks. 2 MB)');
+    }
+    fs.writeFileSync(path.join(dir, 'icon-192.png'), opts.icon192);
+  }
+  if (opts.icon512) {
+    if (opts.icon512.byteLength > MAX_FAVICON_BYTES || !isPngBuffer(opts.icon512)) {
+      throw new Error('icon-512 harus berupa file PNG valid (maks. 2 MB)');
+    }
+    fs.writeFileSync(path.join(dir, 'icon-512.png'), opts.icon512);
+  }
+
+  setMeta(db, META_UPDATED_AT, new Date().toISOString());
+  return getAppBranding(db, dataDir);
+}
+
+export function resolvePwaIconAsset(
+  dataDir: string,
+  size: 192 | 512
+): { body: Buffer; mimeType: string } | null {
+  const fullPath = path.join(getBrandingDir(dataDir), `icon-${size}.png`);
+  if (!fs.existsSync(fullPath)) return null;
+  return {
+    body: fs.readFileSync(fullPath),
+    mimeType: 'image/png',
+  };
 }
 
 export function resolveFaviconAsset(

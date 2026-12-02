@@ -132,6 +132,28 @@ export const api = {
       method: 'DELETE',
     }),
 
+  uploadBrandingPwaIcons: async (icon192: Blob, icon512: Blob): Promise<AppBranding> => {
+    const form = new FormData();
+    form.append('icon192', icon192, 'icon-192.png');
+    form.append('icon512', icon512, 'icon-512.png');
+    const res = await fetch('/api/branding/pwa-icons', {
+      method: 'POST',
+      credentials: 'include',
+      body: form,
+    });
+    if (!res.ok) {
+      let errText = `${res.status} ${res.statusText}`;
+      try {
+        const data = (await res.json()) as { error?: string };
+        if (data.error) errText = data.error;
+      } catch {
+        // ignore json parse error
+      }
+      throw new Error(errText);
+    }
+    return res.json() as Promise<AppBranding>;
+  },
+
   getConnection: (refresh = false) =>
     request<AgyConnectionResponse>(`/api/connection${refresh ? '?refresh=1' : ''}`),
 

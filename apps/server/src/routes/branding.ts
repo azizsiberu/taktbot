@@ -5,7 +5,9 @@ import {
   getAppBranding,
   resetBrandingFavicon,
   resolveFaviconAsset,
+  resolvePwaIconAsset,
   saveCustomFavicon,
+  savePwaIcons,
   updateAppBranding,
 } from '../services/branding.js';
 
@@ -22,6 +24,46 @@ export function createBrandingRoutes(opts: { db: TaktDb; dataDir: string }): Hon
       'Content-Type': asset.mimeType,
       'Cache-Control': 'public, max-age=3600',
     });
+  });
+
+  app.get('/icon-192.png', (c) => {
+    const asset = resolvePwaIconAsset(opts.dataDir, 192);
+    if (!asset) return c.notFound();
+    return c.body(new Uint8Array(asset.body), 200, {
+      'Content-Type': asset.mimeType,
+      'Cache-Control': 'public, max-age=3600',
+    });
+  });
+
+  app.get('/icon-512.png', (c) => {
+    const asset = resolvePwaIconAsset(opts.dataDir, 512);
+    if (!asset) return c.notFound();
+    return c.body(new Uint8Array(asset.body), 200, {
+      'Content-Type': asset.mimeType,
+      'Cache-Control': 'public, max-age=3600',
+    });
+  });
+
+  app.post('/pwa-icons', async (c) => {
+    try {
+      const formData = await c.req.formData();
+      const f192 = formData.get('icon192');
+      const f512 = formData.get('icon512');
+      const icon192 =
+        f192 && typeof f192 !== 'string' ? Buffer.from(await f192.arrayBuffer()) : undefined;
+      const icon512 =
+        f512 && typeof f512 !== 'string' ? Buffer.from(await f512.arrayBuffer()) : undefined;
+      if (!icon192 && !icon512) {
+        return c.json({ error: 'Minimal satu file icon192 atau icon512 diperlukan' }, 400);
+      }
+      const updated = savePwaIcons(opts.db, opts.dataDir, { icon192, icon512 });
+      return c.json(updated);
+    } catch (err) {
+      return c.json(
+        { error: err instanceof Error ? err.message : 'Gagal menyimpan PWA icons' },
+        400
+      );
+    }
   });
 
   app.patch('/', async (c) => {

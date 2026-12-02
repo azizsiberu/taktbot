@@ -184,7 +184,10 @@ export function createAuthMiddleware(
       pathname === '/api/auth/setup' ||
       pathname === '/api/auth/login' ||
       pathname === '/api/auth/logout' ||
-      ((pathname === '/api/branding' || pathname === '/api/branding/favicon') &&
+      ((pathname === '/api/branding' ||
+        pathname === '/api/branding/favicon' ||
+        pathname === '/api/branding/icon-192.png' ||
+        pathname === '/api/branding/icon-512.png') &&
         c.req.method === 'GET') ||
       (pathname === '/api/plugins/oauth/callback' && c.req.method === 'GET')
     ) {

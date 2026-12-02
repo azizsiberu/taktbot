@@ -15,6 +15,32 @@ interface BrandingModalProps {
   onUpdated: (next: AppBranding) => void;
 }
 
+async function rasterizeToPngBlob(sourceUrl: string, size: number): Promise<Blob | null> {
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    img.onload = () => {
+      try {
+        const canvas = document.createElement('canvas');
+        canvas.width = size;
+        canvas.height = size;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) {
+          resolve(null);
+          return;
+        }
+        ctx.clearRect(0, 0, size, size);
+        ctx.drawImage(img, 0, 0, size, size);
+        canvas.toBlob((blob) => resolve(blob), 'image/png');
+      } catch {
+        resolve(null);
+      }
+    };
+    img.onerror = () => resolve(null);
+    img.src = sourceUrl;
+  });
+}
+
 export function BrandingModal({ branding, onClose, onUpdated }: BrandingModalProps) {
   const [appName, setAppName] = useState(branding.appName);
   const [iconType, setIconType] = useState<'default' | 'preset' | 'custom'>(branding.iconType);
@@ -112,6 +138,24 @@ export function BrandingModal({ branding, onClose, onUpdated }: BrandingModalPro
           iconType: 'default',
           presetId: null,
         });
+      }
+
+      // Generate PNG 192x192 & 512x512 via browser <canvas> for Android/iOS PWA Home Screen
+      const rasterSource =
+        iconType === 'preset' && selectedPreset
+          ? `data:image/svg+xml;charset=utf-8,${encodeURIComponent(selectedPreset.svg)}`
+          : iconType === 'custom' && customPreviewUrl
+            ? customPreviewUrl
+            : null;
+
+      if (rasterSource) {
+        const [blob192, blob512] = await Promise.all([
+          rasterizeToPngBlob(rasterSource, 192),
+          rasterizeToPngBlob(rasterSource, 512),
+        ]);
+        if (blob192 && blob512) {
+          latest = await api.uploadBrandingPwaIcons(blob192, blob512);
+        }
       }
 
       onUpdated(latest);

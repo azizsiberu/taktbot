@@ -1039,6 +1039,8 @@ export interface AppBranding {
   iconType: BrandingIconType;
   presetId: string | null;
   faviconUrl: string | null;
+  pwaIcon192Url?: string | null;
+  pwaIcon512Url?: string | null;
   updatedAt: string | null;
 }
 

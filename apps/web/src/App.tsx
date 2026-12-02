@@ -145,8 +145,18 @@ export function App() {
 
     const appleLink = document.querySelector<HTMLLinkElement>('link[rel="apple-touch-icon"]');
     if (appleLink) {
-      appleLink.href = branding.faviconUrl || '/apple-touch-icon.png';
+      appleLink.href = branding.pwaIcon192Url || branding.faviconUrl || '/apple-touch-icon.png';
     }
+
+    let appleTitleMeta = document.querySelector<HTMLMetaElement>(
+      'meta[name="apple-mobile-web-app-title"]'
+    );
+    if (!appleTitleMeta) {
+      appleTitleMeta = document.createElement('meta');
+      appleTitleMeta.name = 'apple-mobile-web-app-title';
+      document.head.appendChild(appleTitleMeta);
+    }
+    appleTitleMeta.content = appTitle;
   }, [branding]);
 
   useEffect(() => {
