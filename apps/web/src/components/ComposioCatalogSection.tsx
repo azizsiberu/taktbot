@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Check,
   ExternalLink,
@@ -25,6 +25,58 @@ export function ComposioCatalogSection({ searchQuery }: ComposioCatalogSectionPr
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [awaitingOAuth, setAwaitingOAuth] = useState(false);
+  const [selectedCategory, setSelectedCategory] = useState<string>('all');
+
+  const PREFERRED_CATEGORY_ORDER = [
+    'Social Media',
+    'Design & Creative',
+    'Developer & Cloud',
+    'Communication',
+    'Productivity',
+    'CRM & Business',
+  ];
+
+  const categories = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const tk of toolkits) {
+      const cat = tk.category?.trim() || 'Apps';
+      counts.set(cat, (counts.get(cat) ?? 0) + 1);
+    }
+    const ordered = Array.from(counts.keys()).sort((a, b) => {
+      const ia = PREFERRED_CATEGORY_ORDER.indexOf(a);
+      const ib = PREFERRED_CATEGORY_ORDER.indexOf(b);
+      if (ia !== -1 && ib !== -1) return ia - ib;
+      if (ia !== -1) return -1;
+      if (ib !== -1) return 1;
+      return a.localeCompare(b);
+    });
+    return ordered.map((name) => ({ name, count: counts.get(name) ?? 0 }));
+  }, [toolkits]);
+
+  const groupedToolkits = useMemo(() => {
+    const filtered =
+      selectedCategory === 'all'
+        ? toolkits
+        : selectedCategory === 'connected'
+          ? toolkits.filter((t) => t.connected)
+          : toolkits.filter((t) => (t.category?.trim() || 'Apps') === selectedCategory);
+
+    const map = new Map<string, ComposioToolkitItem[]>();
+    for (const tk of filtered) {
+      const cat = tk.category?.trim() || 'Apps';
+      const arr = map.get(cat) ?? [];
+      arr.push(tk);
+      map.set(cat, arr);
+    }
+    return Array.from(map.entries()).sort(([a], [b]) => {
+      const ia = PREFERRED_CATEGORY_ORDER.indexOf(a);
+      const ib = PREFERRED_CATEGORY_ORDER.indexOf(b);
+      if (ia !== -1 && ib !== -1) return ia - ib;
+      if (ia !== -1) return -1;
+      if (ib !== -1) return 1;
+      return a.localeCompare(b);
+    });
+  }, [toolkits, selectedCategory]);
 
   const loadCatalog = useCallback(async (q?: string) => {
     try {
@@ -239,71 +291,126 @@ export function ComposioCatalogSection({ searchQuery }: ComposioCatalogSectionPr
             native di atas.
           </p>
 
+          {/* Category Filter Pills */}
+          {toolkits.length > 0 && (
+            <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+              <button
+                type="button"
+                onClick={() => setSelectedCategory('all')}
+                className={`rounded-full px-2.5 py-1 font-mono-tabular text-[10.5px] transition-colors ${
+                  selectedCategory === 'all'
+                    ? 'bg-[#0099FF] text-white'
+                    : 'border border-[rgba(255,255,255,0.08)] bg-[#121212] text-[#9A9A9A] hover:bg-[#1B1B1B] hover:text-[#E8E8E8]'
+                }`}
+              >
+                Semua ({toolkits.length})
+              </button>
+              {status.connectedCount > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setSelectedCategory('connected')}
+                  className={`rounded-full px-2.5 py-1 font-mono-tabular text-[10.5px] transition-colors ${
+                    selectedCategory === 'connected'
+                      ? 'bg-[#5FA777] text-white'
+                      : 'border border-[rgba(95,167,119,0.28)] bg-[rgba(95,167,119,0.08)] text-[#8AC99E] hover:bg-[rgba(95,167,119,0.16)]'
+                  }`}
+                >
+                  Connected ({status.connectedCount})
+                </button>
+              )}
+              {categories.map((cat) => (
+                <button
+                  key={cat.name}
+                  type="button"
+                  onClick={() => setSelectedCategory(cat.name)}
+                  className={`rounded-full px-2.5 py-1 font-mono-tabular text-[10.5px] transition-colors ${
+                    selectedCategory === cat.name
+                      ? 'bg-[#0099FF] text-white'
+                      : 'border border-[rgba(255,255,255,0.08)] bg-[#121212] text-[#9A9A9A] hover:bg-[#1B1B1B] hover:text-[#E8E8E8]'
+                  }`}
+                >
+                  {cat.name} ({cat.count})
+                </button>
+              ))}
+            </div>
+          )}
+
           {loading && toolkits.length === 0 ? (
             <div className="flex items-center gap-2 rounded-[6px] border border-[rgba(255,255,255,0.06)] bg-[#0E0E0E] px-3.5 py-3 text-[12px] text-[#8A8A8A]">
               <Loader2 className="h-3.5 w-3.5 animate-spin text-[#7CC8FF]" />
               <span>Memuat katalog Composio…</span>
             </div>
-          ) : toolkits.length === 0 ? (
+          ) : groupedToolkits.length === 0 ? (
             <div className="rounded-[6px] border border-[rgba(255,255,255,0.06)] bg-[#0E0E0E] px-3.5 py-3 text-[12px] text-[#7A7A7A]">
-              Tidak ada app Composio yang cocok dengan pencarian &ldquo;{searchQuery}&rdquo;.
+              Tidak ada app Composio yang cocok dengan filter ini.
             </div>
           ) : (
-            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-              {toolkits.slice(0, 24).map((tk) => {
-                const isBusy = busySlug === tk.slug;
-                return (
-                  <div
-                    key={tk.slug}
-                    className="flex items-start justify-between gap-3 rounded-[6px] border border-[rgba(255,255,255,0.08)] bg-[#0E0E0E] p-3"
-                  >
-                    <div className="min-w-0 flex-1">
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        <span className="text-[13px] font-medium text-[#F4F4F4]">{tk.name}</span>
-                        <span className="font-mono-tabular text-[10.5px] text-[#5C5C5C]">
-                          {tk.slug}
-                        </span>
-                      </div>
-                      <p className="mt-1 line-clamp-2 text-[12px] leading-[1.45] text-[#8A8A8A]">
-                        {tk.description}
-                      </p>
-                    </div>
-
-                    {tk.connected ? (
-                      <div className="flex shrink-0 flex-col items-end gap-1">
-                        <span className="inline-flex items-center gap-1 rounded-[5px] border border-[rgba(95,167,119,0.3)] bg-[rgba(95,167,119,0.1)] px-2 py-1 font-mono-tabular text-[10.5px] text-[#8AC99E]">
-                          <Check className="h-3 w-3" strokeWidth={1.8} />
-                          <span>Connected</span>
-                        </span>
-                        {tk.connectedAccountId && (
-                          <button
-                            type="button"
-                            disabled={busySlug !== null}
-                            onClick={() => void handleDisconnectToolkit(tk)}
-                            className="font-mono-tabular text-[10px] text-[#8A8A8A] hover:text-[#E68A87] disabled:opacity-40"
-                          >
-                            {isBusy ? 'Memutus…' : 'Disconnect'}
-                          </button>
-                        )}
-                      </div>
-                    ) : (
-                      <button
-                        type="button"
-                        disabled={busySlug !== null}
-                        onClick={() => void handleConnectToolkit(tk)}
-                        className="inline-flex shrink-0 items-center gap-1 rounded-[5px] border border-[rgba(0,153,255,0.45)] bg-[rgba(0,153,255,0.14)] px-2.5 py-1 font-mono-tabular text-[11px] text-[#5CC2FF] transition-colors hover:bg-[#0099FF] hover:text-white disabled:opacity-40"
-                      >
-                        {isBusy ? (
-                          <Loader2 className="h-3 w-3 animate-spin" />
-                        ) : (
-                          <Link2 className="h-3 w-3" strokeWidth={1.75} />
-                        )}
-                        <span>Connect</span>
-                      </button>
-                    )}
+            <div className="space-y-3.5 pt-1">
+              {groupedToolkits.map(([categoryName, items]) => (
+                <div key={categoryName} className="space-y-1.5">
+                  <div className="font-mono-tabular text-[10px] uppercase tracking-[0.08em] text-[#5C5C5C]">
+                    {categoryName}
                   </div>
-                );
-              })}
+                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                    {items.map((tk) => {
+                      const isBusy = busySlug === tk.slug;
+                      return (
+                        <div
+                          key={tk.slug}
+                          className="flex items-start justify-between gap-3 rounded-[6px] border border-[rgba(255,255,255,0.08)] bg-[#0E0E0E] p-3"
+                        >
+                          <div className="min-w-0 flex-1">
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <span className="text-[13px] font-medium text-[#F4F4F4]">
+                                {tk.name}
+                              </span>
+                              <span className="font-mono-tabular text-[10.5px] text-[#5C5C5C]">
+                                {tk.slug}
+                              </span>
+                            </div>
+                            <p className="mt-1 line-clamp-2 text-[12px] leading-[1.45] text-[#8A8A8A]">
+                              {tk.description}
+                            </p>
+                          </div>
+
+                          {tk.connected ? (
+                            <div className="flex shrink-0 flex-col items-end gap-1">
+                              <span className="inline-flex items-center gap-1 rounded-[5px] border border-[rgba(95,167,119,0.3)] bg-[rgba(95,167,119,0.1)] px-2 py-1 font-mono-tabular text-[10.5px] text-[#8AC99E]">
+                                <Check className="h-3 w-3" strokeWidth={1.8} />
+                                <span>Connected</span>
+                              </span>
+                              {tk.connectedAccountId && (
+                                <button
+                                  type="button"
+                                  disabled={busySlug !== null}
+                                  onClick={() => void handleDisconnectToolkit(tk)}
+                                  className="font-mono-tabular text-[10px] text-[#8A8A8A] hover:text-[#E68A87] disabled:opacity-40"
+                                >
+                                  {isBusy ? 'Memutus…' : 'Disconnect'}
+                                </button>
+                              )}
+                            </div>
+                          ) : (
+                            <button
+                              type="button"
+                              disabled={busySlug !== null}
+                              onClick={() => void handleConnectToolkit(tk)}
+                              className="inline-flex shrink-0 items-center gap-1 rounded-[5px] border border-[rgba(0,153,255,0.45)] bg-[rgba(0,153,255,0.14)] px-2.5 py-1 font-mono-tabular text-[11px] text-[#5CC2FF] transition-colors hover:bg-[#0099FF] hover:text-white disabled:opacity-40"
+                            >
+                              {isBusy ? (
+                                <Loader2 className="h-3 w-3 animate-spin" />
+                              ) : (
+                                <Link2 className="h-3 w-3" strokeWidth={1.75} />
+                              )}
+                              <span>Connect</span>
+                            </button>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              ))}
             </div>
           )}
         </div>

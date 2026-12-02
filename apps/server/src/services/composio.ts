@@ -63,6 +63,42 @@ const CURATED_TOOLKITS: Array<{
   category: string;
 }> = [
   {
+    slug: 'instagram',
+    name: 'Instagram',
+    description: 'Publish photos, carousels, and Reels, fetch insights, and manage comments or DMs.',
+    category: 'Social Media',
+  },
+  {
+    slug: 'tiktok',
+    name: 'TikTok',
+    description: 'Upload and publish videos or photos, check publish status, and view creator stats.',
+    category: 'Social Media',
+  },
+  {
+    slug: 'youtube',
+    name: 'YouTube',
+    description: 'Upload and manage videos, playlists, comments, and channel analytics.',
+    category: 'Social Media',
+  },
+  {
+    slug: 'threads',
+    name: 'Threads',
+    description: 'Publish posts, monitor discussions, and manage replies on Meta Threads.',
+    category: 'Social Media',
+  },
+  {
+    slug: 'twitter',
+    name: 'X (Twitter)',
+    description: 'Post updates, read timelines, search tweets, and manage DMs or bookmarks on X.',
+    category: 'Social Media',
+  },
+  {
+    slug: 'linkedin',
+    name: 'LinkedIn',
+    description: 'Draft and publish posts and inspect LinkedIn profile activity.',
+    category: 'Social Media',
+  },
+  {
     slug: 'figma',
     name: 'Figma',
     description: 'Read designs, frames, comments, styles, and export assets from Figma files.',
@@ -75,9 +111,27 @@ const CURATED_TOOLKITS: Array<{
     category: 'Developer & Cloud',
   },
   {
+    slug: 'supabase',
+    name: 'Supabase',
+    description: 'Inspect databases, run queries, and manage Supabase projects.',
+    category: 'Developer & Cloud',
+  },
+  {
+    slug: 'sentry',
+    name: 'Sentry',
+    description: 'Inspect production errors, stack traces, and issue status in Sentry.',
+    category: 'Developer & Cloud',
+  },
+  {
     slug: 'slack',
     name: 'Slack',
     description: 'Send messages, read channels, search threads, and manage Slack workspaces.',
+    category: 'Communication',
+  },
+  {
+    slug: 'discord',
+    name: 'Discord',
+    description: 'Send messages, read server channels, and manage Discord communities.',
     category: 'Communication',
   },
   {
@@ -99,18 +153,6 @@ const CURATED_TOOLKITS: Array<{
     category: 'Productivity',
   },
   {
-    slug: 'discord',
-    name: 'Discord',
-    description: 'Send messages, read server channels, and manage Discord communities.',
-    category: 'Communication',
-  },
-  {
-    slug: 'hubspot',
-    name: 'HubSpot',
-    description: 'Manage CRM contacts, companies, deals, pipelines, and engagements.',
-    category: 'CRM & Sales',
-  },
-  {
     slug: 'airtable',
     name: 'Airtable',
     description: 'Query, create, and update bases, tables, and structured records.',
@@ -123,34 +165,16 @@ const CURATED_TOOLKITS: Array<{
     category: 'Productivity',
   },
   {
-    slug: 'supabase',
-    name: 'Supabase',
-    description: 'Inspect databases, run queries, and manage Supabase projects.',
-    category: 'Developer & Cloud',
+    slug: 'hubspot',
+    name: 'HubSpot',
+    description: 'Manage CRM contacts, companies, deals, pipelines, and engagements.',
+    category: 'CRM & Business',
   },
   {
     slug: 'stripe',
     name: 'Stripe',
     description: 'Check customers, invoices, subscriptions, and payment intents.',
-    category: 'Business & Finance',
-  },
-  {
-    slug: 'sentry',
-    name: 'Sentry',
-    description: 'Inspect production errors, stack traces, and issue status in Sentry.',
-    category: 'Developer & Cloud',
-  },
-  {
-    slug: 'twitter',
-    name: 'X (Twitter)',
-    description: 'Post updates, read timelines, and search tweets on X.',
-    category: 'Social & Marketing',
-  },
-  {
-    slug: 'linkedin',
-    name: 'LinkedIn',
-    description: 'Draft and publish posts and inspect LinkedIn profile activity.',
-    category: 'Social & Marketing',
+    category: 'CRM & Business',
   },
 ];
 
