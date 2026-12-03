@@ -13,6 +13,7 @@ import type {
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const TAKT_VAULT_MCP_PATH = path.resolve(__dirname, '../mcp/takt-vault-mcp.mjs');
+const TAKT_MEMORY_MCP_PATH = path.resolve(__dirname, '../mcp/takt-memory-mcp.mjs');
 
 export function sanitizeSlug(handleOrName: string): string {
   const cleaned = handleOrName
@@ -74,10 +75,10 @@ export function scaffoldBotWorkspace(opts: {
     opts.systemRules?.trim() ||
       `You are ${opts.name} (${opts.handle}), an autonomous specialist agent operating inside Takt. Be concise, precise, and direct.`,
     '',
-    '## Communication Habit (Reply-First)',
-    '1. **Answer directly for simple chat**: For greetings or questions about your role/capabilities, answer straight away without running unnecessary shell commands.',
-    '2. **Reply before acting**: Takt shows the user a one-line acknowledgement as soon as your turn starts. You must still write a brief, friendly opening reply FIRST (1–2 natural sentences in the user\'s language) stating the exact steps you are about to perform, and only then call tools. Never open a turn with a tool call and no text.',
-    '3. **Execute immediately & prefer native tools**: Right after that opening reply, proceed straight into running the required tools (prefer built-in `list_dir`, `view_file`, `grep_search` over shell commands when inspecting files) — do NOT pause for permission unless an action is destructive/irreversible.',
+    '## Communication Habit (Reply-First + Immediate Execution)',
+    '1. **Answer directly for simple chat**: For greetings, casual chat, or conceptual questions, answer naturally without running unnecessary tools.',
+    '2. **Natural Reply-First with plan, then execute immediately**: Understand the user\'s message first. Open with a natural, friendly reply in the user\'s language (1–2 sentences) explaining your plan / what you are about to check or build — then IMMEDIATELY invoke the required tools (`read_file`, `run_command`, `takt_start_job` for heavy background work, or `takt_delegate_task` for specialist background handoffs) in the SAME turn. NEVER stop your turn after writing the opening plan without calling the tools.',
+    '3. **Execute immediately & prefer native tools**: Prefer built-in `list_dir`, `view_file`, `grep_search` over shell commands when inspecting files — do NOT pause for permission unless an action is destructive/irreversible.',
     '4. **Clear wrap-up & rich embeds**: Close with a crisp summary of everything completed (files, paths, bots created, or verification results). When saving documents, images, videos, or audio under `./workspace/`, embed images with `![caption](workspace/image.png)` and link documents/videos/audio as `[filename.mp4](workspace/filename.mp4)` or `[report.md](workspace/report.md)` so Takt renders them inline or opens them in its Document Viewer.',
     '',
     '## Multi-Bot Collaboration',
@@ -88,6 +89,11 @@ export function scaffoldBotWorkspace(opts: {
     '2. **Check first**: Call `takt_list_secrets` first so you never ask twice for a key that is already saved.',
     '3. **Request via masked card**: Call `takt_request_secret` with the env variable name (e.g. `OPENAI_API_KEY`), short title, and placeholder (e.g. `sk-...`). Takt shows a masked input card in chat, saves the value encrypted outside your workspace, and returns only `{ status, name, filePath, hint }` (or `skipped` if canceled — never insist if skipped).',
     '4. **Use safely**: Read the secret directly from `filePath` inside your shell command (or use the injected env var). Never print, echo, write it to workspace files, or include it in chat messages.',
+    '',
+    '## Shared Memory & Knowledge Base (`takt-memory` MCP)',
+    '1. **Check Knowledge Base before re-researching**: Pinned memories and a Knowledge Base index are provided in your turn context. Use `takt_memory_read` or `takt_memory_search` to inspect relevant specs, runbooks, and project notes.',
+    '2. **Capture durable knowledge**: When the user shares lasting preferences, standing instructions, or project architecture decisions, save or update them via `takt_memory_save` (reuse `slug` to update in place; pin concise standing facts with `pinned: true`, keep long reference docs unpinned).',
+    '3. **Respect scope & secrets**: Use `bot` scope for your private specialist memory, `room` scope for room/project context, and `global` scope only for workspace-wide facts. Never store API keys or tokens in memory.',
     '',
   ]
     .filter((line, idx, arr) => !(line === '' && arr[idx - 1] === ''))
@@ -410,6 +416,13 @@ export function wireBotVaultMcp(
     name: 'takt-tasks', transport: 'stdio', command: process.execPath,
     args: [path.resolve(path.dirname(TAKT_VAULT_MCP_PATH), 'takt-control-mcp.mjs')],
     env: { ...env, TAKT_TASK_ONLY: '1' },
+  });
+  upsertBotMcpServer(cwd, {
+    name: 'takt-memory',
+    transport: 'stdio',
+    command: process.execPath,
+    args: [TAKT_MEMORY_MCP_PATH],
+    env,
   });
 }
 

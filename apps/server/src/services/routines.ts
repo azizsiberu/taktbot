@@ -220,7 +220,7 @@ export class RoutineScheduler {
   start(): void {
     if (this.timer) return;
     this.timer = setInterval(() => {
-      void this.tick();
+      void this.tick().catch(() => {});
     }, 30_000);
     this.timer.unref?.();
   }
@@ -233,6 +233,11 @@ export class RoutineScheduler {
   }
 
   async tick(): Promise<void> {
+    const client = (this.db as unknown as { $client?: { open?: boolean } }).$client;
+    if (client && client.open === false) {
+      this.stop();
+      return;
+    }
     const nowIso = new Date().toISOString();
     const dueRows = this.db
       .select()

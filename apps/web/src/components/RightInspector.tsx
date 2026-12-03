@@ -1,12 +1,25 @@
 import { useEffect, useMemo, useState } from 'react';
 import { motion } from 'motion/react';
-import { Activity, Download, FileText, Plug, RotateCcw, SlidersHorizontal, Square, X } from 'lucide-react';
+import {
+  Activity,
+  BookOpen,
+  Download,
+  FileText,
+  Pin,
+  Plug,
+  Plus,
+  RotateCcw,
+  SlidersHorizontal,
+  Square,
+  X,
+} from 'lucide-react';
 import type {
   ActiveRunInfo,
   AgyModelOption,
   AgyPlugin,
   Bot,
   BotWorkspaceMeta,
+  MemoryContextPreview,
   PermissionMode,
   Room,
   UpdateBotInput,
@@ -24,9 +37,11 @@ interface RightInspectorProps {
   models: AgyModelOption[];
   usage: UsageResponse | null;
   activeRuns: ActiveRunInfo[];
+  memoryRefreshTick?: number;
   onCloseMobile: () => void;
   onEditBot: (bot: Bot) => void;
   onOpenExtensions: (tab: 'plugins-mcp' | 'skills') => void;
+  onOpenKnowledge: (opts?: { entryId?: string; createNew?: boolean }) => void;
   onOpenUsage: () => void;
   onOpenFile: (botId: string, fileRef: string, label?: string) => void;
   onQuickUpdateBot: (botId: string, patch: UpdateBotInput) => Promise<void>;
@@ -49,9 +64,11 @@ function InspectorBody({
   models,
   usage,
   activeRuns,
+  memoryRefreshTick = 0,
   onCloseMobile,
   onEditBot,
   onOpenExtensions,
+  onOpenKnowledge,
   onOpenUsage,
   onOpenFile,
   onQuickUpdateBot,
@@ -59,6 +76,20 @@ function InspectorBody({
   onCancelRun,
 }: RightInspectorProps) {
   const [resetting, setResetting] = useState(false);
+  const [memoryCtx, setMemoryCtx] = useState<MemoryContextPreview | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    void api
+      .getMemoryContext(room?.id ?? null, bot?.id ?? null)
+      .then((res) => {
+        if (active) setMemoryCtx(res.context);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [room?.id, bot?.id, memoryRefreshTick]);
 
   const groupedModels = useMemo(() => {
     const groups = new Map<string, AgyModelOption[]>();
@@ -319,6 +350,91 @@ function InspectorBody({
               </div>
             </section>
           )}
+
+          {/* Memory & Pinned Context */}
+          <section className="p-4">
+            <div className="mb-2.5 flex items-center justify-between">
+              <span className="font-mono-tabular text-[10.5px] uppercase tracking-[0.08em] text-[#5C5C5C]">
+                Memory &amp; Context
+              </span>
+              <div className="flex items-center gap-1">
+                <button
+                  type="button"
+                  onClick={() => onOpenKnowledge({ createNew: true })}
+                  title="Create new memory note"
+                  className="inline-flex items-center gap-1 rounded border border-[rgba(255,255,255,0.1)] bg-[#161616] px-1.5 py-0.5 font-mono-tabular text-[10.5px] text-[#CCCCCC] transition-colors hover:border-[rgba(255,255,255,0.2)] hover:text-[#F4F4F4]"
+                >
+                  <Plus className="h-2.5 w-2.5" strokeWidth={1.8} />
+                  <span>Note</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onOpenKnowledge()}
+                  className="inline-flex items-center gap-1 rounded border border-[rgba(255,255,255,0.1)] bg-[#161616] px-2 py-0.5 font-mono-tabular text-[10.5px] text-[#CCCCCC] transition-colors hover:border-[rgba(255,255,255,0.2)] hover:text-[#F4F4F4]"
+                >
+                  <BookOpen className="h-2.5 w-2.5 text-[#7CC8FF]" strokeWidth={1.6} />
+                  <span>Browse</span>
+                </button>
+              </div>
+            </div>
+
+            <div className="rounded-[6px] border border-[rgba(255,255,255,0.06)] bg-[#0C0C0C] p-2.5 font-mono-tabular text-[11px]">
+              <div className="flex items-center justify-between text-[#8E8E8E]">
+                <span>Pinned prompt budget</span>
+                <span className="text-[#D4D4D4]">
+                  {memoryCtx ? `${memoryCtx.usedChars} / ${memoryCtx.budgetChars} ch` : '—'}
+                </span>
+              </div>
+              <div className="mt-1.5 h-1 w-full overflow-hidden rounded-full bg-[#1C1C1C]">
+                <div
+                  className="h-full rounded-full bg-[#0099FF] transition-all"
+                  style={{
+                    width: `${
+                      memoryCtx && memoryCtx.budgetChars > 0
+                        ? Math.min(100, Math.round((memoryCtx.usedChars / memoryCtx.budgetChars) * 100))
+                        : 0
+                    }%`,
+                  }}
+                />
+              </div>
+
+              {memoryCtx && memoryCtx.pinnedEntries.length > 0 ? (
+                <div className="mt-2.5 space-y-1">
+                  {memoryCtx.pinnedEntries.slice(0, 5).map((entry) => (
+                    <button
+                      key={entry.id}
+                      type="button"
+                      onClick={() => onOpenKnowledge({ entryId: entry.id })}
+                      className="flex w-full items-center justify-between gap-2 rounded bg-[#141414] px-2 py-1 text-left text-[11px] text-[#E0E0E0] transition-colors hover:bg-[#1E1E1E]"
+                    >
+                      <span className="inline-flex min-w-0 items-center gap-1.5 truncate">
+                        <Pin className="h-2.5 w-2.5 shrink-0 fill-current text-[#7CC8FF]" />
+                        <span className="truncate">{entry.title}</span>
+                      </span>
+                      <span className="shrink-0 text-[9.5px] uppercase text-[#7A7A7A]">
+                        {entry.scope}
+                      </span>
+                    </button>
+                  ))}
+                  {memoryCtx.pinnedEntries.length > 5 && (
+                    <div className="pt-0.5 text-[10px] text-[#6E6E6E]">
+                      +{memoryCtx.pinnedEntries.length - 5} more pinned
+                    </div>
+                  )}
+                </div>
+              ) : (
+                <div className="mt-2 text-[11px] text-[#666666]">
+                  No pinned context in this room/bot yet.
+                </div>
+              )}
+
+              {memoryCtx && memoryCtx.unpinnedCount > 0 && (
+                <div className="mt-2 border-t border-[rgba(255,255,255,0.06)] pt-1.5 text-[10.5px] text-[#7E7E7E]">
+                  {memoryCtx.unpinnedCount} searchable doc{memoryCtx.unpinnedCount === 1 ? '' : 's'} indexed
+                </div>
+              )}
+            </div>
+          </section>
 
           {/* Usage Telemetry */}
           <section className="p-4">

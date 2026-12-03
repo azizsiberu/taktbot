@@ -16,8 +16,10 @@ interface RunChannel {
  */
 const GLOBAL_EVENT_TYPES = new Set<TaktSseEvent['type']>([
   'message.created',
+  'message.updated',
   'run.queued',
   'run.init',
+  'tool.start',
   'run.done',
   'run.error',
   'secret.request.created',

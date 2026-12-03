@@ -2,19 +2,33 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Bot, Message, Room, SecretRequest, SecretScope } from '@takt/shared';
 import { distanceFromBottom, isNearBottom } from '../lib/scroll-follow';
 import { BotAvatar } from './BotAvatar';
+import { LiveActivityIndicator } from './LiveActivityIndicator';
 import { MessageBlock } from './MessageBlock';
 import { SecretRequestCard } from './SecretRequestCard';
+
+export interface ActiveDelegationActivity {
+  taskId: string;
+  taskRoomId: string;
+  botHandle: string;
+  label: string;
+  startedAt: string;
+  runId?: string | null;
+}
 
 interface MessageStreamProps {
   room: Room | null;
   messages: Message[];
   secretRequests?: SecretRequest[];
+  activeDelegations?: ActiveDelegationActivity[];
   botsById: Map<string, Bot>;
   onSelectBot: (botId: string) => void;
+  onSelectRoom?: (roomId: string) => void;
   onCancelRun: (runId: string) => void;
   onQuickPrompt: (prompt: string) => void;
   onOpenFile: (botId: string, fileRef: string, label?: string) => void;
   onReplyMessage: (message: Message) => void;
+  onSaveMessageToMemory?: (message: Message) => void;
+  onOpenMemoryEntry?: (entryId: string) => void;
   onSubmitSecretRequest?: (requestId: string, value: string, scope: SecretScope) => Promise<void>;
   onSkipSecretRequest?: (requestId: string) => Promise<void>;
 }
@@ -23,12 +37,16 @@ export function MessageStream({
   room,
   messages,
   secretRequests = [],
+  activeDelegations = [],
   botsById,
   onSelectBot,
+  onSelectRoom,
   onCancelRun,
   onQuickPrompt,
   onOpenFile,
   onReplyMessage,
+  onSaveMessageToMemory,
+  onOpenMemoryEntry,
   onSubmitSecretRequest,
   onSkipSecretRequest,
 }: MessageStreamProps) {
@@ -38,6 +56,13 @@ export function MessageStream({
   const highlightTimerRef = useRef<number | null>(null);
   const [highlightedId, setHighlightedId] = useState<string | null>(null);
   const [showJump, setShowJump] = useState(false);
+  const [nowMs, setNowMs] = useState(() => Date.now());
+
+  useEffect(() => {
+    if (activeDelegations.length === 0) return;
+    const timer = window.setInterval(() => setNowMs(Date.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, [activeDelegations.length]);
 
   const scrollToLatest = useCallback((behavior: ScrollBehavior = 'auto') => {
     const el = scrollerRef.current;
@@ -201,10 +226,34 @@ export function MessageStream({
                 onQuickPrompt={onQuickPrompt}
                 onOpenFile={onOpenFile}
                 onReply={onReplyMessage}
+                onSaveToMemory={onSaveMessageToMemory}
+                onOpenMemoryEntry={onOpenMemoryEntry}
                 onJumpToMessage={handleJumpToMessage}
               />
             );
           })
+        )}
+        {activeDelegations.length > 0 && (
+          <div className="flex flex-col gap-1 pt-1">
+            {activeDelegations.map((item) => {
+              const elapsedSec = Math.max(
+                0,
+                Math.floor((nowMs - Date.parse(item.startedAt)) / 1000)
+              );
+              return (
+                <LiveActivityIndicator
+                  key={item.taskId}
+                  botPrefix={item.botHandle}
+                  label={item.label}
+                  elapsedSec={elapsedSec}
+                  onClickLabel={
+                    onSelectRoom ? () => onSelectRoom(item.taskRoomId) : undefined
+                  }
+                  onStop={item.runId ? () => onCancelRun(item.runId!) : undefined}
+                />
+              );
+            })}
+          </div>
         )}
         {secretRequests.length > 0 && onSubmitSecretRequest && onSkipSecretRequest && (
           <div className="flex flex-col gap-2.5 pt-1">

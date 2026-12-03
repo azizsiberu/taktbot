@@ -8,6 +8,9 @@ import type {
   BackgroundJobStatus,
   Bot,
   DelegationKind,
+  MemoryEntry,
+  MemoryMutationReceipt,
+  MemoryScope,
   Message,
   MessageAttachment,
   MessageDelegation,
@@ -196,6 +199,58 @@ export function createDatabase(dbPath: string): { db: TaktDb; sqlite: Database.D
     );
     CREATE INDEX IF NOT EXISTS idx_background_jobs_room
       ON background_jobs(room_id, started_at);
+
+    CREATE TABLE IF NOT EXISTS memory_entries (
+      id TEXT PRIMARY KEY,
+      slug TEXT NOT NULL,
+      scope TEXT NOT NULL DEFAULT 'global',
+      scope_key TEXT NOT NULL,
+      room_id TEXT REFERENCES rooms(id) ON DELETE CASCADE,
+      bot_id TEXT REFERENCES bots(id) ON DELETE CASCADE,
+      title TEXT NOT NULL,
+      summary TEXT NOT NULL DEFAULT '',
+      content_md TEXT NOT NULL,
+      tags_json TEXT NOT NULL DEFAULT '[]',
+      pinned INTEGER NOT NULL DEFAULT 0,
+      source_message_id TEXT,
+      created_by_type TEXT NOT NULL DEFAULT 'user',
+      created_by_bot_id TEXT REFERENCES bots(id) ON DELETE SET NULL,
+      updated_by_bot_id TEXT REFERENCES bots(id) ON DELETE SET NULL,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL,
+      UNIQUE(scope_key, slug)
+    );
+    CREATE INDEX IF NOT EXISTS idx_memory_entries_scope_key
+      ON memory_entries(scope_key, pinned, updated_at);
+    CREATE INDEX IF NOT EXISTS idx_memory_entries_room
+      ON memory_entries(room_id);
+    CREATE INDEX IF NOT EXISTS idx_memory_entries_bot
+      ON memory_entries(bot_id);
+
+    CREATE VIRTUAL TABLE IF NOT EXISTS memory_entries_fts USING fts5(
+      entry_id UNINDEXED,
+      slug,
+      title,
+      summary,
+      content_md,
+      tags_json,
+      tokenize = 'porter unicode61'
+    );
+
+    CREATE TRIGGER IF NOT EXISTS memory_entries_ai AFTER INSERT ON memory_entries BEGIN
+      INSERT INTO memory_entries_fts(entry_id, slug, title, summary, content_md, tags_json)
+      VALUES (new.id, new.slug, new.title, new.summary, new.content_md, new.tags_json);
+    END;
+
+    CREATE TRIGGER IF NOT EXISTS memory_entries_ad AFTER DELETE ON memory_entries BEGIN
+      DELETE FROM memory_entries_fts WHERE entry_id = old.id;
+    END;
+
+    CREATE TRIGGER IF NOT EXISTS memory_entries_au AFTER UPDATE ON memory_entries BEGIN
+      DELETE FROM memory_entries_fts WHERE entry_id = old.id;
+      INSERT INTO memory_entries_fts(entry_id, slug, title, summary, content_md, tags_json)
+      VALUES (new.id, new.slug, new.title, new.summary, new.content_md, new.tags_json);
+    END;
   `);
 
   const readCursor = new Date().toISOString();
@@ -229,6 +284,7 @@ export function createDatabase(dbPath: string): { db: TaktDb; sqlite: Database.D
   ensureColumn(sqlite, 'messages', 'delegation_source_bot_id', 'TEXT');
   ensureColumn(sqlite, 'messages', 'delegation_target_bot_id', 'TEXT');
   ensureColumn(sqlite, 'messages', 'delegation_targets_json', 'TEXT');
+  ensureColumn(sqlite, 'messages', 'memory_mutations_json', "TEXT NOT NULL DEFAULT '[]'");
 
   const db = drizzle(sqlite, { schema });
   return { db, sqlite };
@@ -343,6 +399,14 @@ export function mapMessageRow(row: schema.MessageRow): Message {
     attachments = [];
   }
 
+  let memoryMutations: MemoryMutationReceipt[] = [];
+  try {
+    const parsed = JSON.parse(row.memoryMutationsJson ?? '[]');
+    if (Array.isArray(parsed)) memoryMutations = parsed;
+  } catch {
+    memoryMutations = [];
+  }
+
   let usage: TokenUsage | null = null;
   if (row.usageJson) {
     try {
@@ -369,6 +433,7 @@ export function mapMessageRow(row: schema.MessageRow): Message {
     delegation: mapMessageDelegation(row),
     contentMd: row.contentMd,
     attachments,
+    ...(memoryMutations.length > 0 ? { memoryMutations } : {}),
     thoughts: row.thoughts,
     traces,
     segments,
@@ -430,5 +495,37 @@ export function mapBackgroundJobRow(row: schema.BackgroundJobRow): BackgroundJob
     startedAt: row.startedAt,
     finishedAt: row.finishedAt ?? null,
     reportMessageId: row.reportMessageId ?? null,
+  };
+}
+
+export function mapMemoryEntryRow(row: schema.MemoryEntryRow): MemoryEntry {
+  let tags: string[] = [];
+  try {
+    const parsed = JSON.parse(row.tagsJson ?? '[]');
+    if (Array.isArray(parsed)) {
+      tags = parsed.filter((item): item is string => typeof item === 'string' && item.trim().length > 0);
+    }
+  } catch {
+    tags = [];
+  }
+
+  return {
+    id: row.id,
+    slug: row.slug,
+    title: row.title,
+    summary: row.summary,
+    contentMd: row.contentMd,
+    scope: (row.scope as MemoryScope) || 'global',
+    roomId: row.roomId ?? null,
+    botId: row.botId ?? null,
+    tags,
+    pinned: Boolean(row.pinned),
+    sourceMessageId: row.sourceMessageId ?? null,
+    createdByType: row.createdByType === 'bot' ? 'bot' : 'user',
+    createdByBotId: row.createdByBotId ?? null,
+    updatedByBotId: row.updatedByBotId ?? null,
+    charCount: row.contentMd.length,
+    createdAt: row.createdAt,
+    updatedAt: row.updatedAt,
   };
 }

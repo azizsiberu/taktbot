@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import {
   Activity,
+  BookOpen,
   Clock,
   KeyRound,
   LayoutGrid,
@@ -106,6 +107,7 @@ interface LeftRailProps {
   onOpenNewBot: () => void;
   onOpenNewRoom: () => void;
   onOpenExtensions: () => void;
+  onOpenKnowledge: () => void;
   onOpenSecrets: () => void;
   onOpenRoutines: () => void;
   failedRoutineCount?: number;
@@ -133,6 +135,7 @@ function RailInner({
   onOpenNewBot,
   onOpenNewRoom,
   onOpenExtensions,
+  onOpenKnowledge,
   onOpenSecrets,
   onOpenRoutines,
   failedRoutineCount = 0,
@@ -629,6 +632,32 @@ function RailInner({
             </div>
           </button>
 
+          <button
+            type="button"
+            onClick={() => {
+              onCloseMobile?.();
+              onOpenConnection();
+            }}
+            title={
+              health
+                ? `agy CLI Connection: ${health.agyTargetLabel} (${health.agyMode})`
+                : 'agy CLI Connection Settings (Local / Remote SSH)'
+            }
+            aria-label="Connection settings"
+            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[10px] text-[#A6A6A6] transition-colors hover:bg-[#1E1E1E] hover:text-[#F4F4F4]"
+          >
+            <PlugZap
+              className={`h-3.5 w-3.5 ${
+                health?.agyTransport === 'ssh'
+                  ? 'text-[#7CC8FF]'
+                  : health?.agyAvailable
+                    ? 'text-[#8BE0A4]'
+                    : 'text-[#BDBDBD]'
+              }`}
+              strokeWidth={1.7}
+            />
+          </button>
+
           {currentUser && onLogout && (
             <button
               type="button"
@@ -648,27 +677,14 @@ function RailInner({
             type="button"
             onClick={() => {
               onCloseMobile?.();
-              onOpenConnection();
+              onOpenKnowledge();
             }}
-            title={
-              health
-                ? `agy CLI Connection: ${health.agyTargetLabel} (${health.agyMode})`
-                : 'agy CLI Connection Settings (Local / Remote SSH)'
-            }
-            aria-label="Connection settings"
+            title="Shared Memory & Knowledge Base"
+            aria-label="Open Memory and Knowledge Base"
             className="flex flex-col items-center justify-center gap-0.5 rounded-[8px] py-1.5 text-[#A6A6A6] transition-colors hover:bg-[#232323] hover:text-[#F4F4F4]"
           >
-            <PlugZap
-              className={`h-3.5 w-3.5 ${
-                health?.agyTransport === 'ssh'
-                  ? 'text-[#7CC8FF]'
-                  : health?.agyAvailable
-                    ? 'text-[#8BE0A4]'
-                    : 'text-[#BDBDBD]'
-              }`}
-              strokeWidth={1.7}
-            />
-            <span className="text-[9.5px] leading-none font-medium">CLI</span>
+            <BookOpen className="h-3.5 w-3.5 text-[#BDBDBD]" strokeWidth={1.7} />
+            <span className="text-[9.5px] leading-none font-medium">Memory</span>
           </button>
 
           <button

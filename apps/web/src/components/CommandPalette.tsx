@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { motion } from 'motion/react';
 import { Hash, PanelRight, Plus, Search, Square } from 'lucide-react';
-import type { ActiveRunInfo, Bot, Room } from '@takt/shared';
+import type { ActiveRunInfo, Bot, MemorySearchResult, Room } from '@takt/shared';
+import { api } from '../lib/api';
 
 interface CommandItem {
   id: string;
@@ -22,6 +23,7 @@ interface CommandPaletteProps {
   onOpenNewBot: () => void;
   onOpenNewRoom: () => void;
   onOpenPlugins: () => void;
+  onOpenKnowledge: (entryId?: string) => void;
   onOpenSecrets: () => void;
   onOpenUsage: () => void;
   onOpenConnection: () => void;
@@ -40,6 +42,7 @@ export function CommandPalette({
   onOpenNewBot,
   onOpenNewRoom,
   onOpenPlugins,
+  onOpenKnowledge,
   onOpenSecrets,
   onOpenUsage,
   onOpenConnection,
@@ -49,11 +52,33 @@ export function CommandPalette({
 }: CommandPaletteProps) {
   const [query, setQuery] = useState('');
   const [activeIndex, setActiveIndex] = useState(0);
+  const [kbHits, setKbHits] = useState<MemorySearchResult[]>([]);
   const inputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
     inputRef.current?.focus();
   }, []);
+
+  useEffect(() => {
+    const trimmed = query.trim();
+    if (trimmed.length < 2) {
+      setKbHits([]);
+      return;
+    }
+    let active = true;
+    const timer = window.setTimeout(() => {
+      void api
+        .getMemories({ q: trimmed, limit: 6 })
+        .then((res) => {
+          if (active) setKbHits(res.results);
+        })
+        .catch(() => {});
+    }, 150);
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+    };
+  }, [query]);
 
   const items = useMemo<CommandItem[]>(() => {
     const list: CommandItem[] = [];
@@ -121,6 +146,16 @@ export function CommandPalette({
         },
       },
       {
+        id: 'action-knowledge',
+        group: 'Actions',
+        label: 'Open Shared Memory & Knowledge Base',
+        hint: 'Memory / Docs',
+        onSelect: () => {
+          onClose();
+          onOpenKnowledge();
+        },
+      },
+      {
         id: 'action-plugins',
         group: 'Actions',
         label: 'Open Extensions Studio (Plugins, MCP & Skills)',
@@ -183,27 +218,44 @@ export function CommandPalette({
     );
 
     const q = query.trim().toLowerCase();
-    if (!q) return list;
-    return list.filter(
-      (item) =>
-        item.label.toLowerCase().includes(q) ||
-        item.group.toLowerCase().includes(q) ||
-        (item.hint?.toLowerCase().includes(q) ?? false)
-    );
+    const filtered = q
+      ? list.filter(
+          (item) =>
+            item.label.toLowerCase().includes(q) ||
+            item.group.toLowerCase().includes(q) ||
+            (item.hint?.toLowerCase().includes(q) ?? false)
+        )
+      : list;
+
+    const kbItems: CommandItem[] = kbHits.map(({ entry }) => ({
+      id: `kb-${entry.id}`,
+      group: 'Knowledge Base',
+      label: entry.title,
+      hint: `${entry.scope}${entry.pinned ? ' · pinned' : ''}`,
+      onSelect: () => {
+        onClose();
+        onOpenKnowledge(entry.id);
+      },
+    }));
+
+    return [...kbItems, ...filtered];
   }, [
     activeRuns,
     bots,
     rooms,
     query,
+    kbHits,
     onCancelRun,
     onClose,
     onOpenBotDm,
     onOpenNewBot,
     onOpenNewRoom,
     onOpenPlugins,
+    onOpenKnowledge,
     onOpenSecrets,
     onOpenUsage,
     onOpenConnection,
+    onOpenBranding,
     onSelectRoom,
     onToggleInspector,
   ]);

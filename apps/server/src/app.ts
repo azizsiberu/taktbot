@@ -34,6 +34,7 @@ import { createRoutinesRoutes } from './routes/routines.js';
 import { createJobsRoutes } from './routes/jobs.js';
 import { createComposioRoutes } from './routes/composio.js';
 import { createBrandingRoutes } from './routes/branding.js';
+import { createMemoriesRoutes } from './routes/memories.js';
 import { getAppBranding } from './services/branding.js';
 import { RoutineScheduler } from './services/routines.js';
 import { JobManager } from './services/jobs.js';
@@ -307,6 +308,16 @@ export function createTaktApp(opts: { config: ServerConfig; db: TaktDb }): TaktA
     createComposioRoutes({ db: opts.db, runner, sessionSecret })
   );
   app.route('/api/branding', createBrandingRoutes({ db: opts.db, dataDir: opts.config.dataDir }));
+  app.route(
+    '/api/memories',
+    createMemoriesRoutes({
+      db: opts.db,
+      sessionSecret,
+      streamHub,
+      dispatcher,
+      internalToken: opts.config.internalToken,
+    })
+  );
 
   // Dynamic PWA manifest reflecting custom workspace appName & PNG/SVG icons
   app.get('/manifest.webmanifest', (c) => {

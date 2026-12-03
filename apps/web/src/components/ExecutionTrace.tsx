@@ -3,6 +3,7 @@ import { AnimatePresence, motion } from 'motion/react';
 import { ChevronRight, AlertCircle, Check, Loader2, Terminal } from 'lucide-react';
 import type { ToolTraceItem } from '@takt/shared';
 import { formatDuration } from '../lib/format';
+import { describeToolTraceActivity } from '../lib/live-activity';
 
 interface ExecutionTraceProps {
   traces: ToolTraceItem[];
@@ -24,7 +25,7 @@ export function ExecutionTrace({ traces, thoughts, isStreaming }: ExecutionTrace
   const hasError = traces.some((t) => t.state === 'error');
 
   const summaryLabel = runningTrace
-    ? `Running ${runningTrace.toolName}…`
+    ? `${describeToolTraceActivity(runningTrace)}…`
     : traces.length === 1
       ? `Executed 1 tool (${uniqueNames[0]})`
       : `Executed ${traces.length} tools (${uniqueNames.slice(0, 3).join(', ')}${

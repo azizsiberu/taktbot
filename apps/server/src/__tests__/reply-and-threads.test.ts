@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { it } from 'node:test';
-import { buildOpeningAck } from '../services/reply-first.js';
+import { isDeferredActionPromise } from '../services/reply-first.js';
 import { selectDelegationThread, type DelegationThreadCandidate } from '../services/task-threads.js';
 
 const thread = (
@@ -16,14 +16,26 @@ const thread = (
   projectKey,
 });
 
-it('builds a short opening acknowledgement before tools run', () => {
-  assert.equal(buildOpeningAck('Draft the outline'), 'On it — Draft the outline');
+it('detects deferred opening promises that stopped before calling tools', () => {
   assert.equal(
-    buildOpeningAck('[Background Job Finished]\nRender complete'),
-    'The background job finished — checking the result now.'
+    isDeferredActionPromise(
+      'Baik, saya akan mempelajari gaya visual video ini sambil menugaskan `@research` untuk meriset topik psikologi anak.'
+    ),
+    true
   );
-  assert.match(buildOpeningAck('Make the cut', 'Chief'), /^On it — starting this task from Chief:/);
-  assert.equal(buildOpeningAck('   '), 'On it — working on this now.');
+  assert.equal(
+    isDeferredActionPromise('Oke gue cek dulu folder migrasinya ya.'),
+    true
+  );
+  assert.equal(
+    isDeferredActionPromise('Let me inspect the database schema and check the logs.'),
+    true
+  );
+  assert.equal(isDeferredActionPromise('Halo! Ada yang bisa gue bantu hari ini?'), false);
+  assert.equal(
+    isDeferredActionPromise('Saya akan senang membantu — topik apa yang mau kita pilih?'),
+    false
+  );
 });
 
 it('reuses a specialist thread for the same project', () => {

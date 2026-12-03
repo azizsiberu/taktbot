@@ -29,16 +29,22 @@
 ## Highlights
 
 - **Built-in Chief of Staff (`@chief`)**: Pinned lead orchestrator in `#hq`, pre-wired with the local **`takt-control` MCP server** so you can tell `@chief` in plain chat to recruit new bots, install skills or plugins/MCP, create rooms, and delegate work to other bots.
-- **Reply-First Multi-Bubble Streaming**: Every bot inherits a global *Reply-First* habit — sending a brief, friendly acknowledgment and plan *before* executing heavy tools, streaming collapsible tool traces live, then closing with a clean summary bubble.
+- **Natural Reply-First & Live Takt Activity Stream**: Bots open turns with a natural 1–2 sentence plan in your language and immediately invoke tools in the same turn (with an automatic continuation safety net if a model ever stops right after stating its plan). While working, Takt renders an animated 3-bar **Takt Rhythm** indicator with real-time English step labels (including live progress from background specialist delegations).
+- **Shared Memory & Knowledge Base (`takt-memory` MCP + SQLite FTS5)**:
+  - **Three-tier scoping**: `Global` (workspace-wide), `Room` (shared across a group room and its child threads; isolated per thread in personal DMs), and `Bot` (private long-term memory per specialist across session resets).
+  - **Hybrid prompt + BM25 search**: Auto-injects compact `Pinned` context (`<= 3,000` chars; long pinned docs inject summary + `takt_memory_read` pointer) alongside a searchable Knowledge Base index powered by SQLite FTS5.
+  - **In-chat curation & guardrails**: Clickable live Memory mutation chips on bot messages, `Remember` button on chat bubbles, `.md` upload/export, GitHub/URL Markdown import, `knowledgeRefs` attachment on `takt_delegate_task`, and automatic secret-leak blocking.
+- **Encrypted Secret Vault (`takt-vault` MCP)**: Bots request API keys via inline masked cards (`SecretRequestCard`), storing values AES-256-GCM encrypted outside bot workspaces so plaintext secrets never enter chat history or Memory.
+- **Background Jobs & Routines (Cron + Webhooks)**: Long-running commands (`ffmpeg`, builds, rendering) run asynchronously via `takt_start_job` with live log tails and automatic completion wakeups; `Routines` trigger bots on 5-field cron / `@every` schedules or token-authenticated webhooks.
 - **Bot-to-Bot Auto-Relay (`@mention`)**: In group rooms with Auto-Relay enabled, bots can mention peer handles to hand off work automatically (with `maxRelayHops` limits, code-block mention filtering, and immediate-sender bounce protection), streamed live over Room SSE.
-- **Personal Task Handoffs**: Ask Chief to delegate to a specialist, or ask a bot to continue group work in personal chat. `takt_delegate_task` creates a separate thread for the destination bot using only the supplied brief. Task and report badges show status and link to the thread; completed, failed and canceled results return to the source chat automatically. Ordinary bot posts and group-style delegation into DMs remain blocked. Every bot receives the task-only `takt-tasks` MCP server; Chief also retains its workspace management tools.
-- **Independent Model per Bot (Live `agy models`)**: Dynamically loads all models available on your Antigravity account (Gemini 4 Neon/Carbon/Argon/Hydrogen, Orchestrator, Gemini Flash, Claude Opus/Sonnet, GPT-OSS) so each bot can run on a different model.
-- **Unified Extensions Studio (`Plugins & MCP` + `Skills`)**:
-  - One-click installation and toggling of global `agy` plugins (**Google Workspace**: Gmail, Drive, Docs, Sheets, Slides, Calendar; plus Notion, Figma, Cloudflare, Chrome DevTools, ClickUp, or custom targets).
+- **Personal Task Handoffs**: Ask Chief to delegate to a specialist, or ask a bot to continue group work in personal chat. `takt_delegate_task` creates or reuses a dedicated project thread using only the supplied brief (plus optional `knowledgeRefs`). Task and report badges show status and link to the thread; completed, failed, and canceled results return to the source chat automatically. Every bot receives `takt-tasks`, `takt-vault`, and `takt-memory` MCP servers; Chief also retains its workspace management tools.
+- **Independent Model per Bot (Live `agy models`)**: Dynamically loads all models available on your Antigravity account so each bot can run on a different model.
+- **Unified Extensions Studio (`Plugins & MCP` + `Composio` + `Skills`)**:
+  - One-click installation and toggling of global `agy` plugins (**Google Workspace**: Gmail, Drive, Docs, Sheets, Slides, Calendar; plus Notion, Figma, Cloudflare, Chrome DevTools, ClickUp, or custom targets) and **Composio** OAuth toolkits.
   - Per-bot MCP servers (`stdio` & Streamable HTTP) written directly to `.agents/mcp_config.json`.
   - Per-bot Skills written to `.agents/skills/<slug>/SKILL.md` via 1-click Skill Library, URL/GitHub `SKILL.md` import, custom Markdown editor, or by asking `@chief`.
 - **Live Usage & Quota Dashboard**: Combines real Antigravity account limits (`agy -p /usage` Weekly & 5-Hour Remaining % with reset countdowns + `/credits`) with per-bot SQLite token telemetry (`input`, `output`, `thinking`, `cache_read`, `runs`).
-- **Approachable Chat-First & Mobile-Friendly UI**: Google Material 3 Expressive bot avatars (with automatic monograms for custom bots), floating pill header & composer, on-demand Inspector drawer (`Cmd/Ctrl + I`), `Cmd/Ctrl + K` Command Palette, and PWA support (`100dvh` drawers, `manifest.webmanifest`, SVG + PNG icons).
+- **Approachable Chat-First & Mobile-Friendly UI**: Google Material 3 Expressive bot avatars, custom workspace branding & auto-rasterized PWA icons, floating pill header & composer, on-demand Inspector drawer (`Cmd/Ctrl + I`), and `Cmd/Ctrl + K` Command Palette with live Knowledge Base search.
 
 ---
 
@@ -66,18 +72,20 @@ taktbot/
 ├── packages/
 │   └── shared/                     # Shared TypeScript models, SSE events, catalogs & templates
 ├── apps/
-│   ├── server/                     # Hono API, SQLite/Drizzle, AgyRunner, Dispatcher, MCP server
+│   ├── server/                     # Hono API, SQLite/Drizzle + FTS5, AgyRunner, Dispatcher, MCP servers
 │   │   └── src/
-│   │       ├── db/                 # Schema, WAL bootstrap, migrations, default seeds (@chief, #hq, ...)
-│   │       ├── mcp/                # takt-control-mcp.mjs (zero-dependency stdio MCP for @chief)
+│   │       ├── db/                 # Schema, WAL + FTS5 bootstrap, migrations, default seeds (@chief, #hq)
+│   │       ├── mcp/                # takt-control-mcp.mjs, takt-vault-mcp.mjs, takt-memory-mcp.mjs
 │   │       ├── runner/             # agy-runner.ts, agy-parser.ts, queue.ts, stream-hub.ts, mock-agy.mjs
-│   │       ├── routes/             # health, connection, bots, rooms, runs, plugins, models, usage
-│   │       └── services/           # dispatcher.ts (Auto-Relay), workspace.ts (.agents/), auth.ts, connection.ts
+│   │       ├── routes/             # health, connection, bots, rooms, runs, memories, secrets, routines,
+│   │       │                       # jobs, plugins, composio, models, usage, branding
+│   │       └── services/           # dispatcher.ts, memories.ts, secrets.ts, routines.ts, jobs.ts,
+│   │                               # workspace.ts (.agents/), composio.ts, branding.ts, auth.ts
 │   └── web/                        # Vite + React 19 + Tailwind CSS v4 + Motion + Shiki frontend
 │       ├── public/                 # favicon.svg, takt-wordmark.svg, PNG icons, manifest.webmanifest
-│       └── src/components/         # LeftRail, CanvasHeader, MessageStream, MessageBlock, ComposerDock,
-│                                   # RightInspector, ExtensionsModal, UsageModal, ConnectionModal, BotModal,
-│                                   # RoomModal, CommandPalette, BotAvatar, AuthGate
+│       └── src/components/         # LeftRail, CanvasHeader, MessageStream, MessageBlock, LiveActivityIndicator,
+│                                   # ComposerDock, RightInspector, KnowledgeModal, SecretsModal, RoutinesModal,
+│                                   # ExtensionsModal, UsageModal, ConnectionModal, BrandingModal, CommandPalette
 ├── scripts/
 │   ├── dev.mjs                     # Concurrent server + web dev runner
 │   └── generate-icons.mjs          # Generates pixel-crisp PNG favicon & PWA icons
@@ -182,7 +190,14 @@ Serves both the REST/SSE API and the compiled static web app on **`http://127.0.
 
 ### 4. Connection Settings (Local & Optional Remote SSH)
 
-- During **First-Run Setup** or anytime from the **plug icon** in the bottom-left sidebar (or `Cmd/Ctrl + K` → *Koneksi agy CLI*), you can switch execution mode (`Strict CLI`, `Auto`, `Simulator`), customize the local `agy` binary path, or optionally connect to a remote `agy` binary over SSH (`BatchMode` / SSH key), with live **Test Connection** and SQLite persistence.
+- During **First-Run Setup** or anytime from the **plug icon** in the bottom-left sidebar (or `Cmd/Ctrl + K` → *agy CLI Connection*), you can switch execution mode (`Strict CLI`, `Auto`, `Simulator`), customize the local `agy` binary path, or optionally connect to a remote `agy` binary over SSH (`BatchMode` / SSH key), with live **Test Connection** and SQLite persistence.
+
+---
+
+## UI Language & Brand Conventions
+
+- **English-Only Application UI**: All Web UI copy — navigation labels, buttons, modals, placeholders, tooltips, live tool/activity status indicators, and error messages — **must be written in English**. (Agents themselves respond naturally in whatever language the user writes in chat.)
+- **Authentic Takt Visual Identity**: Use Takt's geometric Material 3 bot avatars (`BotAvatar.tsx`) and Takt's 3-bar rhythm mark (`TaktLogo.tsx` / `LiveActivityIndicator.tsx`). Never use third-party mascot clones (such as Grok blob-eyes).
 
 ---
 
@@ -192,9 +207,9 @@ On a fresh workspace, Takt intentionally starts **clean with ONLY `@chief` (Chie
 
 | Bot | Role | Default Policy | Built-in Extensions |
 | :--- | :--- | :--- | :--- |
-| **`@chief`** | Chief of Staff — greets you in `#hq`, asks what bots you need, recruits specialists, installs skills & plugins, and commands the team | `full` | `chief-of-staff` skill, `takt-control` MCP |
+| **`@chief`** | Chief of Staff — greets you in `#hq`, asks what bots you need, recruits specialists, installs skills & plugins, and commands the team | `full` | `chief-of-staff` skill, `takt-control`, `takt-vault`, `takt-memory` MCP |
 
-Tell `@chief` in plain chat what kind of specialists you need (or click **`+` → Bot Baru** in the sidebar). Every newly recruited bot automatically gets its own isolated `bots/<handle>/.agents/` directory, a direct message room, and membership in `#hq`.
+Tell `@chief` in plain chat what kind of specialists you need (or click **`+` → New Bot** in the sidebar). Every newly recruited bot automatically gets its own isolated `bots/<handle>/.agents/` directory (pre-wired with `takt-tasks`, `takt-vault`, and `takt-memory` MCP servers), a direct message room, and membership in `#hq`.
 
 ### Permission Policy Mapping to `agy` CLI
 
@@ -207,22 +222,22 @@ Tell `@chief` in plain chat what kind of specialists you need (or click **`+` �
 
 ---
 
-## Chief of Staff (`takt-control`) MCP Tools
+## Built-in MCP Servers (`takt-control`, `takt-tasks`, `takt-memory`, `takt-vault`)
 
-`@chief` has native access to Takt through `apps/server/src/mcp/takt-control-mcp.mjs`:
+`@chief` receives the full `takt-control` MCP server, while every specialist bot automatically receives `takt-tasks` (delegation & background jobs), `takt-memory` (Shared Memory & Knowledge Base), and `takt-vault` (encrypted Secret Vault):
 
-| Tool | Purpose |
-| :--- | :--- |
-| `takt_list_bots` | Inspect all configured bots, models, and permission policies |
-| `takt_create_bot` | Recruit a new specialist bot (auto-scaffolds `bots/<handle>/.agents/` + DM room) |
-| `takt_update_bot` | Update a bot's name, tagline, model, permission policy, or persona rules |
-| `takt_install_skill` | Install a skill onto any bot from Markdown content or a raw/GitHub `SKILL.md` URL |
-| `takt_list_plugins` | View installed global `agy` plugins and catalog items |
-| `takt_install_plugin` | Install an `agy` plugin/MCP (e.g. `gmail@antigravity-plugins-official`) |
-| `takt_configure_mcp` | Add or update a per-bot MCP server in `.agents/mcp_config.json` |
-| `takt_list_rooms` | List all group and direct rooms |
-| `takt_create_room` | Create a new multi-bot group room or 1-on-1 room |
-| `takt_delegate` | Dispatch a directive to one or more bots inside a room |
+| Tool | Server | Purpose |
+| :--- | :--- | :--- |
+| `takt_delegate_task` | `takt-control` / `takt-tasks` | Assign or continue a project task in a specialist's dedicated thread (supports `knowledgeRefs` to attach KB docs) |
+| `takt_list_bot_threads` | `takt-control` / `takt-tasks` | List existing specialist project threads for thread reuse |
+| `takt_get_task` / `takt_steer_task` / `takt_cancel_task` | `takt-control` / `takt-tasks` | Inspect, revise mid-flight, or cancel an active delegated task |
+| `takt_start_job` / `takt_job_status` / `takt_cancel_job` | `takt-control` / `takt-tasks` | Run, inspect, revise, or stop long-running background shell jobs without hitting print timeouts |
+| `takt_memory_search` / `takt_memory_read` / `takt_memory_list` | `takt-memory` | BM25 full-text search, read, and list entries across visible `global`, `room`, and `bot` scopes |
+| `takt_memory_save` / `takt_memory_delete` | `takt-memory` | Create/upsert (by `slug`) or delete memories & Markdown KB docs with live chat mutation chips |
+| `takt_list_secrets` / `takt_request_secret` | `takt-vault` | Check saved secret names or open an inline masked secret-input card in chat |
+| `takt_list_bots` / `takt_create_bot` / `takt_update_bot` | `takt-control` (`@chief`) | Inspect, recruit, or update specialist bots |
+| `takt_install_skill` / `takt_install_plugin` / `takt_configure_mcp` | `takt-control` (`@chief`) | Install skills (Markdown or GitHub URL), global `agy` plugins, or per-bot MCP servers |
+| `takt_list_rooms` / `takt_create_room` / `takt_delegate` | `takt-control` (`@chief`) | List/create rooms or dispatch a group room directive |
 
 ---
 
@@ -261,6 +276,16 @@ Tell `@chief` in plain chat what kind of specialists you need (or click **`+` �
 | `/api/plugins/:name` | `DELETE` | Uninstall an `agy` plugin |
 | `/api/models` | `GET` | Dynamic list of available models from `agy models` (cached 5m; `?refresh=1` to bust) |
 | `/api/usage` | `GET` | Live `agy /usage` + `/credits` quotas combined with SQLite per-bot token telemetry |
+| `/api/memories` | `GET`, `POST` | List / FTS5 BM25 search (`q`, `scope`, `roomId`, `botId`, `tag`, `pinned`) and create/upsert Memory & KB entries |
+| `/api/memories/context` | `GET` | Active pinned prompt context preview and character budget usage (`<= 3,000` chars) for `(roomId, botId)` |
+| `/api/memories/import-url` | `POST` | Import a Markdown document from a raw URL or GitHub file link into Memory & Knowledge Base |
+| `/api/memories/export` | `GET` | Export a single entry (with YAML frontmatter) or filtered Knowledge Base bundle as `.md` |
+| `/api/memories/:id` | `GET`, `PATCH`, `DELETE` | Read, update, pin/unpin, or delete a Memory entry by ID or slug |
+| `/api/secrets` | `GET`, `POST`, `PATCH`, `DELETE` | Manage encrypted Secret Vault variables (`all` or scoped `bots`) and interactive secret requests |
+| `/api/routines` | `GET`, `POST`, `PATCH`, `DELETE` | Manage cron/interval routines and token-authenticated `/api/webhooks/routines/:id` triggers |
+| `/api/jobs` | `GET`, `POST` | Start, tail logs, attach follow-up revisions, or cancel background shell jobs |
+| `/api/composio` | `GET`, `POST`, `DELETE` | Connect Composio API key and link/disconnect external OAuth toolkits |
+| `/api/branding` | `GET`, `PATCH` | Customize workspace app name, preset icon, or uploaded SVG/PNG favicon (auto-rasterizes 192/512 PWA icons) |
 
 ---
 
@@ -292,7 +317,7 @@ Tell `@chief` in plain chat what kind of specialists you need (or click **`+` �
 
 ## Security & Server Deployment
 
-> **Single-Owner First-Run Auth**: On a fresh instance, the first person to open Takt creates the single **Owner** account (`Nama`, `Username`, `Password`, hashed with `crypto.scrypt`). Immediately afterwards, `POST /api/auth/setup` is **permanently locked (`403`)** and only **Sign In** remains available.
+> **Single-Owner First-Run Auth**: On a fresh instance, the first person to open Takt creates the single **Owner** account (`Name`, `Username`, `Password`, hashed with `crypto.scrypt`). Immediately afterwards, `POST /api/auth/setup` is **permanently locked (`403`)** and only **Sign In** remains available.
 >
 > Because `agy` can read/write files and execute terminal commands, always place Takt behind **HTTPS** (Caddy / Nginx / Cloudflare Tunnel) or a private VPN (**Tailscale**).
 
@@ -376,10 +401,10 @@ docker compose exec takt agy -p "ping" --output-format stream-json
 
 | Shortcut | Action |
 | :--- | :--- |
-| `Cmd / Ctrl + K` | Open Command Palette (jump to bot/room, Extensions, Usage, kill active run) |
-| `Cmd / Ctrl + I` | Toggle Bot Inspector drawer (model, permissions, session reset, export MD, PID) |
+| `Cmd / Ctrl + K` | Open Command Palette (search Knowledge Base, jump to bot/room, Studio, Vault, Usage, kill active run) |
+| `Cmd / Ctrl + I` | Toggle Bot Inspector drawer (model, permissions, Memory & Context budget, session reset, export MD, PID) |
 | `@` in composer | Open `@mention` bot autocomplete |
-| `Enter` / `Shift + Enter` | Send message / insert newline |
+| `Cmd / Ctrl + Enter` | Send message (`Enter` inserts a newline) |
 
 ```bash
 npm run dev        # Run API server (:3001) + Vite dev server (:5173)

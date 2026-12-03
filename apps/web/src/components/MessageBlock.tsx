@@ -1,5 +1,7 @@
 import { memo, useCallback, useEffect, useState } from 'react';
 import {
+  BookmarkPlus,
+  BookOpen,
   ChevronDown,
   ChevronRight,
   CornerDownRight,
@@ -8,17 +10,27 @@ import {
   File as FileIcon,
   FileText,
   Music,
+  Pin,
   Play,
   Reply,
   RotateCcw,
   Square,
 } from 'lucide-react';
-import type { Bot, Message, MessageAttachment, MessageDelegation, ToolTraceItem } from '@takt/shared';
+import type {
+  Bot,
+  MemoryMutationReceipt,
+  Message,
+  MessageAttachment,
+  MessageDelegation,
+  ToolTraceItem,
+} from '@takt/shared';
 import { delegationBadgeParts } from '@takt/shared';
 import { formatClock, formatDuration, formatTokens } from '../lib/format';
+import { describeMessageLiveActivity } from '../lib/live-activity';
 import { unsegmentedTextPlacement } from '../lib/message-groups';
 import { BotAvatar } from './BotAvatar';
 import { ExecutionTrace } from './ExecutionTrace';
+import { LiveActivityIndicator } from './LiveActivityIndicator';
 import { ImageLightbox } from './ImageLightbox';
 import { MarkdownRenderer, resolveRichEmbedUrl } from './MarkdownRenderer';
 
@@ -314,7 +326,68 @@ interface MessageBlockProps {
   onQuickPrompt?: (prompt: string) => void;
   onOpenFile?: (botId: string, fileRef: string, label?: string) => void;
   onReply?: (message: Message) => void;
+  onSaveToMemory?: (message: Message) => void;
+  onOpenMemoryEntry?: (entryId: string) => void;
   onJumpToMessage?: (messageId: string) => void;
+}
+
+function MemoryMutationChips({
+  mutations,
+  onOpenEntry,
+}: {
+  mutations: MemoryMutationReceipt[];
+  onOpenEntry?: (entryId: string) => void;
+}) {
+  if (!mutations || mutations.length === 0) return null;
+
+  return (
+    <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+      {mutations.map((m) => {
+        const scopeLabel =
+          m.scope === 'global' ? 'Global Memory' : m.scope === 'room' ? 'Room Memory' : 'Bot Memory';
+        const verb =
+          m.action === 'created'
+            ? 'Saved to'
+            : m.action === 'updated'
+              ? 'Updated'
+              : 'Removed from';
+        const isDeleted = m.action === 'deleted';
+
+        if (isDeleted || !onOpenEntry) {
+          return (
+            <span
+              key={`${m.entryId}-${m.action}`}
+              className="inline-flex max-w-full items-center gap-1.5 rounded-full border border-white/10 bg-[#151515] px-2.5 py-1 text-[11.5px] text-[#9A9A9A]"
+            >
+              <BookOpen className="h-3 w-3 shrink-0 text-[#7A7A7A]" strokeWidth={1.7} />
+              <span className="truncate">
+                {verb} {scopeLabel}: <strong className="font-medium text-[#D4D4D4]">{m.title}</strong>
+              </span>
+            </span>
+          );
+        }
+
+        return (
+          <button
+            key={`${m.entryId}-${m.action}`}
+            type="button"
+            onClick={() => onOpenEntry(m.entryId)}
+            title="Click to inspect, edit, or delete in Memory & Knowledge Base"
+            className="inline-flex max-w-full items-center gap-1.5 rounded-full border border-[rgba(0,153,255,0.28)] bg-[rgba(0,153,255,0.09)] px-2.5 py-1 text-[11.5px] text-[#B8DFFF] transition-colors hover:border-[rgba(0,153,255,0.5)] hover:bg-[rgba(0,153,255,0.18)]"
+          >
+            {m.pinned ? (
+              <Pin className="h-3 w-3 shrink-0 fill-current text-[#7CC8FF]" strokeWidth={1.7} />
+            ) : (
+              <BookOpen className="h-3 w-3 shrink-0 text-[#7CC8FF]" strokeWidth={1.7} />
+            )}
+            <span className="truncate">
+              {verb} {scopeLabel}: <strong className="font-semibold text-[#F0F7FF]">{m.title}</strong>
+            </span>
+          </button>
+        );
+      })}
+    </div>
+  );
 }
 
 type RenderGroup =
@@ -450,6 +523,8 @@ export const MessageBlock = memo(function MessageBlock({
   onQuickPrompt,
   onOpenFile,
   onReply,
+  onSaveToMemory,
+  onOpenMemoryEntry,
   onJumpToMessage,
 }: MessageBlockProps) {
   const [lightboxAtt, setLightboxAtt] = useState<MessageAttachment | null>(null);
@@ -527,17 +602,32 @@ export const MessageBlock = memo(function MessageBlock({
         )}
 
         {showReceiptBody && (
-        <div className="flex max-w-[85%] items-start gap-1.5 sm:max-w-[74%]">
-          {onReply && (
-            <button
-              type="button"
-              onClick={() => onReply(message)}
-              title="Reply to this message"
-              aria-label="Reply to message"
-              className="mt-1 flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[#6B6B6B] opacity-0 transition-all hover:bg-[#1E1E1E] hover:text-[#F4F4F4] group-hover:opacity-100 focus:opacity-100"
-            >
-              <Reply className="h-3.5 w-3.5" strokeWidth={1.7} />
-            </button>
+        <div className="flex max-w-[85%] items-start gap-1 sm:max-w-[74%]">
+          {(onReply || (onSaveToMemory && !message.delegation && message.contentMd.trim())) && (
+            <div className="mt-1 flex shrink-0 items-center gap-0.5 opacity-0 transition-all group-hover:opacity-100 focus-within:opacity-100">
+              {onSaveToMemory && !message.delegation && message.contentMd.trim() && (
+                <button
+                  type="button"
+                  onClick={() => onSaveToMemory(message)}
+                  title="Save message to Memory & Knowledge Base"
+                  aria-label="Save to memory"
+                  className="flex h-7 w-7 items-center justify-center rounded-full text-[#6B6B6B] transition-colors hover:bg-[#1E1E1E] hover:text-[#7CC8FF]"
+                >
+                  <BookmarkPlus className="h-3.5 w-3.5" strokeWidth={1.7} />
+                </button>
+              )}
+              {onReply && (
+                <button
+                  type="button"
+                  onClick={() => onReply(message)}
+                  title="Reply to this message"
+                  aria-label="Reply to message"
+                  className="flex h-7 w-7 items-center justify-center rounded-full text-[#6B6B6B] transition-colors hover:bg-[#1E1E1E] hover:text-[#F4F4F4]"
+                >
+                  <Reply className="h-3.5 w-3.5" strokeWidth={1.7} />
+                </button>
+              )}
+            </div>
           )}
           <div className="flex min-w-0 flex-col items-end gap-2">
             {attachments.length > 0 && (
@@ -608,6 +698,13 @@ export const MessageBlock = memo(function MessageBlock({
   const renderGroups = withVisibleText(message, buildRenderGroups(message));
   const hasAnyRenderedText = renderGroups.some((g) => g.kind === 'text');
   const hasAnyTools = renderGroups.some((g) => g.kind === 'tools');
+  const liveActivityLabel = isLive
+    ? describeMessageLiveActivity({
+        traces: message.traces,
+        thoughts: message.thoughts,
+        hasRenderedText: hasAnyRenderedText,
+      })
+    : null;
 
   return (
     <div
@@ -690,49 +787,20 @@ export const MessageBlock = memo(function MessageBlock({
           );
         })}
 
-        {/* Waiting / typing indicator when no text yet or still executing after opening reply */}
-        {isLive && !hasAnyRenderedText && (
-          <div className="w-fit rounded-[20px] rounded-bl-[6px] border border-[rgba(255,255,255,0.06)] bg-[#171717] px-4 py-3">
-            <div className="flex items-center gap-2 text-[13px] text-[#8E8E8E]">
-              <span className="inline-block h-2 w-2 rounded-full bg-[#0099FF] animate-takt-pulse" />
-              <span>
-                {message.status === 'queued' ? 'Queued…' : 'Typing…'}
-              </span>
-              {liveElapsedSec >= 2 && (
-                <span className="font-mono-tabular text-[11px] text-[#666666]">
-                  {formatDuration(liveElapsedSec)}
-                </span>
-              )}
-              {message.runId && onCancelRun && (
-                <button
-                  type="button"
-                  onClick={() => onCancelRun(message.runId!)}
-                  title="Stop process"
-                  className="ml-1 inline-flex items-center gap-1 rounded-full border border-white/10 bg-white/5 px-2 py-0.5 text-[10.5px] text-[#B0B0B0] transition-colors hover:border-[rgba(234,67,53,0.4)] hover:text-[#F5A8A2]"
-                >
-                  <Square className="h-2.5 w-2.5 fill-current" strokeWidth={1.6} />
-                  <span>Stop</span>
-                </button>
-              )}
-            </div>
-          </div>
+        {message.memoryMutations && message.memoryMutations.length > 0 && (
+          <MemoryMutationChips
+            mutations={message.memoryMutations}
+            onOpenEntry={onOpenMemoryEntry}
+          />
         )}
 
-        {isLive && hasAnyRenderedText && liveElapsedSec >= 3 && (
-          <div className="flex items-center gap-2 pl-1 font-mono-tabular text-[11px] text-[#7A7A7A]">
-            <span className="inline-block h-1.5 w-1.5 rounded-full bg-[#0099FF] animate-takt-pulse" />
-            <span>Running · {formatDuration(liveElapsedSec)}</span>
-            {message.runId && onCancelRun && (
-              <button
-                type="button"
-                onClick={() => onCancelRun(message.runId!)}
-                className="inline-flex items-center gap-1 rounded-full border border-white/10 bg-white/5 px-2 py-0.5 text-[10.5px] text-[#B0B0B0] transition-colors hover:border-[rgba(234,67,53,0.4)] hover:text-[#F5A8A2]"
-              >
-                <Square className="h-2.5 w-2.5 fill-current" strokeWidth={1.6} />
-                <span>Stop</span>
-              </button>
-            )}
-          </div>
+        {/* Takt live animated eyes + real-time process status */}
+        {isLive && (
+          <LiveActivityIndicator
+            label={liveActivityLabel}
+            elapsedSec={liveElapsedSec}
+            onStop={message.runId && onCancelRun ? () => onCancelRun(message.runId!) : undefined}
+          />
         )}
 
         {message.status === 'error' && message.errorMessage && (
@@ -784,6 +852,17 @@ export const MessageBlock = memo(function MessageBlock({
             >
               <Reply className="h-3 w-3" strokeWidth={1.7} />
               <span>Reply</span>
+            </button>
+          )}
+          {onSaveToMemory && message.contentMd.trim() && (
+            <button
+              type="button"
+              onClick={() => onSaveToMemory(message)}
+              title="Save message to Memory & Knowledge Base"
+              className="inline-flex items-center gap-1 rounded-full px-1.5 py-0.5 text-[#8A8A8A] transition-colors hover:bg-[#1E1E1E] hover:text-[#7CC8FF]"
+            >
+              <BookmarkPlus className="h-3 w-3" strokeWidth={1.7} />
+              <span>Remember</span>
             </button>
           )}
           <span>{formatClock(message.createdAt)}</span>

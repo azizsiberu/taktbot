@@ -32,6 +32,7 @@ import {
   roomHref,
 } from './lib/navigation-history';
 import { notifyBackgroundCompletion, requestNotificationPermissionIfNeeded } from './lib/notifications';
+import { describeToolTraceActivity } from './lib/live-activity';
 import { ActiveJobsBar } from './components/ActiveJobsBar';
 import { AuthGate } from './components/AuthGate';
 import { LeftRail } from './components/LeftRail';
@@ -50,6 +51,7 @@ import { FileViewerModal } from './components/FileViewerModal';
 import { SecretsModal } from './components/SecretsModal';
 import { RoutinesModal } from './components/RoutinesModal';
 import { BrandingModal } from './components/BrandingModal';
+import { KnowledgeModal, type KnowledgeDraftInit } from './components/KnowledgeModal';
 
 export function App() {
   const [authState, setAuthState] = useState<'checking' | 'offline' | 'setup' | 'locked' | 'ready'>('checking');
@@ -97,6 +99,13 @@ export function App() {
     updatedAt: null,
   });
   const [secretsModalOpen, setSecretsModalOpen] = useState(false);
+  const [knowledgeModal, setKnowledgeModal] = useState<{
+    open: boolean;
+    entryId?: string | null;
+    draft?: KnowledgeDraftInit | null;
+  }>({ open: false });
+  const [memoryRefreshTick, setMemoryRefreshTick] = useState(0);
+  const [remoteRoomSteps, setRemoteRoomSteps] = useState<Record<string, string>>({});
   const [routinesModalOpen, setRoutinesModalOpen] = useState(false);
   const [failedRoutineCount, setFailedRoutineCount] = useState(0);
   const [fileViewer, setFileViewer] = useState<{
@@ -156,6 +165,7 @@ export function App() {
     connectionModalOpen ? 'connection' : '',
     brandingModalOpen ? 'branding' : '',
     secretsModalOpen ? 'secrets' : '',
+    knowledgeModal.open ? 'knowledge' : '',
     routinesModalOpen ? 'routines' : '',
     fileViewer ? 'file' : '',
     roomModalOpen ? 'room' : '',
@@ -182,6 +192,9 @@ export function App() {
       setConnectionModalOpen(open.has('connection'));
       setBrandingModalOpen(open.has('branding'));
       setSecretsModalOpen(open.has('secrets'));
+      setKnowledgeModal((prev) =>
+        prev.open === open.has('knowledge') ? prev : { open: open.has('knowledge') }
+      );
       setRoutinesModalOpen(open.has('routines'));
       if (!open.has('file')) setFileViewer(null);
       setRoomModalOpen(open.has('room'));
@@ -704,6 +717,9 @@ export function App() {
       }
 
       case 'message.updated': {
+        if (event.message.memoryMutations && event.message.memoryMutations.length > 0) {
+          setMemoryRefreshTick((n) => n + 1);
+        }
         if (event.roomId !== activeRoomIdRef.current) break;
         setMessages((prev) =>
           prev.map((m) => (m.id === event.message.id ? { ...m, ...event.message } : m))
@@ -995,6 +1011,13 @@ export function App() {
       switch (event.type) {
         case 'message.updated':
           break;
+        case 'tool.start': {
+          setRemoteRoomSteps((prev) => ({
+            ...prev,
+            [event.roomId]: describeToolTraceActivity(event.trace),
+          }));
+          break;
+        }
         case 'message.created': {
           const preview = event.message.contentMd.replace(/\s+/g, ' ').trim().slice(0, 120);
           setRooms((prev) =>
@@ -1055,6 +1078,12 @@ export function App() {
         case 'run.done': {
           const preview = event.contentMd.replace(/\s+/g, ' ').trim().slice(0, 120);
           setActiveRuns((prev) => prev.filter((r) => r.runId !== event.runId));
+          setRemoteRoomSteps((prev) => {
+            if (!(event.roomId in prev)) return prev;
+            const next = { ...prev };
+            delete next[event.roomId];
+            return next;
+          });
           setRooms((prev) =>
             prev.map((room) => {
               if (room.id !== event.roomId) return room;
@@ -1074,6 +1103,12 @@ export function App() {
         }
         case 'run.error': {
           setActiveRuns((prev) => prev.filter((r) => r.runId !== event.runId));
+          setRemoteRoomSteps((prev) => {
+            if (!(event.roomId in prev)) return prev;
+            const next = { ...prev };
+            delete next[event.roomId];
+            return next;
+          });
           setRooms((prev) =>
             prev.map((room) => {
               if (room.id !== event.roomId) return room;
@@ -1446,6 +1481,7 @@ export function App() {
         onOpenNewBot={() => setBotModalState({ open: true, bot: null })}
         onOpenNewRoom={() => setRoomModalOpen(true)}
         onOpenExtensions={() => setExtensionsModal({ open: true, tab: 'plugins-mcp' })}
+        onOpenKnowledge={() => setKnowledgeModal({ open: true })}
         onOpenSecrets={() => setSecretsModalOpen(true)}
         onOpenRoutines={() => setRoutinesModalOpen(true)}
         failedRoutineCount={failedRoutineCount}
@@ -1521,12 +1557,60 @@ export function App() {
           room={activeRoom}
           messages={messages}
           secretRequests={roomSecretRequests}
+          activeDelegations={messages
+            .filter(
+              (m) =>
+                m.delegation?.kind === 'sent' &&
+                Boolean(m.delegation.taskId && m.delegation.taskRoomId) &&
+                (m.delegation.taskStatus === 'queued' || m.delegation.taskStatus === 'in_progress')
+            )
+            .map((m) => {
+              const del = m.delegation!;
+              const targetBot = botsById.get(del.targetBotId);
+              const remoteRun = activeRuns.find((r) => r.roomId === del.taskRoomId);
+              const liveStep = remoteRoomSteps[del.taskRoomId!];
+              return {
+                taskId: del.taskId!,
+                taskRoomId: del.taskRoomId!,
+                botHandle: targetBot?.handle ?? '@bot',
+                label: liveStep || 'Working on delegated task in background…',
+                startedAt: remoteRun?.startedAt ?? m.createdAt,
+                runId: remoteRun?.runId ?? null,
+              };
+            })}
           botsById={botsById}
           onSelectBot={handleSelectBotFromStream}
+          onSelectRoom={(id) => {
+            setActiveRoomId(id);
+            setReplyToMessage(null);
+          }}
           onCancelRun={handleCancelRun}
           onQuickPrompt={handleQuickPrompt}
           onOpenFile={handleOpenFileViewer}
           onReplyMessage={handleReplyFromStream}
+          onSaveMessageToMemory={(msg) => {
+            const h1 = /^#\s+(.+)$/m.exec(msg.contentMd);
+            const firstLine = msg.contentMd
+              .replace(/```[\s\S]*?```/g, '')
+              .replace(/^\s*[-*+#>]+\s*/gm, '')
+              .trim()
+              .split(/\r?\n/)[0]
+              ?.slice(0, 64);
+            const suggestedTitle = (h1 ? h1[1].trim() : firstLine) || 'Saved Chat Note';
+            setKnowledgeModal({
+              open: true,
+              draft: {
+                title: suggestedTitle,
+                contentMd: msg.contentMd.trim(),
+                scope: activeRoom?.type === 'group' ? 'room' : 'bot',
+                roomId: activeRoom?.id ?? null,
+                botId: msg.botId ?? selectedBot?.id ?? null,
+                pinned: msg.contentMd.trim().length <= 450,
+                sourceMessageId: msg.id,
+              },
+            });
+          }}
+          onOpenMemoryEntry={(entryId) => setKnowledgeModal({ open: true, entryId })}
           onSubmitSecretRequest={handleSubmitSecretRequest}
           onSkipSecretRequest={handleSkipSecretRequest}
         />
@@ -1563,6 +1647,7 @@ export function App() {
             connectionModalOpen ||
             brandingModalOpen ||
             secretsModalOpen ||
+            knowledgeModal.open ||
             routinesModalOpen ||
             extensionsModal.open ||
             roomModalOpen ||
@@ -1603,9 +1688,27 @@ export function App() {
             models={models}
             usage={usage}
             activeRuns={activeRuns}
+            memoryRefreshTick={memoryRefreshTick}
             onCloseMobile={() => setInspectorOpen(false)}
             onEditBot={(bot) => setBotModalState({ open: true, bot })}
             onOpenExtensions={(tab) => setExtensionsModal({ open: true, tab })}
+            onOpenKnowledge={(opts) => {
+              if (opts?.entryId) {
+                setKnowledgeModal({ open: true, entryId: opts.entryId });
+              } else if (opts?.createNew) {
+                setKnowledgeModal({
+                  open: true,
+                  draft: {
+                    scope: activeRoom?.type === 'group' ? 'room' : 'bot',
+                    roomId: activeRoom?.id ?? null,
+                    botId: selectedBot?.id ?? null,
+                    pinned: true,
+                  },
+                });
+              } else {
+                setKnowledgeModal({ open: true });
+              }
+            }}
             onOpenUsage={() => setUsageModalOpen(true)}
             onOpenFile={(botId, filePath, label) => setFileViewer({ botId, filePath, label })}
             onQuickUpdateBot={handleUpdateBot}
@@ -1627,6 +1730,9 @@ export function App() {
             onOpenNewBot={() => setBotModalState({ open: true, bot: null })}
             onOpenNewRoom={() => setRoomModalOpen(true)}
             onOpenPlugins={() => setExtensionsModal({ open: true, tab: 'plugins-mcp' })}
+            onOpenKnowledge={(entryId) =>
+              setKnowledgeModal({ open: true, entryId: entryId ?? null })
+            }
             onOpenSecrets={() => setSecretsModalOpen(true)}
             onOpenUsage={() => setUsageModalOpen(true)}
             onOpenConnection={() => setConnectionModalOpen(true)}
@@ -1674,6 +1780,19 @@ export function App() {
 
         {secretsModalOpen && (
           <SecretsModal bots={bots} onClose={() => setSecretsModalOpen(false)} />
+        )}
+
+        {knowledgeModal.open && (
+          <KnowledgeModal
+            bots={bots}
+            rooms={rooms}
+            activeRoom={activeRoom}
+            activeBot={selectedBot}
+            initialEntryId={knowledgeModal.entryId}
+            initialDraft={knowledgeModal.draft}
+            onChanged={() => setMemoryRefreshTick((n) => n + 1)}
+            onClose={() => setKnowledgeModal({ open: false })}
+          />
         )}
 
         {routinesModalOpen && (

@@ -26,11 +26,15 @@ import { buildPluginAuthRuntimeHint, getPluginRuntimeEnv } from './plugin-connec
 import { listSecrets, resolveSecretsForBot } from './secrets.js';
 import { inspectBotWorkspace } from './workspace.js';
 import { continuationPrompt, steerPromptAddition, steerVisibleNote } from './live-steer.js';
-import { buildOpeningAck } from './reply-first.js';
+import { isDeferredActionPromise } from './reply-first.js';
 import {
   selectDelegationThread,
   type DelegationThreadCandidate,
 } from './task-threads.js';
+import {
+  buildMemoryPromptContext,
+  resolveDelegatedKnowledgeBlock,
+} from './memories.js';
 
 interface LiveRun {
   runId: string;
@@ -398,7 +402,7 @@ export class MessageDispatcher {
     const identityLine = identityParts.join(' ');
 
     const replyFirstHabit =
-      '[Takt Habit — Reply-First: Takt already shows the user a one-line acknowledgement the moment your turn starts. You must still write your own brief 1–2 sentence plan in plain text BEFORE the first tool call, then run the tools and close with a summary. Never begin a turn with a tool call and no text. For simple questions about your role or casual chat, answer directly without tools. Prefer built-in file tools (list_dir, view_file, grep_search) over shell commands for reading workspace files.]';
+      '[Takt Habit — Natural Reply-First: Understand the user\'s request first. For tasks needing tools or background work, start your turn with a natural 1–2 sentence reply in the user\'s language outlining what you are about to check/do (your plan), and IMMEDIATELY call the tools right after in the SAME turn (use `takt_start_job` for heavy commands and `takt_delegate_task` to run specialist work in the background while chat stays responsive). NEVER end your turn after only stating your plan without calling the tools. For casual chat or simple questions, reply directly without tools.]';
 
     const secretVaultHabit =
       '[Takt Habit — Secret Vault: NEVER ask the user to paste API keys, tokens, or passwords directly in chat. Check `takt_list_secrets` first; if missing, call `takt_request_secret` (with env variable name, short title, and placeholder like `sk-...`) to open a masked secret card in chat. Takt saves it outside your workspace and returns only `{ status, name, filePath }` — read it from `filePath` directly in commands without ever printing, logging, writing it to workspace files, or putting it in chat. If `skipped`, do not insist.]';
@@ -407,6 +411,14 @@ export class MessageDispatcher {
 
     const backgroundJobHabit =
       '[Takt Habit — Background Jobs & Concurrent Chat: For heavy/long shell commands (ffmpeg, Remotion/video render, Whisper, large builds, >1-2 min scripts), run them via `takt_start_job(label, command)` instead of blocking the turn so they never hit print timeout. Reply briefly that it is running in the background; Takt will automatically wake you ONCE when it finishes or fails so you can deliver the final report. If the user sends a follow-up message while a background job or delegated task is active: (1) if it is a different topic, answer directly without disturbing active work; (2) if it is a revision/addition, use `takt_steer_task`, `takt_update_job_followup`, or cancel+restart the job if input params changed; (3) if the user asks to stop/cancel, call `takt_cancel_job` or `takt_cancel_task` and confirm.]';
+
+    const memoryHabit =
+      '[Takt Habit — Shared Memory & Knowledge Base: Use `takt_memory_read` or `takt_memory_search` to inspect Knowledge Base docs before re-researching project specs or conventions. When the user states lasting preferences, standing rules, or key project decisions, save/update them via `takt_memory_save` (reuse `slug` to update in place; set `pinned: true` only for concise standing facts, keep long docs unpinned; default to `bot` scope in personal DMs and `room` scope in group rooms, using `global` when shared workspace-wide). Never store API keys or secrets in memory.]';
+
+    const memoryContextBlock = buildMemoryPromptContext(this.db, {
+      roomId: opts.room.id,
+      botId: opts.targetBot.id,
+    }).promptBlock;
 
     const activeWorkBlock = (() => {
       const items: string[] = [];
@@ -492,8 +504,10 @@ export class MessageDispatcher {
         workspaceToolsLine,
         replyFirstHabit,
         secretVaultHabit,
+        memoryHabit,
         taskHabit,
         backgroundJobHabit,
+        memoryContextBlock,
         activeWorkBlock,
         '',
         replyContextLine,
@@ -527,9 +541,13 @@ export class MessageDispatcher {
       workspaceToolsLine,
       replyFirstHabit,
       secretVaultHabit,
+      memoryHabit,
       taskHabit,
       backgroundJobHabit,
     ];
+    if (memoryContextBlock) {
+      parts.push(memoryContextBlock);
+    }
     if (activeWorkBlock) {
       parts.push(activeWorkBlock);
     }
@@ -705,10 +723,6 @@ export class MessageDispatcher {
     const runId = `run_${crypto.randomUUID()}`;
     const botMsgId = `msg_${crypto.randomUUID()}`;
     const delegation = opts.delegation ?? null;
-    const openingAck = buildOpeningAck(opts.promptText, opts.triggeredByBot?.name ?? null);
-    const openingSegments = [
-      { id: 'text_ack', kind: 'text' as const, stepIndex: 0, contentMd: openingAck },
-    ];
 
     this.db
       .insert(messages)
@@ -721,10 +735,10 @@ export class MessageDispatcher {
         triggeredByBotId: opts.triggeredByBot?.id ?? null,
         relayHop: opts.relayHop,
         ...delegationColumns(delegation),
-        contentMd: openingAck,
+        contentMd: '',
         thoughts: null,
         tracesJson: '[]',
-        segmentsJson: JSON.stringify(openingSegments),
+        segmentsJson: '[]',
         usageJson: null,
         durationSeconds: null,
         status: 'queued',
@@ -744,10 +758,10 @@ export class MessageDispatcher {
       triggeredByBotId: opts.triggeredByBot?.id ?? null,
       relayHop: opts.relayHop,
       delegation,
-      contentMd: openingAck,
+      contentMd: '',
       thoughts: null,
       traces: [],
-      segments: openingSegments,
+      segments: [],
       usage: null,
       durationSeconds: null,
       status: 'queued',
@@ -801,7 +815,7 @@ export class MessageDispatcher {
       botId: opts.bot.id,
       messageId: botMsgId,
       steers: [],
-      notes: [openingAck],
+      notes: [],
       prompt: promptForBot,
       started: false,
       hintApplied: false,
@@ -878,6 +892,8 @@ export class MessageDispatcher {
         let mergedThoughts = '';
         let mergedDuration = 0;
         let sawDuration = false;
+        let iterationIndex = 0;
+        let retriedDeferredPromise = false;
 
         while (true) {
           if (this.canceledQueuedRuns.has(runId) || this.userCanceledRunIds.has(runId)) {
@@ -890,6 +906,8 @@ export class MessageDispatcher {
             break;
           }
 
+          const stepBase = iterationIndex * 1000;
+          iterationIndex++;
           live.started = true;
           const promptNow = live.prompt;
           let iterationTerminal: TaktSseEvent | null = null;
@@ -911,6 +929,24 @@ export class MessageDispatcher {
                 iterationTerminal = event;
                 return;
               }
+              if (stepBase > 0 && event.type === 'message.delta') {
+                this.streamHub.publish(runId, {
+                  ...event,
+                  stepIndex: (event.stepIndex ?? 0) + stepBase,
+                });
+                return;
+              }
+              if (stepBase > 0 && (event.type === 'tool.start' || event.type === 'tool.end')) {
+                this.streamHub.publish(runId, {
+                  ...event,
+                  trace: {
+                    ...event.trace,
+                    id: `iter${iterationIndex}_${event.trace.id}`,
+                    stepIndex: event.trace.stepIndex + stepBase,
+                  },
+                });
+                return;
+              }
               this.streamHub.publish(runId, event);
             },
           });
@@ -921,8 +957,24 @@ export class MessageDispatcher {
           }
           if (iteration.contentMd.trim()) live.producedTexts.push(iteration.contentMd.trim());
           if (iteration.thoughts) mergedThoughts = mergedThoughts ? `${mergedThoughts}\n${iteration.thoughts}` : iteration.thoughts;
-          mergedTraces.push(...iteration.traces);
-          mergedSegments.push(...iteration.segments);
+          const offsetTraces =
+            stepBase > 0
+              ? iteration.traces.map((t) => ({
+                  ...t,
+                  id: `iter${iterationIndex}_${t.id}`,
+                  stepIndex: t.stepIndex + stepBase,
+                }))
+              : iteration.traces;
+          const offsetSegments =
+            stepBase > 0
+              ? iteration.segments.map((s) =>
+                  s.kind === 'text'
+                    ? { ...s, id: `text_${s.stepIndex + stepBase}`, stepIndex: s.stepIndex + stepBase }
+                    : { ...s, id: `tool_iter${iterationIndex}_${s.traceId}`, traceId: `iter${iterationIndex}_${s.traceId}` }
+                )
+              : iteration.segments;
+          mergedTraces.push(...offsetTraces);
+          mergedSegments.push(...offsetSegments);
           if (iteration.durationSeconds !== null) {
             mergedDuration += iteration.durationSeconds;
             sawDuration = true;
@@ -934,6 +986,29 @@ export class MessageDispatcher {
             // Keep the original room, persona, and request, then add the follow-up.
             live.prompt = `${promptNow}\n\n${continuationPrompt(extra)}`;
             continue;
+          }
+
+          // Safety net: if the agent wrote ONLY its Reply-First opening plan ("Baik, saya akan...")
+          // and closed the turn before calling any tools, resume the same conversation immediately.
+          if (
+            !userStopped &&
+            !retriedDeferredPromise &&
+            iteration.status === 'done' &&
+            mergedTraces.length === 0 &&
+            Boolean(live.conversationId) &&
+            isDeferredActionPromise(iteration.contentMd)
+          ) {
+            const alreadyDelegated = this.db
+              .select({ id: tasks.id })
+              .from(tasks)
+              .where(eq(tasks.sourceRunId, runId))
+              .get();
+            if (!alreadyDelegated) {
+              retriedDeferredPromise = true;
+              live.prompt =
+                '[System Continuation: You just sent your opening plan to the user, which is already visible in chat. Now immediately execute that plan using your tools (e.g. read_file, run_command, takt_start_job, takt_delegate_task, or takt_memory_*), then provide the final result. Do NOT repeat the opening greeting.]';
+              continue;
+            }
           }
 
           result = iteration;
@@ -999,21 +1074,25 @@ export class MessageDispatcher {
       } catch (err) {
         const errorMsg = err instanceof Error ? err.message : 'Unexpected execution error';
         const errorAt = new Date().toISOString();
-        this.db
-          .update(messages)
-          .set({
-            status: 'error',
-            errorMessage: errorMsg,
-            completedAt: errorAt,
-          })
-          .where(eq(messages.id, botMsgId))
-          .run();
+        try {
+          this.db
+            .update(messages)
+            .set({
+              status: 'error',
+              errorMessage: errorMsg,
+              completedAt: errorAt,
+            })
+            .where(eq(messages.id, botMsgId))
+            .run();
 
-        this.db
-          .update(rooms)
-          .set({ updatedAt: errorAt })
-          .where(eq(rooms.id, opts.room.id))
-          .run();
+          this.db
+            .update(rooms)
+            .set({ updatedAt: errorAt })
+            .where(eq(rooms.id, opts.room.id))
+            .run();
+        } catch {
+          // Ignore if SQLite connection was already closed during shutdown/teardown
+        }
 
         this.streamHub.publish(runId, {
           type: 'run.error',
@@ -1027,6 +1106,8 @@ export class MessageDispatcher {
       } finally {
         try {
           this.finishTask(botMsgId);
+        } catch {
+          // Ignore if SQLite connection was already closed during shutdown/teardown
         } finally {
           this.releaseLiveRun(live);
           this.userCanceledRunIds.delete(runId);
@@ -1034,7 +1115,7 @@ export class MessageDispatcher {
           this.canceledQueuedRuns.delete(runId);
         }
       }
-    });
+    }).catch(() => {});
 
     return {
       runId,
@@ -1181,9 +1262,16 @@ export class MessageDispatcher {
     const supplied = Buffer.from(token);
     const caller = this.trackedRuns.get(runId);
     if (!caller || expected.length !== supplied.length || !crypto.timingSafeEqual(expected, supplied)) {
-      throw new Error('Invalid or expired task credential');
+      throw Object.assign(new Error('Invalid or expired task credential'), { statusCode: 403 });
     }
     return caller;
+  }
+
+  verifyRunCaller(
+    runId: string,
+    token: string
+  ): { roomId: string; botId: string; messageId: string } {
+    return this.taskCaller(runId, token);
   }
 
   private taskReceipt(roomId: string, content: string, delegation: MessageDelegation): Message {
@@ -1244,6 +1332,7 @@ export class MessageDispatcher {
       threadId?: string | null;
       project?: string | null;
       newThread?: boolean;
+      knowledgeRefs?: string[];
     },
     sourceRoomId: string
   ) {
@@ -1259,6 +1348,15 @@ export class MessageDispatcher {
       }
       return existing;
     }
+    const attachedKnowledgeBlock =
+      input.knowledgeRefs && input.knowledgeRefs.length > 0
+        ? resolveDelegatedKnowledgeBlock({
+            db: this.db,
+            callerBotId: caller.botId,
+            callerRoomId: caller.roomId,
+            refs: input.knowledgeRefs,
+          })
+        : '';
     const source = this.resolveDelegationSource(caller.botId)!;
     const target = this.resolveDelegationSource(input.targetBotId)!;
     const sourceMessage = this.db.select().from(messages).where(eq(messages.id, caller.messageId)).get()!;
@@ -1306,7 +1404,10 @@ export class MessageDispatcher {
     const handoffLead = reusing
       ? `[Delegated task ${id} from ${source.name}. Continue this existing project thread. Do not start a new project. Apply this follow-up to the work already in this thread. Write a short plan in text before any tool. Your final response is reported automatically to the source chat. Do not send a second delegation to report back.]`
       : `[Delegated task ${id} from ${source.name}. This is a new project thread. Work from the supplied brief. Write a short plan in text before any tool. Your final response is reported automatically to the source chat. Do not send a second delegation to report back.]`;
-    const run = this.scheduleBotRun({ room, bot: target, promptText: `${handoffLead}\n${input.prompt.trim()}`,
+    const handoffBody = attachedKnowledgeBlock
+      ? `${input.prompt.trim()}\n\n${attachedKnowledgeBlock}`
+      : input.prompt.trim();
+    const run = this.scheduleBotRun({ room, bot: target, promptText: `${handoffLead}\n${handoffBody}`,
       recentMessages: reusing ? this.getRecentRoomMessages(targetRoomId) : [],
       botLookup: new Map([[target.id, target], [source.id, source]]),
       triggeredByBot: source, relayHop: hop, createdAtIso: new Date(Date.now() + 1).toISOString() });

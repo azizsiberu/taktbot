@@ -150,6 +150,7 @@ export const messages = sqliteTable('messages', {
   delegationTaskJson: text('delegation_task_json'),
   contentMd: text('content_md').notNull().default(''),
   attachmentsJson: text('attachments_json').notNull().default('[]'),
+  memoryMutationsJson: text('memory_mutations_json').notNull().default('[]'),
   thoughts: text('thoughts'),
   tracesJson: text('traces_json').notNull().default('[]'),
   segmentsJson: text('segments_json').notNull().default('[]'),
@@ -182,6 +183,26 @@ export const backgroundJobs = sqliteTable('background_jobs', {
   reportMessageId: text('report_message_id'),
 });
 
+export const memoryEntries = sqliteTable('memory_entries', {
+  id: text('id').primaryKey(),
+  slug: text('slug').notNull(),
+  scope: text('scope').notNull().default('global'), // 'global' | 'room' | 'bot'
+  scopeKey: text('scope_key').notNull(), // 'global' | 'room:<id>' | 'bot:<id>'
+  roomId: text('room_id').references(() => rooms.id, { onDelete: 'cascade' }),
+  botId: text('bot_id').references(() => bots.id, { onDelete: 'cascade' }),
+  title: text('title').notNull(),
+  summary: text('summary').notNull().default(''),
+  contentMd: text('content_md').notNull(),
+  tagsJson: text('tags_json').notNull().default('[]'),
+  pinned: integer('pinned', { mode: 'boolean' }).notNull().default(false),
+  sourceMessageId: text('source_message_id'),
+  createdByType: text('created_by_type').notNull().default('user'), // 'user' | 'bot'
+  createdByBotId: text('created_by_bot_id').references(() => bots.id, { onDelete: 'set null' }),
+  updatedByBotId: text('updated_by_bot_id').references(() => bots.id, { onDelete: 'set null' }),
+  createdAt: text('created_at').notNull(),
+  updatedAt: text('updated_at').notNull(),
+});
+
 export type UserRow = typeof users.$inferSelect;
 export type BotRow = typeof bots.$inferSelect;
 export type RoomRow = typeof rooms.$inferSelect;
@@ -192,3 +213,4 @@ export type SecretRow = typeof secrets.$inferSelect;
 export type RoomAttachmentRow = typeof roomAttachments.$inferSelect;
 export type RoutineRow = typeof routines.$inferSelect;
 export type BackgroundJobRow = typeof backgroundJobs.$inferSelect;
+export type MemoryEntryRow = typeof memoryEntries.$inferSelect;

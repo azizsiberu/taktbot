@@ -84,7 +84,7 @@ export function BrandingModal({ branding, onClose, onUpdated }: BrandingModalPro
     setError(null);
 
     if (file.size > 2 * 1024 * 1024) {
-      setError('Ukuran favicon maksimal 2 MB');
+      setError('Maximum favicon size is 2 MB');
       e.target.value = '';
       return;
     }
@@ -161,7 +161,7 @@ export function BrandingModal({ branding, onClose, onUpdated }: BrandingModalPro
       onUpdated(latest);
       onClose();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Gagal menyimpan branding');
+      setError(err instanceof Error ? err.message : 'Failed to save branding');
     } finally {
       setSaving(false);
     }
@@ -211,7 +211,7 @@ export function BrandingModal({ branding, onClose, onUpdated }: BrandingModalPro
                 Workspace Branding
               </h2>
               <p className="text-[12px] text-[#8A8A8A]">
-                Custom nama aplikasi, tab browser, dan favicon workspace
+                Customize app name, browser tab title, and workspace favicon
               </p>
             </div>
           </div>
@@ -263,7 +263,7 @@ export function BrandingModal({ branding, onClose, onUpdated }: BrandingModalPro
           {/* App Name */}
           <div>
             <label className="mb-1.5 block font-mono-tabular text-[11px] uppercase tracking-[0.06em] text-[#8A8A8A]">
-              Nama Aplikasi
+              Application Name
             </label>
             <input
               type="text"
@@ -279,7 +279,7 @@ export function BrandingModal({ branding, onClose, onUpdated }: BrandingModalPro
           <div>
             <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
               <label className="font-mono-tabular text-[11px] uppercase tracking-[0.06em] text-[#8A8A8A]">
-                Favicon &amp; Logo (12 Preset + Upload)
+                Favicon &amp; Logo (12 Presets + Upload)
               </label>
               <div className="flex items-center gap-2">
                 <input
@@ -295,7 +295,7 @@ export function BrandingModal({ branding, onClose, onUpdated }: BrandingModalPro
                   className="inline-flex items-center gap-1.5 rounded-[8px] border border-[rgba(255,255,255,0.12)] bg-[#1C1C1C] px-2.5 py-1.5 text-[12px] font-medium text-[#E8E8E8] transition-colors hover:bg-[#262626]"
                 >
                   <Upload className="h-3.5 w-3.5 text-[#7CC8FF]" strokeWidth={1.7} />
-                  <span>Upload Gambar</span>
+                  <span>Upload Image</span>
                 </button>
               </div>
             </div>
@@ -399,7 +399,7 @@ export function BrandingModal({ branding, onClose, onUpdated }: BrandingModalPro
               })}
             </div>
             <p className="mt-2 text-[11px] text-[#7A7A7A]">
-              Format upload: PNG, SVG, ICO, WebP, atau JPG (maks. 2 MB).
+              Supported formats: PNG, SVG, ICO, WebP, or JPG (max. 2 MB).
             </p>
           </div>
 
@@ -429,7 +429,7 @@ export function BrandingModal({ branding, onClose, onUpdated }: BrandingModalPro
               disabled={saving}
               className="rounded-[8px] border border-[rgba(255,255,255,0.12)] bg-[#1C1C1C] px-3.5 py-2 text-[13px] font-medium text-[#D6D6D6] transition-colors hover:bg-[#262626] disabled:opacity-40"
             >
-              Batal
+              Cancel
             </button>
             <button
               type="button"
@@ -437,7 +437,7 @@ export function BrandingModal({ branding, onClose, onUpdated }: BrandingModalPro
               disabled={saving}
               className="rounded-[8px] bg-[#4285F4] px-4 py-2 text-[13px] font-medium text-white transition-colors hover:bg-[#5390F5] disabled:opacity-40"
             >
-              {saving ? 'Menyimpan…' : 'Simpan'}
+              {saving ? 'Saving…' : 'Save'}
             </button>
           </div>
         </div>

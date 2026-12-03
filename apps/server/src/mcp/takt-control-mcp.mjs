@@ -22,6 +22,7 @@ const TOOLS = [
       project: { type: 'string', description: 'Stable project name. Follow-up work for the same project must reuse this name so the existing thread is continued.' },
       threadId: { type: 'string', description: 'Existing thread id from takt_list_bot_threads. Pass it to continue that thread.' },
       newThread: { type: 'boolean', description: 'Set true only when the user explicitly wants a new project thread. Otherwise omit it and the latest matching project thread is reused.' },
+      knowledgeRefs: { type: 'array', items: { type: 'string' }, description: 'Optional list of Knowledge Base entry slugs or IDs from Global or this Room to attach directly to the task brief.' },
     }, required: ['bot', 'prompt', 'requestKey'] },
   },
   {
@@ -476,6 +477,7 @@ async function executeTool(name, args = {}) {
           ...(typeof args.project === 'string' && args.project.trim() ? { project: args.project } : {}),
           ...(typeof args.threadId === 'string' && args.threadId.trim() ? { threadId: args.threadId } : {}),
           ...(args.newThread === true ? { newThread: true } : {}),
+          ...(Array.isArray(args.knowledgeRefs) && args.knowledgeRefs.length > 0 ? { knowledgeRefs: args.knowledgeRefs } : {}),
         }),
       });
     }

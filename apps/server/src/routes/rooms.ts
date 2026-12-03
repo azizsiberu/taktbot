@@ -560,6 +560,9 @@ export function createRoomsRoutes(deps: {
         threadId: typeof body.threadId === 'string' ? body.threadId : null,
         project: typeof body.project === 'string' ? body.project : null,
         newThread: body.newThread === true,
+        knowledgeRefs: Array.isArray(body.knowledgeRefs)
+          ? body.knowledgeRefs.filter((item: unknown): item is string => typeof item === 'string')
+          : undefined,
       }, c.req.param('id'));
       return c.json({ task }, 201);
     } catch (err) {

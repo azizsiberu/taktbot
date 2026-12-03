@@ -298,6 +298,95 @@ export interface MessageAttachment {
   url: string;
 }
 
+export type MemoryScope = 'global' | 'room' | 'bot';
+
+export const MEMORY_PROMPT_BUDGET_CHARS = 3000;
+export const MEMORY_PINNED_INLINE_LIMIT_CHARS = 600;
+
+export interface MemoryEntry {
+  id: string;
+  slug: string;
+  title: string;
+  summary: string;
+  contentMd: string;
+  scope: MemoryScope;
+  roomId: string | null;
+  botId: string | null;
+  tags: string[];
+  pinned: boolean;
+  sourceMessageId: string | null;
+  createdByType: 'user' | 'bot';
+  createdByBotId: string | null;
+  updatedByBotId: string | null;
+  charCount: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface MemorySearchResult {
+  entry: MemoryEntry;
+  snippet: string;
+  score: number;
+}
+
+export interface MemoryMutationReceipt {
+  action: 'created' | 'updated' | 'deleted';
+  entryId: string;
+  slug: string;
+  title: string;
+  scope: MemoryScope;
+  roomId: string | null;
+  botId: string | null;
+  pinned: boolean;
+  timestamp: string;
+}
+
+export interface UpsertMemoryInput {
+  slug?: string;
+  title: string;
+  summary?: string;
+  contentMd: string;
+  scope?: MemoryScope;
+  roomId?: string | null;
+  botId?: string | null;
+  tags?: string[];
+  pinned?: boolean;
+  sourceMessageId?: string | null;
+}
+
+export interface UpdateMemoryInput {
+  slug?: string;
+  title?: string;
+  summary?: string;
+  contentMd?: string;
+  scope?: MemoryScope;
+  roomId?: string | null;
+  botId?: string | null;
+  tags?: string[];
+  pinned?: boolean;
+}
+
+export interface ImportMemoryUrlInput {
+  url: string;
+  title?: string;
+  slug?: string;
+  scope?: MemoryScope;
+  roomId?: string | null;
+  botId?: string | null;
+  tags?: string[];
+  pinned?: boolean;
+}
+
+export interface MemoryContextPreview {
+  effectiveRoomId: string | null;
+  botId: string | null;
+  budgetChars: number;
+  usedChars: number;
+  pinnedEntries: MemoryEntry[];
+  unpinnedCount: number;
+  totalCount: number;
+}
+
 /** Inter-bot handoff marker. Absent/null on ordinary user and bot messages. */
 export type DelegationKind = 'to' | 'from' | 'task' | 'report' | 'sent';
 
@@ -362,6 +451,7 @@ export interface Message {
   delegation?: MessageDelegation | null;
   contentMd: string;
   attachments?: MessageAttachment[];
+  memoryMutations?: MemoryMutationReceipt[];
   thoughts: string | null;
   traces: ToolTraceItem[];
   segments: MessageSegment[];

@@ -18,7 +18,12 @@ import type {
   CreateRoomInput,
   CreateRoutineInput,
   HealthResponse,
+  ImportMemoryUrlInput,
   McpServerConfig,
+  MemoryContextPreview,
+  MemoryEntry,
+  MemoryScope,
+  MemorySearchResult,
   Message,
   MessageAttachment,
   ModelsResponse,
@@ -33,8 +38,10 @@ import type {
   UpdateAgyConnectionInput,
   UpdateAppBrandingInput,
   UpdateBotInput,
+  UpdateMemoryInput,
   UpdateRoomInput,
   UpdateRoutineInput,
+  UpsertMemoryInput,
   UpsertSecretInput,
   UpsertSkillInput,
   UsageResponse,
@@ -531,6 +538,85 @@ export const api = {
     }),
 
   exportRoomUrl: (roomId: string) => `/api/rooms/${encodeURIComponent(roomId)}/export`,
+
+  getMemories: (params?: {
+    q?: string;
+    scope?: MemoryScope;
+    roomId?: string | null;
+    botId?: string | null;
+    tag?: string;
+    pinned?: boolean;
+    limit?: number;
+  }) => {
+    const qs = new URLSearchParams();
+    if (params?.q?.trim()) qs.set('q', params.q.trim());
+    if (params?.scope) qs.set('scope', params.scope);
+    if (params?.roomId) qs.set('roomId', params.roomId);
+    if (params?.botId) qs.set('botId', params.botId);
+    if (params?.tag?.trim()) qs.set('tag', params.tag.trim());
+    if (params?.pinned) qs.set('pinned', '1');
+    if (params?.limit) qs.set('limit', String(params.limit));
+    const query = qs.toString();
+    return request<{ entries: MemoryEntry[]; results: MemorySearchResult[] }>(
+      `/api/memories${query ? `?${query}` : ''}`
+    );
+  },
+
+  getMemoryContext: (roomId?: string | null, botId?: string | null) => {
+    const qs = new URLSearchParams();
+    if (roomId) qs.set('roomId', roomId);
+    if (botId) qs.set('botId', botId);
+    const query = qs.toString();
+    return request<{ context: MemoryContextPreview }>(
+      `/api/memories/context${query ? `?${query}` : ''}`
+    );
+  },
+
+  getMemoryEntry: (idOrSlug: string) =>
+    request<{ entry: MemoryEntry }>(`/api/memories/${encodeURIComponent(idOrSlug)}`),
+
+  upsertMemory: (input: UpsertMemoryInput) =>
+    request<{ entry: MemoryEntry; action: 'created' | 'updated' }>('/api/memories', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    }),
+
+  importMemoryUrl: (input: ImportMemoryUrlInput) =>
+    request<{ entry: MemoryEntry; action: 'created' | 'updated' }>('/api/memories/import-url', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    }),
+
+  updateMemory: (id: string, patch: UpdateMemoryInput) =>
+    request<{ entry: MemoryEntry }>(`/api/memories/${encodeURIComponent(id)}`, {
+      method: 'PATCH',
+      body: JSON.stringify(patch),
+    }),
+
+  deleteMemory: (id: string, scope?: MemoryScope) =>
+    request<{ deleted: boolean; entry: MemoryEntry }>(
+      `/api/memories/${encodeURIComponent(id)}${scope ? `?scope=${encodeURIComponent(scope)}` : ''}`,
+      { method: 'DELETE' }
+    ),
+
+  exportMemoriesUrl: (params?: {
+    id?: string;
+    scope?: MemoryScope;
+    roomId?: string | null;
+    botId?: string | null;
+    q?: string;
+    tag?: string;
+  }) => {
+    const qs = new URLSearchParams();
+    if (params?.id) qs.set('id', params.id);
+    if (params?.scope) qs.set('scope', params.scope);
+    if (params?.roomId) qs.set('roomId', params.roomId);
+    if (params?.botId) qs.set('botId', params.botId);
+    if (params?.q?.trim()) qs.set('q', params.q.trim());
+    if (params?.tag?.trim()) qs.set('tag', params.tag.trim());
+    const query = qs.toString();
+    return `/api/memories/export${query ? `?${query}` : ''}`;
+  },
 };
 
 const SSE_EVENT_TYPES: TaktSseEvent['type'][] = [
@@ -551,8 +637,10 @@ const SSE_EVENT_TYPES: TaktSseEvent['type'][] = [
 
 const GLOBAL_SSE_EVENT_TYPES: TaktSseEvent['type'][] = [
   'message.created',
+  'message.updated',
   'run.queued',
   'run.init',
+  'tool.start',
   'run.done',
   'run.error',
   'secret.request.created',
