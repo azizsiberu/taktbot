@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { ChevronRight, AlertCircle, Check, Loader2, Terminal } from 'lucide-react';
+import { ChevronRight, AlertCircle, CheckCircle2, Loader2, Terminal } from 'lucide-react';
 import type { ToolTraceItem } from '@takt/shared';
 import { formatDuration } from '../lib/format';
 import { describeToolTraceActivity } from '../lib/live-activity';
@@ -21,33 +21,28 @@ export function ExecutionTrace({ traces, thoughts, isStreaming }: ExecutionTrace
 
   const runningTrace = traces.find((t) => t.state === 'running');
   const totalToolDuration = traces.reduce((acc, t) => acc + (t.durationSeconds ?? 0), 0);
-  const uniqueNames = Array.from(new Set(traces.map((t) => t.toolName)));
   const hasError = traces.some((t) => t.state === 'error');
 
   const summaryLabel = runningTrace
     ? `${describeToolTraceActivity(runningTrace)}…`
-    : traces.length === 1
-      ? `Executed 1 tool (${uniqueNames[0]})`
-      : `Executed ${traces.length} tools (${uniqueNames.slice(0, 3).join(', ')}${
-          uniqueNames.length > 3 ? ` +${uniqueNames.length - 3}` : ''
-        })`;
+    : `Execution Trace · ${traces.length} ${traces.length === 1 ? 'tool call' : 'tool calls'}`;
 
   return (
-    <div className="mb-3 flex flex-col gap-1.5">
+    <div className="mb-1 flex flex-col gap-1.5">
       {thoughts && (
         <div>
           <button
             type="button"
             onClick={() => setShowThoughts((v) => !v)}
-            className="group flex items-center gap-1.5 text-left font-mono-tabular text-[12px] text-[#7A7A7A] transition-colors hover:text-[#D4D4D4]"
+            className="group flex items-center gap-1.5 text-left font-mono-tabular text-[12px] text-[var(--text-muted)] transition-colors hover:text-[var(--text-primary)]"
           >
             <ChevronRight
               className={`h-3.5 w-3.5 transition-transform duration-150 ${showThoughts ? 'rotate-90' : ''}`}
-              strokeWidth={1.5}
+              strokeWidth={1.6}
             />
             <span>Reasoning trace</span>
             {isStreaming && !traces.length && (
-              <span className="h-1.5 w-1.5 rounded-full bg-[#0099FF] animate-takt-pulse" />
+              <span className="h-1.5 w-1.5 rounded-full bg-[var(--accent-primary)] animate-takt-pulse" />
             )}
           </button>
           <AnimatePresence initial={false}>
@@ -59,7 +54,7 @@ export function ExecutionTrace({ traces, thoughts, isStreaming }: ExecutionTrace
                 transition={{ type: 'spring', stiffness: 450, damping: 36 }}
                 className="overflow-hidden"
               >
-                <div className="mt-1.5 rounded-[6px] border border-[rgba(255,255,255,0.08)] bg-[#101010] px-3 py-2 font-mono-tabular text-[12px] leading-[1.55] text-[#8E8E8E]">
+                <div className="mt-1.5 rounded-[10px] border border-[var(--border-hairline)] bg-[var(--bg-panel)] px-3 py-2 font-mono-tabular text-[12px] leading-[1.55] text-[var(--text-secondary)]">
                   {thoughts}
                 </div>
               </motion.div>
@@ -69,33 +64,45 @@ export function ExecutionTrace({ traces, thoughts, isStreaming }: ExecutionTrace
       )}
 
       {traces.length > 0 && (
-        <div>
+        <div className="overflow-hidden rounded-[12px] border border-[var(--border-hairline)] bg-[var(--bg-panel)]">
           <button
             type="button"
             onClick={() => setExpanded((v) => !v)}
-            className="flex w-full items-center gap-2 rounded-[6px] border border-[rgba(255,255,255,0.08)] bg-[#111111] px-2.5 py-1.5 text-left transition-colors hover:border-[rgba(255,255,255,0.16)] hover:bg-[#151515]"
+            className="flex w-full items-center gap-2 px-3.5 py-2.5 text-left transition-colors hover:bg-[var(--bg-hover)]"
           >
             <ChevronRight
-              className={`h-3.5 w-3.5 shrink-0 text-[#7A7A7A] transition-transform duration-150 ${
+              className={`h-3.5 w-3.5 shrink-0 text-[var(--text-muted)] transition-transform duration-150 ${
                 expanded ? 'rotate-90' : ''
               }`}
-              strokeWidth={1.5}
+              strokeWidth={1.8}
             />
             {runningTrace ? (
-              <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-[#0099FF]" strokeWidth={1.75} />
+              <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-[var(--accent-primary)]" strokeWidth={2} />
             ) : hasError ? (
-              <AlertCircle className="h-3.5 w-3.5 shrink-0 text-[#D9534F]" strokeWidth={1.5} />
+              <AlertCircle className="h-3.5 w-3.5 shrink-0 text-[var(--accent-danger)]" strokeWidth={1.8} />
             ) : (
-              <Terminal className="h-3.5 w-3.5 shrink-0 text-[#7A7A7A]" strokeWidth={1.5} />
+              <Terminal className="h-3.5 w-3.5 shrink-0 text-[var(--text-secondary)]" strokeWidth={1.7} />
             )}
-            <span className="truncate font-mono-tabular text-[12px] text-[#C8C8C8]">
+            <span className="truncate text-[12.5px] font-semibold text-[var(--text-primary)]">
               {summaryLabel}
             </span>
-            {totalToolDuration > 0 && !runningTrace && (
-              <span className="ml-auto shrink-0 font-mono-tabular text-[11px] text-[#666666]">
-                {formatDuration(totalToolDuration)}
-              </span>
-            )}
+            <span
+              className={`ml-auto shrink-0 rounded-full px-2 py-0.5 font-mono-tabular text-[10.5px] font-medium ${
+                runningTrace
+                  ? 'bg-[var(--accent-primary-soft)] text-[var(--accent-primary)]'
+                  : hasError
+                    ? 'bg-[var(--accent-danger-soft)] text-[var(--accent-danger)]'
+                    : 'bg-[var(--accent-success-soft)] text-[var(--accent-success)]'
+              }`}
+            >
+              {runningTrace
+                ? 'Running'
+                : totalToolDuration > 0
+                  ? `${formatDuration(totalToolDuration)} · ${hasError ? 'Error' : 'Completed'}`
+                  : hasError
+                    ? 'Error'
+                    : 'Completed'}
+            </span>
           </button>
 
           <AnimatePresence initial={false}>
@@ -107,41 +114,43 @@ export function ExecutionTrace({ traces, thoughts, isStreaming }: ExecutionTrace
                 transition={{ type: 'spring', stiffness: 450, damping: 36 }}
                 className="overflow-hidden"
               >
-                <div className="mt-1.5 divide-y divide-[rgba(255,255,255,0.06)] rounded-[6px] border border-[rgba(255,255,255,0.08)] bg-[#0E0E0E]">
+                <div className="divide-y divide-[var(--border-hairline)] border-t border-[var(--border-hairline)] bg-[var(--bg-canvas)]/60">
                   {traces.map((trace) => (
-                    <div key={trace.id} className="p-3 font-mono-tabular text-[12px]">
+                    <div key={trace.id} className="px-3.5 py-2.5 font-mono-tabular text-[12px]">
                       <div className="flex items-center justify-between gap-2">
-                        <div className="flex items-center gap-2">
+                        <div className="flex min-w-0 items-center gap-2">
                           {trace.state === 'running' ? (
-                            <Loader2 className="h-3 w-3 animate-spin text-[#0099FF]" strokeWidth={1.75} />
+                            <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-[var(--accent-primary)]" strokeWidth={2} />
                           ) : trace.state === 'error' ? (
-                            <AlertCircle className="h-3 w-3 text-[#D9534F]" strokeWidth={1.5} />
+                            <AlertCircle className="h-3.5 w-3.5 shrink-0 text-[var(--accent-danger)]" strokeWidth={1.8} />
                           ) : (
-                            <Check className="h-3 w-3 text-[#5FA777]" strokeWidth={1.75} />
+                            <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-[var(--accent-success)]" strokeWidth={1.8} />
                           )}
-                          <span className="font-medium text-[#EAEAEA]">{trace.toolName}</span>
+                          <span className="truncate font-semibold text-[var(--accent-success)]">
+                            {trace.toolName}
+                          </span>
                         </div>
                         {trace.durationSeconds !== undefined && (
-                          <span className="text-[11px] text-[#666666]">
+                          <span className="shrink-0 text-[11px] text-[var(--text-muted)]">
                             {formatDuration(trace.durationSeconds)}
                           </span>
                         )}
                       </div>
 
                       {trace.parameters && Object.keys(trace.parameters).length > 0 && (
-                        <pre className="mt-2 overflow-x-auto rounded bg-[#141414] px-2.5 py-2 text-[11.5px] leading-[1.5] text-[#9A9A9A]">
+                        <pre className="mt-2 overflow-x-auto rounded-[8px] border border-[var(--border-hairline)] bg-[var(--bg-elevated)] px-2.5 py-2 text-[11.5px] leading-[1.5] text-[var(--text-secondary)]">
                           {JSON.stringify(trace.parameters, null, 2)}
                         </pre>
                       )}
 
                       {trace.output && (
-                        <pre className="mt-2 max-h-48 overflow-auto rounded border border-[rgba(255,255,255,0.06)] bg-[#0A0A0A] px-2.5 py-2 text-[11.5px] leading-[1.5] text-[#CCCCCC]">
+                        <pre className="mt-2 max-h-48 overflow-auto rounded-[8px] border border-[var(--border-hairline)] bg-[var(--bg-code)] px-2.5 py-2 text-[11.5px] leading-[1.5] text-[var(--text-primary)]">
                           {trace.output}
                         </pre>
                       )}
 
                       {trace.error?.message && (
-                        <div className="mt-2 rounded border border-[rgba(217,83,79,0.28)] bg-[rgba(217,83,79,0.08)] px-2.5 py-1.5 text-[11.5px] text-[#E68A87]">
+                        <div className="mt-2 rounded-[8px] border border-[var(--accent-danger)]/30 bg-[var(--accent-danger-soft)] px-2.5 py-1.5 text-[11.5px] text-[var(--accent-danger)]">
                           {trace.error.message}
                         </div>
                       )}

@@ -98,7 +98,7 @@ export function BotModal({ bot, models, onClose, onCreate, onUpdate, onDelete }:
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-[var(--overlay-backdrop)] p-4"
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
@@ -108,14 +108,14 @@ export function BotModal({ bot, models, onClose, onCreate, onUpdate, onDelete }:
         animate={{ opacity: 1, scale: 1, y: 0 }}
         exit={{ opacity: 0, scale: 0.97, y: 6 }}
         transition={{ type: 'spring', stiffness: 450, damping: 36 }}
-        className="max-h-[90dvh] w-full max-w-[520px] overflow-y-auto rounded-[10px] border border-[rgba(255,255,255,0.14)] bg-[#121212] shadow-2xl"
+        className="max-h-[90dvh] w-full max-w-[520px] overflow-y-auto rounded-[10px] border border-[var(--border-hairline)] bg-[var(--bg-panel)] shadow-2xl"
       >
-        <div className="flex items-center justify-between border-b border-[rgba(255,255,255,0.08)] px-5 py-3.5">
+        <div className="flex items-center justify-between border-b border-[var(--border-hairline)] px-5 py-3.5">
           <div>
-            <h2 className="font-display text-[16px] font-semibold text-[#F4F4F4]">
+            <h2 className="font-display text-[16px] font-semibold text-[var(--text-primary)]">
               {isEdit ? `Edit ${bot?.handle}` : 'New Bot Workspace'}
             </h2>
-            <p className="mt-0.5 text-[12px] text-[#7A7A7A]">
+            <p className="mt-0.5 text-[12px] text-[var(--text-muted)]">
               {isEdit
                 ? 'Updates persona rules in .agents/rules/persona.md and CLI flags.'
                 : 'Auto-scaffolds an isolated bot directory under bots/<handle>.'}
@@ -124,7 +124,7 @@ export function BotModal({ bot, models, onClose, onCreate, onUpdate, onDelete }:
           <button
             type="button"
             onClick={onClose}
-            className="rounded p-1 text-[#7A7A7A] transition-colors hover:bg-[#1C1C1C] hover:text-[#F4F4F4]"
+            className="rounded p-1 text-[var(--text-muted)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
           >
             <X className="h-4 w-4" strokeWidth={1.5} />
           </button>
@@ -133,7 +133,7 @@ export function BotModal({ bot, models, onClose, onCreate, onUpdate, onDelete }:
         <form onSubmit={handleSubmit} className="space-y-4 p-5">
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="mb-1 block font-mono-tabular text-[11px] uppercase tracking-[0.06em] text-[#7A7A7A]">
+              <label className="mb-1 block font-mono-tabular text-[11px] uppercase tracking-[0.06em] text-[var(--text-muted)]">
                 Handle
               </label>
               <input
@@ -142,11 +142,11 @@ export function BotModal({ bot, models, onClose, onCreate, onUpdate, onDelete }:
                 disabled={isEdit}
                 onChange={(e) => setHandle(e.target.value)}
                 placeholder="@architect"
-                className="w-full rounded-[6px] border border-[rgba(255,255,255,0.1)] bg-[#0C0C0C] px-3 py-2 font-mono-tabular text-[13px] text-[#F4F4F4] placeholder-[#4E4E4E] focus:border-[rgba(255,255,255,0.26)] focus:outline-none disabled:opacity-50"
+                className="w-full rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-input)] px-3 py-2 font-mono-tabular text-[13px] text-[var(--text-primary)] placeholder-[#4E4E4E] focus:border-[var(--border-strong)] focus:outline-none disabled:opacity-50"
               />
             </div>
             <div>
-              <label className="mb-1 block font-mono-tabular text-[11px] uppercase tracking-[0.06em] text-[#7A7A7A]">
+              <label className="mb-1 block font-mono-tabular text-[11px] uppercase tracking-[0.06em] text-[var(--text-muted)]">
                 Display Name
               </label>
               <input
@@ -154,13 +154,13 @@ export function BotModal({ bot, models, onClose, onCreate, onUpdate, onDelete }:
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 placeholder="Architect"
-                className="w-full rounded-[6px] border border-[rgba(255,255,255,0.1)] bg-[#0C0C0C] px-3 py-2 text-[13px] text-[#F4F4F4] placeholder-[#4E4E4E] focus:border-[rgba(255,255,255,0.26)] focus:outline-none"
+                className="w-full rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-input)] px-3 py-2 text-[13px] text-[var(--text-primary)] placeholder-[#4E4E4E] focus:border-[var(--border-strong)] focus:outline-none"
               />
             </div>
           </div>
 
           <div>
-            <label className="mb-1 block font-mono-tabular text-[11px] uppercase tracking-[0.06em] text-[#7A7A7A]">
+            <label className="mb-1 block font-mono-tabular text-[11px] uppercase tracking-[0.06em] text-[var(--text-muted)]">
               Tagline
             </label>
             <input
@@ -168,12 +168,12 @@ export function BotModal({ bot, models, onClose, onCreate, onUpdate, onDelete }:
               value={tagline}
               onChange={(e) => setTagline(e.target.value)}
               placeholder="Systems design, schemas, and API boundaries"
-              className="w-full rounded-[6px] border border-[rgba(255,255,255,0.1)] bg-[#0C0C0C] px-3 py-2 text-[13px] text-[#F4F4F4] placeholder-[#4E4E4E] focus:border-[rgba(255,255,255,0.26)] focus:outline-none"
+              className="w-full rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-input)] px-3 py-2 text-[13px] text-[var(--text-primary)] placeholder-[#4E4E4E] focus:border-[var(--border-strong)] focus:outline-none"
             />
           </div>
 
           <div>
-            <label className="mb-1.5 block font-mono-tabular text-[11px] uppercase tracking-[0.06em] text-[#7A7A7A]">
+            <label className="mb-1.5 block font-mono-tabular text-[11px] uppercase tracking-[0.06em] text-[var(--text-muted)]">
               Identity Dot
             </label>
             <div className="flex items-center gap-2">
@@ -185,8 +185,8 @@ export function BotModal({ bot, models, onClose, onCreate, onUpdate, onDelete }:
                   onClick={() => setColor(swatch.hex)}
                   className={`flex h-7 w-7 items-center justify-center rounded-[5px] border transition-colors ${
                     color === swatch.hex
-                      ? 'border-[#F4F4F4] bg-[#1E1E1E]'
-                      : 'border-[rgba(255,255,255,0.08)] bg-[#141414] hover:border-[rgba(255,255,255,0.2)]'
+                      ? 'border-[#F4F4F4] bg-[var(--bg-hover)]'
+                      : 'border-[var(--border-hairline)] bg-[var(--bg-elevated)] hover:border-[var(--border-strong)]'
                   }`}
                 >
                   <span
@@ -200,13 +200,13 @@ export function BotModal({ bot, models, onClose, onCreate, onUpdate, onDelete }:
 
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="mb-1 block font-mono-tabular text-[11px] uppercase tracking-[0.06em] text-[#7A7A7A]">
+              <label className="mb-1 block font-mono-tabular text-[11px] uppercase tracking-[0.06em] text-[var(--text-muted)]">
                 Model Override
               </label>
               <select
                 value={model}
                 onChange={(e) => setModel(e.target.value)}
-                className="w-full rounded-[6px] border border-[rgba(255,255,255,0.1)] bg-[#0C0C0C] px-3 py-2 font-mono-tabular text-[12.5px] text-[#E8E8E8] focus:border-[rgba(255,255,255,0.26)] focus:outline-none"
+                className="w-full rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-input)] px-3 py-2 font-mono-tabular text-[12.5px] text-[var(--text-primary)] focus:border-[var(--border-strong)] focus:outline-none"
               >
                 <option value="">Default (CLI setting)</option>
                 {groupedModels.map(([group, opts]) => (
@@ -224,13 +224,13 @@ export function BotModal({ bot, models, onClose, onCreate, onUpdate, onDelete }:
               </select>
             </div>
             <div>
-              <label className="mb-1 block font-mono-tabular text-[11px] uppercase tracking-[0.06em] text-[#7A7A7A]">
+              <label className="mb-1 block font-mono-tabular text-[11px] uppercase tracking-[0.06em] text-[var(--text-muted)]">
                 Permission Policy
               </label>
               <select
                 value={permissionMode}
                 onChange={(e) => setPermissionMode(e.target.value as PermissionMode)}
-                className="w-full rounded-[6px] border border-[rgba(255,255,255,0.1)] bg-[#0C0C0C] px-3 py-2 font-mono-tabular text-[12.5px] text-[#E8E8E8] focus:border-[rgba(255,255,255,0.26)] focus:outline-none"
+                className="w-full rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-input)] px-3 py-2 font-mono-tabular text-[12.5px] text-[var(--text-primary)] focus:border-[var(--border-strong)] focus:outline-none"
               >
                 <option value="read-only">read-only</option>
                 <option value="workspace">workspace</option>
@@ -241,7 +241,7 @@ export function BotModal({ bot, models, onClose, onCreate, onUpdate, onDelete }:
           </div>
 
           <div>
-            <label className="mb-1 block font-mono-tabular text-[11px] uppercase tracking-[0.06em] text-[#7A7A7A]">
+            <label className="mb-1 block font-mono-tabular text-[11px] uppercase tracking-[0.06em] text-[var(--text-muted)]">
               Custom agy Agent (Optional)
             </label>
             <input
@@ -249,12 +249,12 @@ export function BotModal({ bot, models, onClose, onCreate, onUpdate, onDelete }:
               value={agentName}
               onChange={(e) => setAgentName(e.target.value)}
               placeholder="Passed as --agent <name>"
-              className="w-full rounded-[6px] border border-[rgba(255,255,255,0.1)] bg-[#0C0C0C] px-3 py-2 font-mono-tabular text-[12.5px] text-[#F4F4F4] placeholder-[#4E4E4E] focus:border-[rgba(255,255,255,0.26)] focus:outline-none"
+              className="w-full rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-input)] px-3 py-2 font-mono-tabular text-[12.5px] text-[var(--text-primary)] placeholder-[#4E4E4E] focus:border-[var(--border-strong)] focus:outline-none"
             />
           </div>
 
           <div>
-            <label className="mb-1 block font-mono-tabular text-[11px] uppercase tracking-[0.06em] text-[#7A7A7A]">
+            <label className="mb-1 block font-mono-tabular text-[11px] uppercase tracking-[0.06em] text-[var(--text-muted)]">
               Persona Rules (.agents/rules/persona.md)
             </label>
             <textarea
@@ -262,7 +262,7 @@ export function BotModal({ bot, models, onClose, onCreate, onUpdate, onDelete }:
               value={systemRules}
               onChange={(e) => setSystemRules(e.target.value)}
               placeholder="Define tone, constraints, and domain expertise for this bot…"
-              className="w-full resize-none rounded-[6px] border border-[rgba(255,255,255,0.1)] bg-[#0C0C0C] px-3 py-2 text-[13px] leading-[1.5] text-[#F4F4F4] placeholder-[#4E4E4E] focus:border-[rgba(255,255,255,0.26)] focus:outline-none"
+              className="w-full resize-none rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-input)] px-3 py-2 text-[13px] leading-[1.5] text-[var(--text-primary)] placeholder-[#4E4E4E] focus:border-[var(--border-strong)] focus:outline-none"
             />
           </div>
 
@@ -291,7 +291,7 @@ export function BotModal({ bot, models, onClose, onCreate, onUpdate, onDelete }:
               <button
                 type="button"
                 onClick={onClose}
-                className="rounded-[6px] border border-[rgba(255,255,255,0.1)] px-3.5 py-1.5 text-[13px] text-[#A8A8A8] transition-colors hover:bg-[#1B1B1B] hover:text-[#F4F4F4]"
+                className="rounded-[6px] border border-[var(--border-hairline)] px-3.5 py-1.5 text-[13px] text-[#A8A8A8] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
               >
                 Cancel
               </button>

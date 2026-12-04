@@ -25,7 +25,7 @@ import {
 import { buildPluginAuthRuntimeHint, getPluginRuntimeEnv } from './plugin-connections.js';
 import { listSecrets, resolveSecretsForBot } from './secrets.js';
 import { inspectBotWorkspace } from './workspace.js';
-import { continuationPrompt, steerPromptAddition, steerVisibleNote } from './live-steer.js';
+import { continuationPrompt, steerPromptAddition } from './live-steer.js';
 import { isDeferredActionPromise } from './reply-first.js';
 import {
   selectDelegationThread,
@@ -242,10 +242,17 @@ export class MessageDispatcher {
     }
 
     // Recover reports interrupted by a restart, including tasks whose result was
-    // persisted just before the process stopped.
-    const unfinishedTasks = this.db.select().from(tasks).all().filter((task) => !task.reportMessageId);
-    for (const task of unfinishedTasks) {
-      if (task.messageId) this.finishTask(task.messageId);
+    // persisted just before the process stopped. Skip scanning all tasks on room-scoped
+    // GETs unless this room actually had stale messages reconciled.
+    if (!roomId || reconciled > 0) {
+      const unfinishedTasks = this.db
+        .select()
+        .from(tasks)
+        .all()
+        .filter((task) => !task.reportMessageId && (!roomId || task.sourceRoomId === roomId || task.targetRoomId === roomId));
+      for (const task of unfinishedTasks) {
+        if (task.messageId) this.finishTask(task.messageId);
+      }
     }
     return reconciled;
   }
@@ -650,16 +657,16 @@ export class MessageDispatcher {
 
   /**
    * Deliver a user follow-up into the run that is already queued or executing.
-   * Does not create another bot bubble, so the chat cannot sit on "Queued…"
-   * until the current process exits.
+   * Bumps the live bot bubble's timestamp past the follow-up message so the
+   * conversation stays in natural chronological order without a template note.
    */
-  private injectUserSteer(sessionKey: string, text: string): boolean {
+  private injectUserSteer(sessionKey: string, text: string, afterIso: string): boolean {
     const live = this.liveRunForSession(sessionKey);
     if (!live || this.userCanceledRunIds.has(live.runId)) return false;
     const clean = text.trim();
     if (!clean) return false;
 
-    this.appendLiveNote(live, steerVisibleNote(clean));
+    this.bumpLiveMessageAfter(live, afterIso);
     if (!live.started) {
       live.prompt += steerPromptAddition(clean);
       return true;
@@ -669,36 +676,23 @@ export class MessageDispatcher {
     return true;
   }
 
-  private appendLiveNote(live: LiveRun, note: string): void {
-    live.notes.push(note);
+  private bumpLiveMessageAfter(live: LiveRun, afterIso: string): void {
     const row = this.db.select().from(messages).where(eq(messages.id, live.messageId)).get();
     if (!row) return;
-    const current = mapMessageRow(row);
-    const contentMd = current.contentMd.trim() ? `${current.contentMd.trim()}\n\n${note}` : note;
-    const segments = [
-      ...current.segments,
-      {
-        id: `text_steer_${live.notes.length}`,
-        kind: 'text' as const,
-        stepIndex: 50_000 + live.notes.length,
-        contentMd: note,
-      },
-    ];
+    if (row.createdAt >= afterIso) return;
     this.db
       .update(messages)
-      .set({ contentMd, segmentsJson: JSON.stringify(segments) })
+      .set({ createdAt: afterIso })
       .where(eq(messages.id, live.messageId))
       .run();
 
-    const now = new Date().toISOString();
-    this.streamHub.publish(live.runId, {
-      type: 'message.delta',
-      runId: live.runId,
+    const updated = this.db.select().from(messages).where(eq(messages.id, live.messageId)).get();
+    if (!updated) return;
+    this.streamHub.publishRoom(live.roomId, {
+      type: 'message.updated',
       roomId: live.roomId,
-      messageId: live.messageId,
-      stepIndex: 50_000 + live.notes.length,
-      delta: `${note}\n\n`,
-      timestamp: now,
+      message: mapMessageRow(updated),
+      timestamp: afterIso,
     });
   }
 
@@ -1794,7 +1788,12 @@ export class MessageDispatcher {
             : '');
         // A handoff needs its own marked bubble. Only a plain user follow-up
         // joins the run that is already queued or executing.
-        if (!delegationSource && steerText && this.injectUserSteer(sessionKey, steerText)) {
+        const botCreatedAtIso = new Date(now.getTime() + idx + 1).toISOString();
+        if (
+          !delegationSource &&
+          steerText &&
+          this.injectUserSteer(sessionKey, steerText, botCreatedAtIso)
+        ) {
           return null;
         }
         return this.scheduleBotRun({
@@ -1815,7 +1814,7 @@ export class MessageDispatcher {
                 targetBotIds: [delegationSource.id],
               }
             : null,
-          createdAtIso: new Date(now.getTime() + idx + 1).toISOString(),
+          createdAtIso: botCreatedAtIso,
         });
       })
       .filter((run): run is NonNullable<typeof run> => run !== null);

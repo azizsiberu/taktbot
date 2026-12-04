@@ -4,12 +4,12 @@ import {
   Check,
   ChevronDown,
   Eraser,
-  History,
   Menu,
   MessageSquarePlus,
+  PanelRight,
   Pencil,
   Pin,
-  SlidersHorizontal,
+  Plus,
   Trash2,
   X,
 } from 'lucide-react';
@@ -76,18 +76,15 @@ export function CanvasHeader({
         ? defaultBot?.name ?? room.title
         : room?.title ?? 'Takt';
 
-  const subtitle =
-    room?.parentRoomId
-      ? room.title
-      : room?.type === 'group'
-        ? `${room.participantBotIds.length} bot`
-        : defaultBot?.handle ?? '';
-
   const runningRoomIds = new Set(activeRuns.map((r) => r.roomId));
+  const isCurrentRunning = Boolean(room && runningRoomIds.has(room.id));
   const totalOtherUnread = threadRooms.reduce(
     (acc, r) => (r.id === room?.id ? acc : acc + (r.unreadCount ?? 0)),
     0
   );
+
+  const threadLabel = room?.parentRoomId ? room.title : 'Main';
+  const threadCountLabel = `${threadRooms.length} ${threadRooms.length === 1 ? 'thread' : 'threads'}`;
 
   const startRename = (target: Room) => {
     setEditingId(target.id);
@@ -102,295 +99,300 @@ export function CanvasHeader({
   };
 
   return (
-    <header className="relative flex h-14 shrink-0 items-center justify-between px-3 sm:px-5">
-      {/* Left: Mobile Menu Button */}
-      <div className="flex w-10 items-center sm:w-36">
+    <header className="relative flex h-[60px] shrink-0 items-center justify-between gap-2 border-b border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-3 sm:px-5">
+      {/* Left: Mobile Menu + Active Bot / Room Identity + Thread Switcher */}
+      <div className="relative flex min-w-0 flex-1 items-center gap-2.5">
         <button
           type="button"
           onClick={onOpenMobileMenu}
           aria-label="Open navigation menu"
-          className="flex h-9 w-9 items-center justify-center rounded-full bg-[#181818] text-[#D4D4D4] transition-colors hover:bg-[#222222] hover:text-[#F4F4F4] md:hidden"
+          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-[var(--border-hairline)] bg-[var(--bg-elevated)] text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] md:hidden"
         >
-          <Menu className="h-4 w-4" strokeWidth={1.6} />
+          <Menu className="h-4 w-4" strokeWidth={1.7} />
         </button>
-      </div>
 
-      {/* Center: Floating Pill + History Dropdown */}
-      {room && (
-        <div className="relative flex items-center gap-1.5">
-          <button
-            type="button"
-            onClick={onToggleInspector}
-            title="Open bot & session settings (Cmd/Ctrl + I)"
-            className="flex max-w-[200px] items-center gap-2 rounded-full border border-[rgba(255,255,255,0.1)] bg-[#161616] py-1 pr-3.5 pl-1.5 shadow-lg transition-colors hover:border-[rgba(255,255,255,0.2)] hover:bg-[#1C1C1C] sm:max-w-[300px]"
-          >
-            <BotAvatar
-              id={isGroup ? room.parentRoomId || room.id : defaultBot?.id ?? room.id}
-              name={defaultBot?.name ?? room.title}
-              color={defaultBot?.color ?? '#5B8DEF'}
-              isChief={isChiefChat}
-              isGroup={isGroup}
-              size={26}
-            />
-            <span className="truncate text-[13.5px] font-semibold text-[#F4F4F4]">
-              {displayTitle}
-            </span>
-            {subtitle && (
-              <span className="hidden max-w-[140px] shrink-0 truncate font-mono-tabular text-[11px] text-[#7A7A7A] sm:inline">
-                · {subtitle}
-              </span>
-            )}
-          </button>
-
-          {/* Thread History Dropdown Trigger */}
-          <button
-            type="button"
-            onClick={() => setHistoryOpen((v) => !v)}
-            title={`Conversation history (${threadRooms.length})`}
-            aria-label="Conversation history"
-            className={`relative flex h-8 items-center gap-1 rounded-full border px-2.5 text-[11.5px] transition-colors ${
-              historyOpen
-                ? 'border-[rgba(255,255,255,0.22)] bg-[#222222] text-[#F4F4F4]'
-                : 'border-[rgba(255,255,255,0.08)] bg-[#161616] text-[#A0A0A0] hover:border-[rgba(255,255,255,0.16)] hover:text-[#F4F4F4]'
-            }`}
-          >
-            <History className="h-3.5 w-3.5" strokeWidth={1.6} />
-            {threadRooms.length > 1 && (
-              <span className="font-mono-tabular text-[10.5px]">{threadRooms.length}</span>
-            )}
-            <ChevronDown
-              className={`h-3 w-3 transition-transform ${historyOpen ? 'rotate-180' : ''}`}
-              strokeWidth={1.7}
-            />
-            {totalOtherUnread > 0 && (
-              <span className="absolute -top-1 -right-1 h-2.5 w-2.5 rounded-full bg-[#0099FF] ring-2 ring-[#0A0A0A]" />
-            )}
-          </button>
-
-          {/* Thread History Popover */}
-          {historyOpen && (
-            <>
-              <div className="fixed inset-0 z-20" onClick={() => setHistoryOpen(false)} />
-              <div className="absolute top-full left-1/2 z-30 mt-2 w-80 max-w-[calc(100vw-24px)] -translate-x-1/2 overflow-hidden rounded-[14px] border border-[rgba(255,255,255,0.12)] bg-[#171717] p-1.5 shadow-2xl">
-                <div className="flex items-center justify-between gap-2 px-2.5 py-1.5">
-                  <span className="text-[11px] font-medium text-[#8A8A8A]">
-                    Conversations ({threadRooms.length})
-                  </span>
-                  <div className="flex items-center gap-1.5">
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setConfirmClearId((prev) => (prev === room.id ? null : room.id))
-                      }
-                      title="Bersihkan isi chat & reset memori agy di thread ini"
-                      className={`inline-flex items-center gap-1 whitespace-nowrap rounded-full px-2.5 py-1 text-[11.5px] font-medium transition-colors ${
-                        confirmClearId === room.id
-                          ? 'bg-[rgba(217,83,79,0.22)] text-[#FF9B98]'
-                          : 'bg-[rgba(255,255,255,0.06)] text-[#BDBDBD] hover:bg-[rgba(217,83,79,0.18)] hover:text-[#E68A87]'
-                      }`}
-                    >
-                      <Eraser className="h-3.5 w-3.5" strokeWidth={1.7} />
-                      <span>Clear</span>
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setHistoryOpen(false);
-                        onNewConversation(room);
-                      }}
-                      className="inline-flex items-center gap-1 whitespace-nowrap rounded-full bg-[rgba(0,153,255,0.14)] px-2.5 py-1 text-[11.5px] font-medium text-[#7CC8FF] transition-colors hover:bg-[rgba(0,153,255,0.24)]"
-                    >
-                      <MessageSquarePlus className="h-3.5 w-3.5" strokeWidth={1.7} />
-                      <span>New</span>
-                    </button>
-                  </div>
-                </div>
-
-                {confirmClearId === room.id && (
-                  <div className="mx-1.5 mb-2 rounded-[10px] border border-[rgba(217,83,79,0.35)] bg-[rgba(217,83,79,0.1)] p-2.5">
-                    <p className="text-[12px] leading-[1.4] text-[#F2C6C5]">
-                      Bersihkan semua pesan &amp; reset memori bot di thread ini?
-                    </p>
-                    <div className="mt-2.5 flex items-center justify-end gap-2">
-                      <button
-                        type="button"
-                        disabled={clearing}
-                        onClick={() => setConfirmClearId(null)}
-                        className="rounded-[8px] border border-[rgba(255,255,255,0.12)] bg-[#1E1E1E] px-3 py-1.5 text-[12px] font-medium text-[#D4D4D4] transition-colors hover:bg-[#2A2A2A] disabled:opacity-50"
-                      >
-                        Batal
-                      </button>
-                      <button
-                        type="button"
-                        disabled={clearing}
-                        onClick={async () => {
-                          setClearing(true);
-                          try {
-                            await onClearConversation(room.id);
-                            setConfirmClearId(null);
-                            setHistoryOpen(false);
-                          } finally {
-                            setClearing(false);
-                          }
-                        }}
-                        className="rounded-[8px] bg-[#D9534F] px-3 py-1.5 text-[12px] font-semibold text-white transition-colors hover:bg-[#E06662] disabled:opacity-50"
-                      >
-                        {clearing ? 'Clearing…' : 'Ya, Bersihkan'}
-                      </button>
-                    </div>
-                  </div>
-                )}
-
-                <div className="max-h-[280px] space-y-0.5 overflow-y-auto">
-                  {threadRooms.map((t) => {
-                    const isActive = t.id === room.id;
-                    const isRunning = runningRoomIds.has(t.id);
-                    const unread = isActive ? 0 : t.unreadCount ?? 0;
-                    const isMain = t.isMainThread ?? !t.parentRoomId;
-                    const label = t.parentRoomId ? t.title : 'Original';
-
-                    if (editingId === t.id) {
-                      return (
-                        <form
-                          key={t.id}
-                          onSubmit={(e) => {
-                            e.preventDefault();
-                            void commitRename(t.id);
-                          }}
-                          className="flex items-center gap-1 rounded-[9px] bg-[#222222] px-2 py-1"
-                        >
-                          <input
-                            type="text"
-                            value={draftTitle}
-                            onChange={(e) => setDraftTitle(e.target.value)}
-                            autoFocus
-                            onKeyDown={(e) => {
-                              if (e.key === 'Escape') setEditingId(null);
-                            }}
-                            className="min-w-0 flex-1 bg-transparent text-[12.5px] text-[#F4F4F4] focus:outline-none"
-                          />
-                          <button
-                            type="submit"
-                            className="rounded p-1 text-[#8BE0A4] hover:bg-[#2E2E2E]"
-                            aria-label="Save"
-                          >
-                            <Check className="h-3.5 w-3.5" />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setEditingId(null)}
-                            className="rounded p-1 text-[#8E8E8E] hover:bg-[#2E2E2E]"
-                            aria-label="Cancel"
-                          >
-                            <X className="h-3.5 w-3.5" />
-                          </button>
-                        </form>
-                      );
-                    }
-
-                    return (
-                      <div
-                        key={t.id}
-                        className={`group flex items-center gap-1.5 rounded-[9px] px-2.5 py-1.5 transition-colors ${
-                          isActive ? 'bg-[#252525]' : 'hover:bg-[#1F1F1F]'
-                        }`}
-                      >
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setHistoryOpen(false);
-                            onSelectRoom(t.id);
-                          }}
-                          className="min-w-0 flex-1 text-left"
-                        >
-                          <div className="flex items-center gap-1.5">
-                            <span
-                              className={`truncate text-[12.5px] ${
-                                isActive || unread > 0
-                                  ? 'font-semibold text-[#F4F4F4]'
-                                  : 'font-medium text-[#CCCCCC]'
-                              }`}
-                            >
-                              {label}
-                            </span>
-                            {isMain && (
-                              <span className="shrink-0 rounded-full border border-[rgba(66,133,244,0.35)] bg-[rgba(66,133,244,0.14)] px-1.5 py-0.5 font-mono-tabular text-[9px] font-semibold uppercase tracking-[0.04em] leading-none text-[#7CC8FF]">
-                                Main
-                              </span>
-                            )}
-                            {isRunning && (
-                              <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-[#0099FF] animate-takt-pulse" />
-                            )}
-                            {unread > 0 && (
-                              <span className="rounded-full bg-[#0099FF] px-1.5 py-0.5 font-mono-tabular text-[9.5px] font-semibold leading-none text-white">
-                                {unread}
-                              </span>
-                            )}
-                          </div>
-                          {t.lastMessagePreview && (
-                            <p className="mt-0.5 truncate text-[11px] text-[#7A7A7A]">
-                              {t.lastMessagePreview}
-                            </p>
-                          )}
-                        </button>
-
-                        <div className="flex shrink-0 items-center gap-0.5 opacity-0 transition-opacity group-hover:opacity-100">
-                          {!isMain && (
-                            <button
-                              type="button"
-                              onClick={() => void onSetMainConversation(t.id)}
-                              title="Jadikan thread Main"
-                              className="rounded p-1 text-[#8A8A8A] hover:bg-[#2D2D2D] hover:text-[#7CC8FF]"
-                            >
-                              <Pin className="h-3 w-3" strokeWidth={1.7} />
-                            </button>
-                          )}
-                          {t.parentRoomId && (
-                            <>
-                              <button
-                                type="button"
-                                onClick={() => startRename(t)}
-                                title="Rename"
-                                className="rounded p-1 text-[#8A8A8A] hover:bg-[#2D2D2D] hover:text-[#F4F4F4]"
-                              >
-                                <Pencil className="h-3 w-3" strokeWidth={1.6} />
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => void onDeleteConversation(t.id)}
-                                title="Delete conversation"
-                                className="rounded p-1 text-[#8A8A8A] hover:bg-[#2D2D2D] hover:text-[#E68A87]"
-                              >
-                                <Trash2 className="h-3 w-3" strokeWidth={1.6} />
-                              </button>
-                            </>
-                          )}
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
-            </>
-          )}
-        </div>
-      )}
-
-      {/* Right: New Conversation + Relay toggle (groups) + Inspector */}
-      <div className="flex w-auto items-center justify-end gap-1.5 sm:w-36">
         {room && (
-          <button
-            type="button"
-            onClick={() => onNewConversation(room)}
-            title="New conversation (Cmd/Ctrl + Shift + O)"
-            aria-label="New conversation"
-            className="flex h-8 w-8 items-center justify-center rounded-full border border-[rgba(255,255,255,0.08)] bg-[#161616] text-[#A0A0A0] transition-colors hover:border-[rgba(255,255,255,0.18)] hover:bg-[#1E1E1E] hover:text-[#F4F4F4]"
-          >
-            <MessageSquarePlus className="h-3.5 w-3.5" strokeWidth={1.6} />
-          </button>
+          <div className="flex min-w-0 items-center gap-3">
+            <button
+              type="button"
+              onClick={onToggleInspector}
+              title="Open bot & session info (Cmd/Ctrl + I)"
+              className="shrink-0 rounded-full transition-opacity hover:opacity-90"
+            >
+              <BotAvatar
+                id={isGroup ? room.parentRoomId || room.id : defaultBot?.id ?? room.id}
+                name={defaultBot?.name ?? room.title}
+                color={defaultBot?.color ?? '#0099FF'}
+                isChief={isChiefChat}
+                isGroup={isGroup}
+                size={34}
+              />
+            </button>
+
+            <div className="min-w-0">
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={onToggleInspector}
+                  className="truncate font-display text-[16px] font-bold tracking-[-0.02em] text-[var(--text-primary)] hover:underline"
+                >
+                  {isGroup && !displayTitle.startsWith('#') ? `# ${displayTitle}` : displayTitle}
+                </button>
+              </div>
+
+              <div className="flex items-center gap-1.5 text-[11.5px] text-[var(--text-secondary)]">
+                <span
+                  className={`h-1.5 w-1.5 shrink-0 rounded-full ${
+                    isCurrentRunning
+                      ? 'bg-[var(--accent-primary)] animate-takt-pulse'
+                      : 'bg-[var(--accent-success)]'
+                  }`}
+                />
+                <span className={isCurrentRunning ? 'text-[var(--accent-primary)] font-medium' : ''}>
+                  {isCurrentRunning
+                    ? 'Running…'
+                    : isGroup
+                      ? `${room.participantBotIds.length} bots`
+                      : defaultBot?.handle || 'Ready'}
+                </span>
+                <span className="text-[var(--text-muted)]">·</span>
+
+                <button
+                  type="button"
+                  onClick={() => setHistoryOpen((v) => !v)}
+                  title={`Switch conversation thread (${threadCountLabel})`}
+                  aria-label="Conversation history"
+                  className="relative inline-flex max-w-[180px] items-center gap-1 rounded-md px-1 py-0.5 text-[11.5px] font-medium text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
+                >
+                  <span className="truncate">{threadLabel}</span>
+                  <span className="hidden text-[var(--text-muted)] sm:inline">· {threadCountLabel}</span>
+                  <ChevronDown
+                    className={`h-3 w-3 shrink-0 transition-transform ${historyOpen ? 'rotate-180' : ''}`}
+                    strokeWidth={1.8}
+                  />
+                  {totalOtherUnread > 0 && (
+                    <span className="h-2 w-2 shrink-0 rounded-full bg-[var(--accent-primary)]" />
+                  )}
+                </button>
+              </div>
+            </div>
+          </div>
         )}
 
+        {/* Thread History Popover */}
+        {room && historyOpen && (
+          <>
+            <div className="fixed inset-0 z-20" onClick={() => setHistoryOpen(false)} />
+            <div
+              className="absolute top-full left-0 z-30 mt-2 w-80 max-w-[calc(100vw-24px)] overflow-hidden rounded-[14px] border border-[var(--border-strong)] bg-[var(--bg-panel)] p-1.5"
+              style={{ boxShadow: 'var(--shadow-modal)' }}
+            >
+              <div className="flex items-center justify-between gap-2 px-2.5 py-1.5">
+                <span className="font-mono-tabular text-[11px] font-medium text-[var(--text-secondary)]">
+                  Threads ({threadRooms.length})
+                </span>
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setConfirmClearId((prev) => (prev === room.id ? null : room.id))
+                    }
+                    title="Clear messages and reset session memory in this thread"
+                    className={`inline-flex items-center gap-1 whitespace-nowrap rounded-full px-2.5 py-1 text-[11.5px] font-medium transition-colors ${
+                      confirmClearId === room.id
+                        ? 'bg-[var(--accent-danger-soft)] text-[var(--accent-danger)]'
+                        : 'bg-[var(--bg-elevated)] text-[var(--text-secondary)] hover:bg-[var(--accent-danger-soft)] hover:text-[var(--accent-danger)]'
+                    }`}
+                  >
+                    <Eraser className="h-3 w-3" strokeWidth={1.7} />
+                    <span>Clear</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setHistoryOpen(false);
+                      onNewConversation(room);
+                    }}
+                    className="inline-flex items-center gap-1 whitespace-nowrap rounded-full bg-[var(--accent-primary-soft)] px-2.5 py-1 text-[11.5px] font-medium text-[var(--accent-primary)] transition-colors hover:opacity-90"
+                  >
+                    <MessageSquarePlus className="h-3 w-3" strokeWidth={1.7} />
+                    <span>New</span>
+                  </button>
+                </div>
+              </div>
+
+              {confirmClearId === room.id && (
+                <div className="mx-1.5 mb-2 rounded-[10px] border border-[var(--accent-danger)]/35 bg-[var(--accent-danger-soft)] p-2.5">
+                  <p className="text-[12px] leading-[1.4] text-[var(--text-primary)]">
+                    Clear all messages and reset bot session memory in this thread?
+                  </p>
+                  <div className="mt-2.5 flex items-center justify-end gap-2">
+                    <button
+                      type="button"
+                      disabled={clearing}
+                      onClick={() => setConfirmClearId(null)}
+                      className="rounded-[8px] border border-[var(--border-strong)] bg-[var(--bg-panel)] px-3 py-1.5 text-[12px] font-medium text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-hover)] disabled:opacity-50"
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      type="button"
+                      disabled={clearing}
+                      onClick={async () => {
+                        setClearing(true);
+                        try {
+                          await onClearConversation(room.id);
+                          setConfirmClearId(null);
+                          setHistoryOpen(false);
+                        } finally {
+                          setClearing(false);
+                        }
+                      }}
+                      className="rounded-[8px] bg-[var(--accent-danger)] px-3 py-1.5 text-[12px] font-semibold text-white transition-opacity hover:opacity-90 disabled:opacity-50"
+                    >
+                      {clearing ? 'Clearing…' : 'Clear Thread'}
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              <div className="max-h-[280px] space-y-0.5 overflow-y-auto">
+                {threadRooms.map((t) => {
+                  const isActive = t.id === room.id;
+                  const isRunning = runningRoomIds.has(t.id);
+                  const unread = isActive ? 0 : t.unreadCount ?? 0;
+                  const isMain = t.isMainThread ?? !t.parentRoomId;
+                  const label = t.parentRoomId ? t.title : 'Original';
+
+                  if (editingId === t.id) {
+                    return (
+                      <form
+                        key={t.id}
+                        onSubmit={(e) => {
+                          e.preventDefault();
+                          void commitRename(t.id);
+                        }}
+                        className="flex items-center gap-1 rounded-[9px] bg-[var(--bg-elevated)] px-2 py-1"
+                      >
+                        <input
+                          type="text"
+                          value={draftTitle}
+                          onChange={(e) => setDraftTitle(e.target.value)}
+                          autoFocus
+                          onKeyDown={(e) => {
+                            if (e.key === 'Escape') setEditingId(null);
+                          }}
+                          className="min-w-0 flex-1 bg-transparent text-[12.5px] text-[var(--text-primary)] focus:outline-none"
+                        />
+                        <button
+                          type="submit"
+                          className="rounded p-1 text-[var(--accent-success)] hover:bg-[var(--bg-hover)]"
+                          aria-label="Save"
+                        >
+                          <Check className="h-3.5 w-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setEditingId(null)}
+                          className="rounded p-1 text-[var(--text-muted)] hover:bg-[var(--bg-hover)]"
+                          aria-label="Cancel"
+                        >
+                          <X className="h-3.5 w-3.5" />
+                        </button>
+                      </form>
+                    );
+                  }
+
+                  return (
+                    <div
+                      key={t.id}
+                      className={`group flex items-center gap-1.5 rounded-[9px] px-2.5 py-1.5 transition-colors ${
+                        isActive ? 'bg-[var(--bg-active)]' : 'hover:bg-[var(--bg-hover)]'
+                      }`}
+                    >
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setHistoryOpen(false);
+                          onSelectRoom(t.id);
+                        }}
+                        className="min-w-0 flex-1 text-left"
+                      >
+                        <div className="flex items-center gap-1.5">
+                          <span
+                            className={`truncate text-[12.5px] ${
+                              isActive || unread > 0
+                                ? 'font-semibold text-[var(--text-primary)]'
+                                : 'font-medium text-[var(--text-secondary)]'
+                            }`}
+                          >
+                            {label}
+                          </span>
+                          {isMain && (
+                            <span className="shrink-0 rounded-full border border-[var(--accent-primary-border)] bg-[var(--accent-primary-soft)] px-1.5 py-0.5 font-mono-tabular text-[9px] font-semibold uppercase tracking-[0.04em] leading-none text-[var(--accent-primary)]">
+                              Main
+                            </span>
+                          )}
+                          {isRunning && (
+                            <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-[var(--accent-primary)] animate-takt-pulse" />
+                          )}
+                          {unread > 0 && (
+                            <span className="rounded-full bg-[var(--accent-primary)] px-1.5 py-0.5 font-mono-tabular text-[9.5px] font-semibold leading-none text-white">
+                              {unread}
+                            </span>
+                          )}
+                        </div>
+                        {t.lastMessagePreview && (
+                          <p className="mt-0.5 truncate text-[11px] text-[var(--text-muted)]">
+                            {t.lastMessagePreview}
+                          </p>
+                        )}
+                      </button>
+
+                      <div className="flex shrink-0 items-center gap-0.5 opacity-0 transition-opacity group-hover:opacity-100">
+                        {!isMain && (
+                          <button
+                            type="button"
+                            onClick={() => void onSetMainConversation(t.id)}
+                            title="Set as Main thread"
+                            className="rounded p-1 text-[var(--text-muted)] hover:bg-[var(--bg-elevated)] hover:text-[var(--accent-primary)]"
+                          >
+                            <Pin className="h-3 w-3" strokeWidth={1.7} />
+                          </button>
+                        )}
+                        {t.parentRoomId && (
+                          <>
+                            <button
+                              type="button"
+                              onClick={() => startRename(t)}
+                              title="Rename"
+                              className="rounded p-1 text-[var(--text-muted)] hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)]"
+                            >
+                              <Pencil className="h-3 w-3" strokeWidth={1.6} />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => void onDeleteConversation(t.id)}
+                              title="Delete conversation"
+                              className="rounded p-1 text-[var(--text-muted)] hover:bg-[var(--bg-elevated)] hover:text-[var(--accent-danger)]"
+                            >
+                              <Trash2 className="h-3 w-3" strokeWidth={1.6} />
+                            </button>
+                          </>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          </>
+        )}
+      </div>
+
+      {/* Right: Auto-Relay (groups) + New Thread Pill + Inspector Toggle */}
+      <div className="flex shrink-0 items-center gap-2">
         {room && room.type === 'group' && (
           <button
             type="button"
@@ -400,29 +402,48 @@ export function CanvasHeader({
                 ? 'Bot auto-relay enabled (click to disable)'
                 : 'Bot auto-relay disabled (click to enable)'
             }
-            className={`inline-flex h-8 items-center gap-1 rounded-full border px-2.5 font-mono-tabular text-[11px] transition-colors ${
+            className={`inline-flex h-[34px] items-center gap-1.5 rounded-full border px-3 font-mono-tabular text-[11.5px] font-medium transition-colors ${
               room.autoRelay
-                ? 'border-[rgba(0,153,255,0.3)] bg-[rgba(0,153,255,0.1)] text-[#7CC8FF] hover:bg-[rgba(0,153,255,0.16)]'
-                : 'border-[rgba(255,255,255,0.08)] bg-[#161616] text-[#7A7A7A] hover:text-[#CCCCCC]'
+                ? 'border-[var(--accent-primary-border)] bg-[var(--accent-primary-soft)] text-[var(--accent-primary)]'
+                : 'border-[var(--border-hairline)] bg-[var(--bg-elevated)] text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]'
             }`}
           >
-            <ArrowRightLeft className="h-3 w-3" strokeWidth={1.6} />
-            <span className="hidden sm:inline">{room.autoRelay ? 'Auto' : 'Off'}</span>
+            <ArrowRightLeft className="h-3.5 w-3.5" strokeWidth={1.7} />
+            <span className="hidden sm:inline">
+              {room.autoRelay ? 'Auto-Relay · ON' : 'Auto-Relay · OFF'}
+            </span>
+          </button>
+        )}
+
+        {room && (
+          <button
+            type="button"
+            onClick={() => onNewConversation(room)}
+            title="New thread (Cmd/Ctrl + Shift + O)"
+            aria-label="New thread"
+            className="inline-flex h-[34px] items-center gap-1.5 rounded-full border border-[var(--border-hairline)] bg-[var(--bg-elevated)] px-3 text-[12.5px] font-medium text-[var(--text-primary)] transition-colors hover:border-[var(--border-strong)] hover:bg-[var(--bg-hover)]"
+          >
+            <Plus className="h-3.5 w-3.5 text-[var(--text-secondary)]" strokeWidth={2} />
+            <span className="hidden sm:inline">New Thread</span>
+            <kbd className="hidden rounded bg-[var(--bg-panel)] px-1.5 py-0.5 font-mono-tabular text-[10px] text-[var(--text-muted)] lg:inline">
+              ⌘N
+            </kbd>
           </button>
         )}
 
         <button
           type="button"
           onClick={onToggleInspector}
-          title="Bot & Session Settings (Cmd/Ctrl + I)"
+          title="Bot & Session Info (Cmd/Ctrl + I)"
           aria-label="Toggle Inspector"
-          className={`flex h-8 w-8 items-center justify-center rounded-full border transition-colors ${
+          className={`inline-flex h-[34px] items-center gap-1.5 rounded-full border px-3 text-[12px] font-medium transition-colors ${
             inspectorOpen
-              ? 'border-[rgba(255,255,255,0.2)] bg-[#222222] text-[#F4F4F4]'
-              : 'border-[rgba(255,255,255,0.08)] bg-[#161616] text-[#8E8E8E] hover:border-[rgba(255,255,255,0.16)] hover:text-[#F4F4F4]'
+              ? 'border-[var(--accent-primary-border)] bg-[var(--accent-primary-soft)] text-[var(--accent-primary)]'
+              : 'border-[var(--border-hairline)] bg-[var(--bg-elevated)] text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]'
           }`}
         >
-          <SlidersHorizontal className="h-3.5 w-3.5" strokeWidth={1.6} />
+          <PanelRight className="h-3.5 w-3.5" strokeWidth={1.7} />
+          <kbd className="hidden font-mono-tabular text-[10px] opacity-80 lg:inline">⌘I</kbd>
         </button>
       </div>
     </header>

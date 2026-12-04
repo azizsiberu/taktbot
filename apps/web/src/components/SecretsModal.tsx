@@ -103,7 +103,7 @@ export function SecretsModal({ bots, onClose }: SecretsModalProps) {
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-[var(--overlay-backdrop)] p-4"
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
@@ -113,20 +113,20 @@ export function SecretsModal({ bots, onClose }: SecretsModalProps) {
         animate={{ opacity: 1, scale: 1, y: 0 }}
         exit={{ opacity: 0, scale: 0.97, y: 6 }}
         transition={{ type: 'spring', stiffness: 450, damping: 36 }}
-        className="max-h-[90dvh] w-full max-w-[520px] overflow-y-auto rounded-[10px] border border-[rgba(255,255,255,0.14)] bg-[#121212] shadow-2xl"
+        className="max-h-[90dvh] w-full max-w-[520px] overflow-y-auto rounded-[10px] border border-[var(--border-hairline)] bg-[var(--bg-panel)] shadow-2xl"
       >
-        <div className="flex items-start justify-between gap-4 border-b border-[rgba(255,255,255,0.08)] px-5 py-4">
+        <div className="flex items-start justify-between gap-4 border-b border-[var(--border-hairline)] px-5 py-4">
           <div className="min-w-0 flex-1">
-            <h2 className="font-display text-[16px] font-semibold text-[#F4F4F4]">Secret Vault</h2>
-            <p className="mt-1 text-[12px] leading-[1.45] text-[#848484]">
-              Stored encrypted outside workspaces and injected into bot runs. Bots can also request keys inline via <span className="font-mono-tabular text-[#BDBDBD]">takt_request_secret</span>.
+            <h2 className="font-display text-[16px] font-semibold text-[var(--text-primary)]">Secret Vault</h2>
+            <p className="mt-1 text-[12px] leading-[1.45] text-[var(--text-secondary)]">
+              Stored encrypted outside workspaces and injected into bot runs. Bots can also request keys inline via <span className="font-mono-tabular text-[var(--text-secondary)]">takt_request_secret</span>.
             </p>
           </div>
           <button
             type="button"
             onClick={onClose}
             aria-label="Close"
-            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[#7A7A7A] transition-colors hover:bg-[#1E1E1E] hover:text-[#F4F4F4]"
+            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[var(--text-muted)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
           >
             <X className="h-4 w-4" strokeWidth={1.6} />
           </button>
@@ -134,11 +134,11 @@ export function SecretsModal({ bots, onClose }: SecretsModalProps) {
 
         <div className="space-y-4 p-5">
           {secrets.length === 0 ? (
-            <p className="rounded-[6px] border border-[rgba(255,255,255,0.06)] bg-[#0C0C0C] px-3 py-2.5 text-[12.5px] text-[#7A7A7A]">
-              No secrets saved yet. Example: <span className="font-mono-tabular text-[#C8C8C8]">OPENAI_API_KEY</span>
+            <p className="rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-input)] px-3 py-2.5 text-[12.5px] text-[var(--text-muted)]">
+              No secrets saved yet. Example: <span className="font-mono-tabular text-[var(--text-secondary)]">OPENAI_API_KEY</span>
             </p>
           ) : (
-            <div className="divide-y divide-[rgba(255,255,255,0.06)] rounded-[6px] border border-[rgba(255,255,255,0.08)] bg-[#0D0D0D]">
+            <div className="divide-y divide-[var(--border-hairline)] rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-input)]">
               {secrets.map((secret) => (
                 <div key={secret.id} className="flex items-center gap-3 px-3.5 py-2.5">
                   <button
@@ -146,20 +146,20 @@ export function SecretsModal({ bots, onClose }: SecretsModalProps) {
                     onClick={() => loadIntoForm(secret)}
                     className="min-w-0 flex-1 text-left"
                   >
-                    <div className="truncate font-mono-tabular text-[12.5px] text-[#F4F4F4]">
+                    <div className="truncate font-mono-tabular text-[12.5px] text-[var(--text-primary)]">
                       {secret.name}{' '}
-                      <span className="text-[#7A7A7A]">
+                      <span className="text-[var(--text-muted)]">
                         {secret.hint === '••••' ? '••••' : `••••${secret.hint}`}
                       </span>
                     </div>
-                    <p className="mt-0.5 truncate text-[11.5px] text-[#8A8A8A]">{scopeLabel(secret)}</p>
+                    <p className="mt-0.5 truncate text-[11.5px] text-[var(--text-secondary)]">{scopeLabel(secret)}</p>
                   </button>
                   <button
                     type="button"
                     disabled={busy}
                     onClick={() => void handleDelete(secret.id)}
                     title="Delete secret"
-                    className="rounded p-1 text-[#7A7A7A] transition-colors hover:bg-[#1C1C1C] hover:text-[#E68A87] disabled:opacity-40"
+                    className="rounded p-1 text-[var(--text-muted)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[#E68A87] disabled:opacity-40"
                   >
                     <Trash2 className="h-3.5 w-3.5" strokeWidth={1.6} />
                   </button>
@@ -169,7 +169,7 @@ export function SecretsModal({ bots, onClose }: SecretsModalProps) {
           )}
 
           <form onSubmit={(e) => void handleSubmit(e)} className="space-y-3">
-            <div className="font-mono-tabular text-[11px] uppercase tracking-[0.06em] text-[#7A7A7A]">
+            <div className="font-mono-tabular text-[11px] uppercase tracking-[0.06em] text-[var(--text-muted)]">
               {editingId ? 'Edit Secret' : 'New Secret'}
             </div>
             <input
@@ -178,7 +178,7 @@ export function SecretsModal({ bots, onClose }: SecretsModalProps) {
               onChange={(e) => setName(e.target.value)}
               placeholder="ENV_VAR_NAME"
               spellCheck={false}
-              className="w-full rounded-[6px] border border-[rgba(255,255,255,0.1)] bg-[#0C0C0C] px-3 py-2 font-mono-tabular text-[13px] text-[#F4F4F4] placeholder-[#4E4E4E] focus:border-[rgba(255,255,255,0.26)] focus:outline-none"
+              className="w-full rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-input)] px-3 py-2 font-mono-tabular text-[13px] text-[var(--text-primary)] placeholder-[#4E4E4E] focus:border-[var(--border-strong)] focus:outline-none"
             />
             <div className="relative">
               <input
@@ -187,12 +187,12 @@ export function SecretsModal({ bots, onClose }: SecretsModalProps) {
                 onChange={(e) => setValue(e.target.value)}
                 placeholder={editingId ? 'Leave blank to keep current value' : 'Secret value'}
                 autoComplete="off"
-                className="w-full rounded-[6px] border border-[rgba(255,255,255,0.1)] bg-[#0C0C0C] px-3 py-2 pr-10 font-mono-tabular text-[13px] text-[#F4F4F4] placeholder-[#4E4E4E] focus:border-[rgba(255,255,255,0.26)] focus:outline-none"
+                className="w-full rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-input)] px-3 py-2 pr-10 font-mono-tabular text-[13px] text-[var(--text-primary)] placeholder-[#4E4E4E] focus:border-[var(--border-strong)] focus:outline-none"
               />
               <button
                 type="button"
                 onClick={() => setShowValue((v) => !v)}
-                className="absolute top-1/2 right-2 -translate-y-1/2 rounded p-1 text-[#7A7A7A] hover:text-[#F4F4F4]"
+                className="absolute top-1/2 right-2 -translate-y-1/2 rounded p-1 text-[var(--text-muted)] hover:text-[var(--text-primary)]"
                 title={showValue ? 'Hide' : 'Show'}
               >
                 {showValue ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
@@ -207,8 +207,8 @@ export function SecretsModal({ bots, onClose }: SecretsModalProps) {
                   onClick={() => setScope(option)}
                   className={`rounded-full px-3 py-1 text-[12px] ${
                     scope === option
-                      ? 'bg-[#222222] text-[#F4F4F4]'
-                      : 'text-[#8A8A8A] hover:text-[#D4D4D4]'
+                      ? 'bg-[var(--bg-active)] text-[var(--text-primary)]'
+                      : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                   }`}
                 >
                   {option === 'all' ? 'All bots' : 'Specific bots'}
@@ -228,7 +228,7 @@ export function SecretsModal({ bots, onClose }: SecretsModalProps) {
                       className={`rounded-full border px-2.5 py-1 text-[12px] ${
                         selected
                           ? 'border-[rgba(0,153,255,0.45)] bg-[rgba(0,153,255,0.14)] text-[#9FD4FF]'
-                          : 'border-[rgba(255,255,255,0.1)] text-[#BDBDBD] hover:border-[rgba(255,255,255,0.2)]'
+                          : 'border-[var(--border-hairline)] text-[var(--text-secondary)] hover:border-[var(--border-strong)]'
                       }`}
                     >
                       {bot.handle}
@@ -245,7 +245,7 @@ export function SecretsModal({ bots, onClose }: SecretsModalProps) {
                 <button
                   type="button"
                   onClick={resetForm}
-                  className="rounded-[6px] px-3 py-1.5 text-[12.5px] text-[#BDBDBD] hover:bg-[#1C1C1C]"
+                  className="rounded-[6px] px-3 py-1.5 text-[12.5px] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]"
                 >
                   Cancel
                 </button>

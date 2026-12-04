@@ -40,7 +40,7 @@
 - **Personal Task Handoffs**: Ask Chief to delegate to a specialist, or ask a bot to continue group work in personal chat. `takt_delegate_task` creates or reuses a dedicated project thread using only the supplied brief (plus optional `knowledgeRefs`). Task and report badges show status and link to the thread; completed, failed, and canceled results return to the source chat automatically. Every bot receives `takt-tasks`, `takt-vault`, and `takt-memory` MCP servers; Chief also retains its workspace management tools.
 - **Independent Model per Bot (Live `agy models`)**: Dynamically loads all models available on your Antigravity account so each bot can run on a different model.
 - **Unified Extensions Studio (`Plugins & MCP` + `Composio` + `Skills`)**:
-  - One-click installation and toggling of global `agy` plugins (**Google Workspace**: Gmail, Drive, Docs, Sheets, Slides, Calendar; plus Notion, Figma, Cloudflare, Chrome DevTools, ClickUp, or custom targets) and **Composio** OAuth toolkits.
+  - One-click installation and toggling of global `agy` plugins (**Google Workspace**: Gmail, Drive, Docs, Sheets, Slides, Calendar; plus Notion, Cloudflare, Chrome DevTools, ClickUp, or custom targets) and **Composio** OAuth toolkits (including Figma, GitHub, Slack, and more).
   - Per-bot MCP servers (`stdio` & Streamable HTTP) written directly to `.agents/mcp_config.json`.
   - Per-bot Skills written to `.agents/skills/<slug>/SKILL.md` via 1-click Skill Library, URL/GitHub `SKILL.md` import, custom Markdown editor, or by asking `@chief`.
 - **Live Usage & Quota Dashboard**: Combines real Antigravity account limits (`agy -p /usage` Weekly & 5-Hour Remaining % with reset countdowns + `/credits`) with per-bot SQLite token telemetry (`input`, `output`, `thinking`, `cache_read`, `runs`).
@@ -404,7 +404,7 @@ docker compose exec takt agy -p "ping" --output-format stream-json
 | `Cmd / Ctrl + K` | Open Command Palette (search Knowledge Base, jump to bot/room, Studio, Vault, Usage, kill active run) |
 | `Cmd / Ctrl + I` | Toggle Bot Inspector drawer (model, permissions, Memory & Context budget, session reset, export MD, PID) |
 | `@` in composer | Open `@mention` bot autocomplete |
-| `Cmd / Ctrl + Enter` | Send message (`Enter` inserts a newline) |
+| `Enter` / `Shift + Enter` | Send message / insert newline on desktop (touch devices use `Enter` for newline and the send button or `Cmd/Ctrl + Enter`) |
 
 ```bash
 npm run dev        # Run API server (:3001) + Vite dev server (:5173)

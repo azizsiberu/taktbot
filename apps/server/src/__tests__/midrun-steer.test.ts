@@ -91,8 +91,12 @@ it('folds a follow-up into a run that has not started instead of queueing a seco
       .filter((row) => row.senderType === 'bot' && row.id !== 'msg_hq_welcome');
     assert.equal(bots.length, 1);
     assert.equal(bots[0].status, 'done');
-    assert.ok(bots[0].contentMd.includes('Applying your follow-up: Use a shorter outline'));
+    assert.ok(!bots[0].contentMd.includes('Applying your follow-up:'));
     assert.ok(bots[0].contentMd.includes('Finished the first request.'));
+    assert.ok(
+      bots[0].createdAt > second.userMessage.createdAt,
+      'steered bot bubble must render chronologically below the follow-up message'
+    );
     assert.notEqual(bots[0].status, 'queued');
   } finally {
     await until(() => !queue.isBusy('room_hq:bot_chief'));
@@ -131,7 +135,11 @@ it('interrupts a running turn and continues the same bubble with the follow-up',
       .all()
       .filter((row) => row.senderType === 'bot' && row.id !== 'msg_hq_welcome');
     assert.equal(midBots.length, 1, 'the follow-up must steer the live bubble');
-    assert.ok(midBots[0].contentMd.includes('Split the clips before joining them'));
+    assert.ok(
+      midBots[0].createdAt > follow.userMessage.createdAt,
+      'steered live bubble must move below the user follow-up message'
+    );
+    assert.ok(!midBots[0].contentMd.includes('Applying your follow-up:'));
     await until(() => calls.length === 2);
     assert.equal(calls[1].conversationId, 'conv-live');
     assert.ok(calls[1].prompt.includes('Split the clips before joining them'));

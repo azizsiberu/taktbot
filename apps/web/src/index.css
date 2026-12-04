@@ -1,21 +1,74 @@
 @import "tailwindcss";
 
-:root {
+:root,
+[data-theme="dark"] {
   --bg-canvas: #0A0A0A;
   --bg-panel: #111111;
-  --bg-elevated: #181818;
-  --bg-hover: #1D1D1D;
+  --bg-elevated: #161616;
+  --bg-hover: #1D1D20;
+  --bg-active: #242428;
+  --bg-input: #141416;
+  --bg-code: #0E0E10;
+  --bg-code-header: #161619;
   --border-hairline: rgba(255, 255, 255, 0.08);
   --border-strong: rgba(255, 255, 255, 0.16);
   --text-primary: #F4F4F4;
-  --text-secondary: #9A9A9A;
-  --text-muted: #5C5C5C;
+  --text-secondary: #9A9AA2;
+  --text-muted: #66666E;
   --accent-primary: #0099FF;
+  --accent-primary-hover: #1AA6FF;
+  --accent-primary-soft: rgba(0, 153, 255, 0.14);
+  --accent-primary-border: rgba(0, 153, 255, 0.34);
+  --accent-success: #34A853;
+  --accent-success-soft: rgba(52, 168, 83, 0.14);
+  --accent-warn: #FBBC04;
+  --accent-warn-soft: rgba(251, 188, 4, 0.14);
   --accent-danger: #D9534F;
+  --accent-danger-soft: rgba(217, 83, 79, 0.14);
+  --bubble-user-bg: #0099FF;
+  --bubble-user-text: #FFFFFF;
+  --overlay-backdrop: rgba(0, 0, 0, 0.72);
+  --scrollbar-thumb: rgba(255, 255, 255, 0.12);
+  --scrollbar-thumb-hover: rgba(255, 255, 255, 0.24);
+  --shadow-modal: 0 24px 72px rgba(0, 0, 0, 0.75);
+  --shadow-card: 0 8px 28px rgba(0, 0, 0, 0.35);
 
   --font-display: 'Bricolage Grotesque', system-ui, sans-serif;
   --font-sans: 'Instrument Sans', system-ui, -apple-system, sans-serif;
   --font-mono: 'IBM Plex Mono', ui-monospace, SFMono-Regular, monospace;
+}
+
+[data-theme="light"] {
+  --bg-canvas: #FFFFFF;
+  --bg-panel: #F6F6F8;
+  --bg-elevated: #EFEFF2;
+  --bg-hover: #E9E9EE;
+  --bg-active: #E2E2E8;
+  --bg-input: #FFFFFF;
+  --bg-code: #F6F6F8;
+  --bg-code-header: #ECECF0;
+  --border-hairline: rgba(15, 23, 42, 0.09);
+  --border-strong: rgba(15, 23, 42, 0.18);
+  --text-primary: #111318;
+  --text-secondary: #5A5F6D;
+  --text-muted: #8A909E;
+  --accent-primary: #0088EE;
+  --accent-primary-hover: #0077D6;
+  --accent-primary-soft: rgba(0, 136, 238, 0.12);
+  --accent-primary-border: rgba(0, 136, 238, 0.30);
+  --accent-success: #2B9A48;
+  --accent-success-soft: rgba(43, 154, 72, 0.12);
+  --accent-warn: #C98F00;
+  --accent-warn-soft: rgba(201, 143, 0, 0.14);
+  --accent-danger: #CF3D38;
+  --accent-danger-soft: rgba(207, 61, 56, 0.12);
+  --bubble-user-bg: #0088EE;
+  --bubble-user-text: #FFFFFF;
+  --overlay-backdrop: rgba(15, 23, 42, 0.34);
+  --scrollbar-thumb: rgba(15, 23, 42, 0.14);
+  --scrollbar-thumb-hover: rgba(15, 23, 42, 0.28);
+  --shadow-modal: 0 24px 64px rgba(15, 23, 42, 0.18);
+  --shadow-card: 0 4px 16px rgba(15, 23, 42, 0.06);
 }
 
 * {
@@ -74,12 +127,12 @@ body,
 }
 
 ::-webkit-scrollbar-thumb {
-  background: rgba(255, 255, 255, 0.12);
+  background: var(--scrollbar-thumb);
   border-radius: 3px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: rgba(255, 255, 255, 0.22);
+  background: var(--scrollbar-thumb-hover);
 }
 
 /* Document-Stream Markdown Prose */
@@ -130,7 +183,7 @@ body,
 
 .takt-prose strong {
   font-weight: 600;
-  color: #FFFFFF;
+  color: var(--text-primary);
 }
 
 .takt-prose a {
@@ -172,11 +225,11 @@ body,
 .takt-prose code.inline-code {
   font-family: var(--font-mono);
   font-size: 12.5px;
-  background: #161616;
+  background: var(--bg-elevated);
   border: 1px solid var(--border-hairline);
   padding: 1px 5px;
   border-radius: 4px;
-  color: #EAEAEA;
+  color: var(--text-primary);
   overflow-wrap: anywhere;
   word-break: break-word;
 }
@@ -184,7 +237,7 @@ body,
 .takt-shiki pre {
   margin: 0 !important;
   padding: 14px 16px !important;
-  background: #0E0E0E !important;
+  background: var(--bg-code) !important;
   overflow-x: auto;
   font-family: var(--font-mono) !important;
   font-size: 12.5px !important;

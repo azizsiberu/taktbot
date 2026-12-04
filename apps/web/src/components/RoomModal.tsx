@@ -53,7 +53,7 @@ export function RoomModal({ bots, onClose, onCreate }: RoomModalProps) {
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-[var(--overlay-backdrop)] p-4"
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
@@ -63,14 +63,14 @@ export function RoomModal({ bots, onClose, onCreate }: RoomModalProps) {
         animate={{ opacity: 1, scale: 1, y: 0 }}
         exit={{ opacity: 0, scale: 0.97, y: 6 }}
         transition={{ type: 'spring', stiffness: 450, damping: 36 }}
-        className="max-h-[90dvh] w-full max-w-[440px] overflow-y-auto rounded-[10px] border border-[rgba(255,255,255,0.14)] bg-[#121212] shadow-2xl"
+        className="max-h-[90dvh] w-full max-w-[440px] overflow-y-auto rounded-[10px] border border-[var(--border-hairline)] bg-[var(--bg-panel)] shadow-2xl"
       >
-        <div className="flex items-center justify-between border-b border-[rgba(255,255,255,0.08)] px-5 py-3.5">
-          <h2 className="font-display text-[16px] font-semibold text-[#F4F4F4]">New Room</h2>
+        <div className="flex items-center justify-between border-b border-[var(--border-hairline)] px-5 py-3.5">
+          <h2 className="font-display text-[16px] font-semibold text-[var(--text-primary)]">New Room</h2>
           <button
             type="button"
             onClick={onClose}
-            className="rounded p-1 text-[#7A7A7A] transition-colors hover:bg-[#1C1C1C] hover:text-[#F4F4F4]"
+            className="rounded p-1 text-[var(--text-muted)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
           >
             <X className="h-4 w-4" strokeWidth={1.5} />
           </button>
@@ -90,8 +90,8 @@ export function RoomModal({ bots, onClose, onCreate }: RoomModalProps) {
                 }}
                 className={`rounded-[6px] border px-3 py-2 font-mono-tabular text-[12px] transition-colors ${
                   type === t
-                    ? 'border-[rgba(255,255,255,0.22)] bg-[#1B1B1B] text-[#F4F4F4]'
-                    : 'border-[rgba(255,255,255,0.08)] bg-[#0E0E0E] text-[#7A7A7A] hover:text-[#CCCCCC]'
+                    ? 'border-[var(--border-strong)] bg-[var(--bg-hover)] text-[var(--text-primary)]'
+                    : 'border-[var(--border-hairline)] bg-[var(--bg-input)] text-[var(--text-muted)] hover:text-[var(--text-secondary)]'
                 }`}
               >
                 {t === 'group' ? '# Multi-Bot Room' : '@ 1-on-1 Direct'}
@@ -100,7 +100,7 @@ export function RoomModal({ bots, onClose, onCreate }: RoomModalProps) {
           </div>
 
           <div>
-            <label className="mb-1 block font-mono-tabular text-[11px] uppercase tracking-[0.06em] text-[#7A7A7A]">
+            <label className="mb-1 block font-mono-tabular text-[11px] uppercase tracking-[0.06em] text-[var(--text-muted)]">
               Room Name
             </label>
             <input
@@ -108,12 +108,12 @@ export function RoomModal({ bots, onClose, onCreate }: RoomModalProps) {
               value={title}
               onChange={(e) => setTitle(e.target.value)}
               placeholder={type === 'group' ? 'release-prep' : '@coder deep dive'}
-              className="w-full rounded-[6px] border border-[rgba(255,255,255,0.1)] bg-[#0C0C0C] px-3 py-2 text-[13px] text-[#F4F4F4] placeholder-[#4E4E4E] focus:border-[rgba(255,255,255,0.26)] focus:outline-none"
+              className="w-full rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-input)] px-3 py-2 text-[13px] text-[var(--text-primary)] placeholder-[#4E4E4E] focus:border-[var(--border-strong)] focus:outline-none"
             />
           </div>
 
           <div>
-            <label className="mb-1.5 block font-mono-tabular text-[11px] uppercase tracking-[0.06em] text-[#7A7A7A]">
+            <label className="mb-1.5 block font-mono-tabular text-[11px] uppercase tracking-[0.06em] text-[var(--text-muted)]">
               {type === 'group' ? 'Participants' : 'Target Bot'}
             </label>
             <div className="flex flex-wrap gap-1.5">
@@ -126,8 +126,8 @@ export function RoomModal({ bots, onClose, onCreate }: RoomModalProps) {
                     onClick={() => toggleBot(bot.id)}
                     className={`inline-flex items-center gap-1.5 rounded-[5px] border px-2.5 py-1 font-mono-tabular text-[12px] transition-colors ${
                       active
-                        ? 'border-[rgba(255,255,255,0.24)] bg-[#1C1C1C] text-[#F4F4F4]'
-                        : 'border-[rgba(255,255,255,0.08)] bg-[#0E0E0E] text-[#7A7A7A] hover:text-[#CCCCCC]'
+                        ? 'border-[var(--border-strong)] bg-[var(--bg-hover)] text-[var(--text-primary)]'
+                        : 'border-[var(--border-hairline)] bg-[var(--bg-input)] text-[var(--text-muted)] hover:text-[var(--text-secondary)]'
                     }`}
                   >
                     <span className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: bot.color }} />
@@ -148,7 +148,7 @@ export function RoomModal({ bots, onClose, onCreate }: RoomModalProps) {
             <button
               type="button"
               onClick={onClose}
-              className="rounded-[6px] border border-[rgba(255,255,255,0.1)] px-3.5 py-1.5 text-[13px] text-[#A8A8A8] transition-colors hover:bg-[#1B1B1B] hover:text-[#F4F4F4]"
+              className="rounded-[6px] border border-[var(--border-hairline)] px-3.5 py-1.5 text-[13px] text-[#A8A8A8] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
             >
               Cancel
             </button>

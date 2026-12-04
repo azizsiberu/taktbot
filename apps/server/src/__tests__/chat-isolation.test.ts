@@ -957,17 +957,21 @@ describe('personal chat isolation and delegation markers', () => {
       const routineId = ((await routineRes.json()) as { routine: { id: string } }).routine.id;
       const landed = await app.request(`/api/routines/${routineId}/run`, { method: 'POST' });
       assert.equal(landed.status, 200);
-      const landedBody = (await landed.json()) as { status: string; messageId?: string };
-      assert.equal(landedBody.status, 'ok');
-      assert.ok(landedBody.messageId);
+      const landedBody = (await landed.json()) as { status: string; error?: string; messageId?: string };
+      // room_hq is now Chief of Staff's personal 1-on-1 chat, so another bot's blocked routine
+      // must NOT leak into room_hq or coderDm and should cleanly record an undelivered error.
+      assert.equal(landedBody.status, 'error');
+      assert.equal(landedBody.messageId, undefined);
+      assert.match(landedBody.error ?? '', /not delivered/i);
 
       const hqMessages = (
         (await (await app.request('/api/rooms/room_hq/messages')).json()) as {
           messages: ApiMessage[];
         }
       ).messages;
-      assert.ok(
-        hqMessages.some((message) => message.id === landedBody.messageId && message.botId === ops.id)
+      assert.equal(
+        hqMessages.some((message) => message.botId === ops.id),
+        false
       );
       const coderMessages = (
         (await (await app.request(`/api/rooms/${coderDm.id}/messages`)).json()) as {
@@ -978,15 +982,6 @@ describe('personal chat isolation and delegation markers', () => {
         coderMessages.some((message) => message.botId === ops.id),
         false
       );
-
-      const removedHq = await app.request('/api/rooms/room_hq', { method: 'DELETE' });
-      assert.equal(removedHq.status, 200);
-      const dropped = await app.request(`/api/routines/${routineId}/run`, { method: 'POST' });
-      assert.equal(dropped.status, 200);
-      const droppedBody = (await dropped.json()) as { status: string; error?: string; messageId?: string };
-      assert.equal(droppedBody.status, 'error');
-      assert.equal(droppedBody.messageId, undefined);
-      assert.match(droppedBody.error ?? '', /not delivered/i);
 
       await waitForIdle(runner);
     } finally {

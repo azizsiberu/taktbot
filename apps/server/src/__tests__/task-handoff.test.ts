@@ -74,7 +74,8 @@ for (const outcome of ['done', 'error', 'canceled', 'throw', 'self'] as const) {
       const taskUrl = `/api/rooms/${sourceRoomId}/tasks`;
       const invalid = await send(taskUrl, { ...body, token: 'forged' });
       assert.equal(invalid.status, 403);
-      assert.equal((await send(`/api/rooms/${targetRoot.id}/tasks`, body)).status, 403);
+      const foreignRoomId = targetRoot.id !== sourceRoomId ? targetRoot.id : 'room_dm_chief';
+      assert.equal((await send(`/api/rooms/${foreignRoomId}/tasks`, body)).status, 403);
       const res = await send(taskUrl, body);
       assert.equal(res.status, 201, await res.clone().text());
       const { task } = await res.json() as { task: typeof tasks.$inferSelect };

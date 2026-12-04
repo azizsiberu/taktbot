@@ -112,7 +112,7 @@ export function FileViewerModal({
       role="dialog"
       aria-modal="true"
       aria-label={`Document viewer: ${displayName}`}
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-2.5 sm:p-5"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-[var(--overlay-backdrop)] p-2.5 sm:p-5"
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
@@ -122,21 +122,21 @@ export function FileViewerModal({
         animate={{ opacity: 1, scale: 1, y: 0 }}
         exit={{ opacity: 0, scale: 0.97, y: 8 }}
         transition={{ type: 'spring', stiffness: 450, damping: 36 }}
-        className={`flex h-[88dvh] w-full flex-col overflow-hidden rounded-[14px] border border-[rgba(255,255,255,0.14)] bg-[#121212] shadow-2xl ${
+        className={`flex h-[88dvh] w-full flex-col overflow-hidden rounded-[14px] border border-[var(--border-hairline)] bg-[var(--bg-panel)] shadow-2xl ${
           isHtmlFile ? 'max-w-[1080px]' : 'max-w-[880px]'
         }`}
       >
         {/* Header */}
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[rgba(255,255,255,0.08)] bg-[#141414] px-4 py-3 sm:px-5">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-hairline)] bg-[var(--bg-elevated)] px-4 py-3 sm:px-5">
           <div className="flex min-w-0 flex-1 items-center gap-2.5">
-            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[8px] border border-[rgba(255,255,255,0.08)] bg-[#1B1B1B] text-[#7CC8FF]">
+            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[8px] border border-[var(--border-hairline)] bg-[var(--bg-hover)] text-[#7CC8FF]">
               <HeaderIcon className="h-4 w-4" strokeWidth={1.6} />
             </div>
             <div className="min-w-0">
-              <h2 className="truncate font-display text-[14.5px] font-semibold text-[#F4F4F4]">
+              <h2 className="truncate font-display text-[14.5px] font-semibold text-[var(--text-primary)]">
                 {displayName}
               </h2>
-              <div className="flex flex-wrap items-center gap-x-2 font-mono-tabular text-[11px] text-[#7A7A7A]">
+              <div className="flex flex-wrap items-center gap-x-2 font-mono-tabular text-[11px] text-[var(--text-muted)]">
                 <span className="truncate">{file?.relativePath || filePath}</span>
                 {file && <span>· {formatBytes(file.sizeBytes)}</span>}
               </div>
@@ -145,14 +145,14 @@ export function FileViewerModal({
 
           <div className="flex shrink-0 items-center gap-1.5">
             {supportsPreviewToggle && (
-              <div className="flex items-center rounded-[7px] border border-[rgba(255,255,255,0.1)] bg-[#0E0E0E] p-0.5 font-mono-tabular text-[11px]">
+              <div className="flex items-center rounded-[7px] border border-[var(--border-hairline)] bg-[var(--bg-input)] p-0.5 font-mono-tabular text-[11px]">
                 <button
                   type="button"
                   onClick={() => setViewMode('preview')}
                   className={`inline-flex items-center gap-1 rounded-[5px] px-2 py-1 transition-colors ${
                     viewMode === 'preview'
-                      ? 'bg-[#222222] text-[#F4F4F4]'
-                      : 'text-[#8A8A8A] hover:text-[#D4D4D4]'
+                      ? 'bg-[var(--bg-active)] text-[var(--text-primary)]'
+                      : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                   }`}
                 >
                   <Eye className="h-3 w-3" strokeWidth={1.6} />
@@ -163,8 +163,8 @@ export function FileViewerModal({
                   onClick={() => setViewMode('raw')}
                   className={`inline-flex items-center gap-1 rounded-[5px] px-2 py-1 transition-colors ${
                     viewMode === 'raw'
-                      ? 'bg-[#222222] text-[#F4F4F4]'
-                      : 'text-[#8A8A8A] hover:text-[#D4D4D4]'
+                      ? 'bg-[var(--bg-active)] text-[var(--text-primary)]'
+                      : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                   }`}
                 >
                   <Code2 className="h-3 w-3" strokeWidth={1.6} />
@@ -179,7 +179,7 @@ export function FileViewerModal({
                 target="_blank"
                 rel="noopener noreferrer"
                 title="Open HTML in new tab"
-                className="inline-flex items-center gap-1.5 rounded-[7px] border border-[rgba(255,255,255,0.1)] bg-[#181818] px-2.5 py-1.5 font-mono-tabular text-[11.5px] text-[#D4D4D4] transition-colors hover:border-[rgba(255,255,255,0.22)] hover:text-white"
+                className="inline-flex items-center gap-1.5 rounded-[7px] border border-[var(--border-hairline)] bg-[var(--bg-elevated)] px-2.5 py-1.5 font-mono-tabular text-[11.5px] text-[var(--text-primary)] transition-colors hover:border-[var(--border-strong)] hover:text-white"
               >
                 <ExternalLink className="h-3.5 w-3.5" strokeWidth={1.6} />
                 <span className="hidden sm:inline">Open</span>
@@ -191,7 +191,7 @@ export function FileViewerModal({
                 type="button"
                 onClick={() => void handleCopy()}
                 title="Copy document contents"
-                className="inline-flex items-center gap-1.5 rounded-[7px] border border-[rgba(255,255,255,0.1)] bg-[#181818] px-2.5 py-1.5 font-mono-tabular text-[11.5px] text-[#D4D4D4] transition-colors hover:border-[rgba(255,255,255,0.22)] hover:text-white"
+                className="inline-flex items-center gap-1.5 rounded-[7px] border border-[var(--border-hairline)] bg-[var(--bg-elevated)] px-2.5 py-1.5 font-mono-tabular text-[11.5px] text-[var(--text-primary)] transition-colors hover:border-[var(--border-strong)] hover:text-white"
               >
                 {copied ? (
                   <>
@@ -223,7 +223,7 @@ export function FileViewerModal({
               type="button"
               onClick={onClose}
               aria-label="Close viewer"
-              className="rounded-[7px] p-1.5 text-[#7A7A7A] transition-colors hover:bg-[#1E1E1E] hover:text-[#F4F4F4]"
+              className="rounded-[7px] p-1.5 text-[var(--text-muted)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
             >
               <X className="h-4 w-4" strokeWidth={1.6} />
             </button>
@@ -232,14 +232,14 @@ export function FileViewerModal({
 
         {/* Body */}
         <div
-          className={`flex-1 bg-[#0D0D0D] ${
+          className={`flex-1 bg-[var(--bg-input)] ${
             isFullBleedHtmlPreview
               ? 'flex flex-col overflow-hidden p-0'
               : 'overflow-y-auto p-4 sm:p-6'
           }`}
         >
           {loading && (
-            <div className="flex h-full items-center justify-center gap-2 text-[13px] text-[#8A8A8A]">
+            <div className="flex h-full items-center justify-center gap-2 text-[13px] text-[var(--text-secondary)]">
               <Loader2 className="h-4 w-4 animate-spin text-[#4285F4]" />
               <span>Loading document…</span>
             </div>
@@ -271,14 +271,14 @@ export function FileViewerModal({
 
               {file.kind === 'markdown' && file.content !== null && (
                 viewMode === 'preview' ? (
-                  <div className="mx-auto max-w-[740px] rounded-[12px] border border-[rgba(255,255,255,0.06)] bg-[#141414] px-5 py-5 sm:px-8 sm:py-7">
+                  <div className="mx-auto max-w-[740px] rounded-[12px] border border-[var(--border-hairline)] bg-[var(--bg-elevated)] px-5 py-5 sm:px-8 sm:py-7">
                     <MarkdownRenderer
                       content={file.content}
                       onOpenFile={(ref, lbl) => onOpenFile(file.botId, ref, lbl)}
                     />
                   </div>
                 ) : (
-                  <pre className="overflow-x-auto rounded-[10px] border border-[rgba(255,255,255,0.08)] bg-[#121212] p-4 font-mono-tabular text-[12.5px] leading-[1.6] text-[#DCDCDC]">
+                  <pre className="overflow-x-auto rounded-[10px] border border-[var(--border-hairline)] bg-[var(--bg-panel)] p-4 font-mono-tabular text-[12.5px] leading-[1.6] text-[#DCDCDC]">
                     <code>{file.content}</code>
                   </pre>
                 )
@@ -312,7 +312,7 @@ export function FileViewerModal({
               )}
 
               {file.kind === 'image' && (
-                <div className="flex h-full min-h-[300px] items-center justify-center rounded-[10px] border border-[rgba(255,255,255,0.08)] bg-[#121212] p-4">
+                <div className="flex h-full min-h-[300px] items-center justify-center rounded-[10px] border border-[var(--border-hairline)] bg-[var(--bg-panel)] p-4">
                   <img
                     src={file.rawUrl}
                     alt={file.name}
@@ -325,15 +325,15 @@ export function FileViewerModal({
                 <iframe
                   src={file.rawUrl}
                   title={file.name}
-                  className="h-full min-h-[68dvh] w-full rounded-[8px] border border-[rgba(255,255,255,0.08)] bg-white"
+                  className="h-full min-h-[68dvh] w-full rounded-[8px] border border-[var(--border-hairline)] bg-white"
                 />
               )}
 
               {file.kind === 'binary' && (
-                <div className="mx-auto mt-12 max-w-[440px] rounded-[12px] border border-[rgba(255,255,255,0.08)] bg-[#141414] p-6 text-center">
-                  <FileText className="mx-auto h-8 w-8 text-[#7A7A7A]" strokeWidth={1.5} />
-                  <h3 className="mt-3 text-[15px] font-semibold text-[#F4F4F4]">{file.name}</h3>
-                  <p className="mt-1 text-[12.5px] text-[#8A8A8A]">
+                <div className="mx-auto mt-12 max-w-[440px] rounded-[12px] border border-[var(--border-hairline)] bg-[var(--bg-elevated)] p-6 text-center">
+                  <FileText className="mx-auto h-8 w-8 text-[var(--text-muted)]" strokeWidth={1.5} />
+                  <h3 className="mt-3 text-[15px] font-semibold text-[var(--text-primary)]">{file.name}</h3>
+                  <p className="mt-1 text-[12.5px] text-[var(--text-secondary)]">
                     Binary file ({formatBytes(file.sizeBytes)}) cannot be previewed directly
                     in the browser.
                   </p>

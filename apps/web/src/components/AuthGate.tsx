@@ -58,10 +58,10 @@ function CopyCommandBox({
   };
 
   return (
-    <div className="rounded-[10px] border border-[rgba(255,255,255,0.08)] bg-[#0A0A0A] p-3">
+    <div className="rounded-[10px] border border-[var(--border-hairline)] bg-[var(--bg-canvas)] p-3">
       <div className="flex items-center justify-between gap-2">
-        <div className="flex items-center gap-2 text-[12px] font-medium text-[#E6E6E6]">
-          <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[#1F1F1F] font-mono-tabular text-[10.5px] text-[#7CC8FF]">
+        <div className="flex items-center gap-2 text-[12px] font-medium text-[var(--text-primary)]">
+          <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[var(--bg-hover)] font-mono-tabular text-[10.5px] text-[#7CC8FF]">
             {stepNumber}
           </span>
           <span>{title}</span>
@@ -69,7 +69,7 @@ function CopyCommandBox({
         <button
           type="button"
           onClick={handleCopy}
-          className="inline-flex items-center gap-1 rounded-[6px] border border-[rgba(255,255,255,0.1)] bg-[#161616] px-2 py-0.5 font-mono-tabular text-[10.5px] text-[#BDBDBD] transition-colors hover:border-[rgba(255,255,255,0.22)] hover:text-white"
+          className="inline-flex items-center gap-1 rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-elevated)] px-2 py-0.5 font-mono-tabular text-[10.5px] text-[var(--text-secondary)] transition-colors hover:border-[var(--border-strong)] hover:text-white"
         >
           {copied ? (
             <>
@@ -84,10 +84,10 @@ function CopyCommandBox({
           )}
         </button>
       </div>
-      <pre className="mt-2 overflow-x-auto rounded-[6px] bg-[#141414] px-2.5 py-2 font-mono-tabular text-[11.5px] text-[#D8E8FF] select-all">
+      <pre className="mt-2 overflow-x-auto rounded-[6px] bg-[var(--bg-elevated)] px-2.5 py-2 font-mono-tabular text-[11.5px] text-[#D8E8FF] select-all">
         <code>{command}</code>
       </pre>
-      {hint && <p className="mt-1.5 text-[11px] leading-[1.45] text-[#7A7A7A]">{hint}</p>}
+      {hint && <p className="mt-1.5 text-[11px] leading-[1.45] text-[var(--text-muted)]">{hint}</p>}
     </div>
   );
 }
@@ -254,24 +254,24 @@ export function AuthGate({ mode, branding, onSetup, onLogin }: AuthGateProps) {
   // Locked Sign-In Screen (after Owner already exists)
   if (!isSetup) {
     return (
-      <div className="flex h-full w-full items-center justify-center bg-[#0A0A0A] px-4">
+      <div className="flex h-full w-full items-center justify-center bg-[var(--bg-canvas)] px-4">
         <form
           onSubmit={(e) => void submitLogin(e)}
-          className="w-full max-w-[380px] rounded-[16px] border border-[rgba(255,255,255,0.1)] bg-[#121212] p-6 shadow-2xl"
+          className="w-full max-w-[380px] rounded-[16px] border border-[var(--border-hairline)] bg-[var(--bg-panel)] p-6 shadow-2xl"
         >
           <div className="mb-5">
             <TaktLogo size={24} appName={branding.appName} faviconUrl={branding.faviconUrl} />
-            <h1 className="mt-4 font-display text-[19px] font-semibold text-[#F4F4F4]">
+            <h1 className="mt-4 font-display text-[19px] font-semibold text-[var(--text-primary)]">
               Sign in to {branding.appName}
             </h1>
-            <p className="mt-1 text-[12.5px] leading-[1.5] text-[#8A8A8A]">
+            <p className="mt-1 text-[12.5px] leading-[1.5] text-[var(--text-secondary)]">
               Registration is closed (Single-Owner). Sign in with your workspace owner account.
             </p>
           </div>
 
           <div className="space-y-3">
             <div>
-              <label className="mb-1 block font-mono-tabular text-[11px] uppercase tracking-[0.06em] text-[#7A7A7A]">
+              <label className="mb-1 block font-mono-tabular text-[11px] uppercase tracking-[0.06em] text-[var(--text-muted)]">
                 Username
               </label>
               <input
@@ -281,12 +281,12 @@ export function AuthGate({ mode, branding, onSetup, onLogin }: AuthGateProps) {
                 autoFocus
                 autoComplete="username"
                 placeholder="aziz"
-                className="w-full rounded-[8px] border border-[rgba(255,255,255,0.1)] bg-[#0A0A0A] px-3 py-2 font-mono-tabular text-[13px] text-[#F4F4F4] placeholder-[#525252] focus:border-[rgba(255,255,255,0.28)] focus:outline-none"
+                className="w-full rounded-[8px] border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-3 py-2 font-mono-tabular text-[13px] text-[var(--text-primary)] placeholder-[var(--text-muted)] focus:border-[var(--border-strong)] focus:outline-none"
               />
             </div>
 
             <div>
-              <label className="mb-1 block font-mono-tabular text-[11px] uppercase tracking-[0.06em] text-[#7A7A7A]">
+              <label className="mb-1 block font-mono-tabular text-[11px] uppercase tracking-[0.06em] text-[var(--text-muted)]">
                 Password
               </label>
               <input
@@ -295,7 +295,7 @@ export function AuthGate({ mode, branding, onSetup, onLogin }: AuthGateProps) {
                 onChange={(e) => setPassword(e.target.value)}
                 autoComplete="current-password"
                 placeholder="Enter password"
-                className="w-full rounded-[8px] border border-[rgba(255,255,255,0.1)] bg-[#0A0A0A] px-3 py-2 font-mono-tabular text-[13px] text-[#F4F4F4] placeholder-[#525252] focus:border-[rgba(255,255,255,0.28)] focus:outline-none"
+                className="w-full rounded-[8px] border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-3 py-2 font-mono-tabular text-[13px] text-[var(--text-primary)] placeholder-[var(--text-muted)] focus:border-[var(--border-strong)] focus:outline-none"
               />
             </div>
           </div>
@@ -331,10 +331,10 @@ export function AuthGate({ mode, branding, onSetup, onLogin }: AuthGateProps) {
 
   // Interactive 4-Step First-Run Onboarding Wizard
   return (
-    <div className="flex h-full w-full items-center justify-center overflow-y-auto bg-[#0A0A0A] px-4 py-6">
-      <div className="w-full max-w-[560px] overflow-hidden rounded-[18px] border border-[rgba(255,255,255,0.11)] bg-[#121212] shadow-2xl">
+    <div className="flex h-full w-full items-center justify-center overflow-y-auto bg-[var(--bg-canvas)] px-4 py-6">
+      <div className="w-full max-w-[560px] overflow-hidden rounded-[18px] border border-[var(--border-hairline)] bg-[var(--bg-panel)] shadow-2xl">
         {/* Top Bar + Stepper */}
-        <div className="border-b border-[rgba(255,255,255,0.07)] px-6 pt-5 pb-4">
+        <div className="border-b border-[var(--border-hairline)] px-6 pt-5 pb-4">
           <div className="flex items-center justify-between">
             <TaktLogo size={24} appName={branding.appName} faviconUrl={branding.faviconUrl} />
             <span className="inline-flex items-center gap-1 rounded-full border border-[rgba(66,133,244,0.35)] bg-[rgba(66,133,244,0.1)] px-2.5 py-0.5 font-mono-tabular text-[10.5px] text-[#7CC8FF]">
@@ -363,10 +363,10 @@ export function AuthGate({ mode, branding, onSetup, onLogin }: AuthGateProps) {
                   <div
                     className={`mt-1.5 truncate font-mono-tabular text-[10.5px] ${
                       isActive
-                        ? 'font-medium text-[#F4F4F4]'
+                        ? 'font-medium text-[var(--text-primary)]'
                         : isDone
                           ? 'text-[#8BE0A4]'
-                          : 'text-[#666666]'
+                          : 'text-[var(--text-muted)]'
                     }`}
                   >
                     {num}. {label}
@@ -388,11 +388,11 @@ export function AuthGate({ mode, branding, onSetup, onLogin }: AuthGateProps) {
                 exit={{ opacity: 0, x: -12 }}
                 transition={{ duration: 0.16 }}
               >
-                <h1 className="font-display text-[19px] font-semibold text-[#F4F4F4]">
+                <h1 className="font-display text-[19px] font-semibold text-[var(--text-primary)]">
                   Create Owner Account
                 </h1>
-                <p className="mt-1 text-[12.5px] leading-[1.55] text-[#8A8A8A]">
-                  Takt is <strong className="text-[#D4D4D4]">Single-Owner</strong>. Sign up once as
+                <p className="mt-1 text-[12.5px] leading-[1.55] text-[var(--text-secondary)]">
+                  Takt is <strong className="text-[var(--text-primary)]">Single-Owner</strong>. Sign up once as
                   the owner of this workspace — once completed, registration is permanently locked.
                 </p>
 
@@ -404,7 +404,7 @@ export function AuthGate({ mode, branding, onSetup, onLogin }: AuthGateProps) {
                   className="mt-4 space-y-3"
                 >
                   <div>
-                    <label className="mb-1 block font-mono-tabular text-[11px] uppercase tracking-[0.06em] text-[#7A7A7A]">
+                    <label className="mb-1 block font-mono-tabular text-[11px] uppercase tracking-[0.06em] text-[var(--text-muted)]">
                       Display Name
                     </label>
                     <input
@@ -413,12 +413,12 @@ export function AuthGate({ mode, branding, onSetup, onLogin }: AuthGateProps) {
                       onChange={(e) => setName(e.target.value)}
                       autoFocus
                       placeholder="e.g. Aziz"
-                      className="w-full rounded-[8px] border border-[rgba(255,255,255,0.1)] bg-[#0A0A0A] px-3 py-2 text-[13.5px] text-[#F4F4F4] placeholder-[#525252] focus:border-[rgba(255,255,255,0.28)] focus:outline-none"
+                      className="w-full rounded-[8px] border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-3 py-2 text-[13.5px] text-[var(--text-primary)] placeholder-[var(--text-muted)] focus:border-[var(--border-strong)] focus:outline-none"
                     />
                   </div>
 
                   <div>
-                    <label className="mb-1 block font-mono-tabular text-[11px] uppercase tracking-[0.06em] text-[#7A7A7A]">
+                    <label className="mb-1 block font-mono-tabular text-[11px] uppercase tracking-[0.06em] text-[var(--text-muted)]">
                       Username
                     </label>
                     <input
@@ -427,13 +427,13 @@ export function AuthGate({ mode, branding, onSetup, onLogin }: AuthGateProps) {
                       onChange={(e) => setUsername(e.target.value)}
                       autoComplete="username"
                       placeholder="aziz"
-                      className="w-full rounded-[8px] border border-[rgba(255,255,255,0.1)] bg-[#0A0A0A] px-3 py-2 font-mono-tabular text-[13px] text-[#F4F4F4] placeholder-[#525252] focus:border-[rgba(255,255,255,0.28)] focus:outline-none"
+                      className="w-full rounded-[8px] border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-3 py-2 font-mono-tabular text-[13px] text-[var(--text-primary)] placeholder-[var(--text-muted)] focus:border-[var(--border-strong)] focus:outline-none"
                     />
                   </div>
 
                   <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                     <div>
-                      <label className="mb-1 block font-mono-tabular text-[11px] uppercase tracking-[0.06em] text-[#7A7A7A]">
+                      <label className="mb-1 block font-mono-tabular text-[11px] uppercase tracking-[0.06em] text-[var(--text-muted)]">
                         Password
                       </label>
                       <input
@@ -442,12 +442,12 @@ export function AuthGate({ mode, branding, onSetup, onLogin }: AuthGateProps) {
                         onChange={(e) => setPassword(e.target.value)}
                         autoComplete="new-password"
                         placeholder="Min. 6 characters"
-                        className="w-full rounded-[8px] border border-[rgba(255,255,255,0.1)] bg-[#0A0A0A] px-3 py-2 font-mono-tabular text-[13px] text-[#F4F4F4] placeholder-[#525252] focus:border-[rgba(255,255,255,0.28)] focus:outline-none"
+                        className="w-full rounded-[8px] border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-3 py-2 font-mono-tabular text-[13px] text-[var(--text-primary)] placeholder-[var(--text-muted)] focus:border-[var(--border-strong)] focus:outline-none"
                       />
                     </div>
 
                     <div>
-                      <label className="mb-1 block font-mono-tabular text-[11px] uppercase tracking-[0.06em] text-[#7A7A7A]">
+                      <label className="mb-1 block font-mono-tabular text-[11px] uppercase tracking-[0.06em] text-[var(--text-muted)]">
                         Confirm Password
                       </label>
                       <input
@@ -456,7 +456,7 @@ export function AuthGate({ mode, branding, onSetup, onLogin }: AuthGateProps) {
                         onChange={(e) => setConfirmPassword(e.target.value)}
                         autoComplete="new-password"
                         placeholder="Repeat password"
-                        className="w-full rounded-[8px] border border-[rgba(255,255,255,0.1)] bg-[#0A0A0A] px-3 py-2 font-mono-tabular text-[13px] text-[#F4F4F4] placeholder-[#525252] focus:border-[rgba(255,255,255,0.28)] focus:outline-none"
+                        className="w-full rounded-[8px] border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-3 py-2 font-mono-tabular text-[13px] text-[var(--text-primary)] placeholder-[var(--text-muted)] focus:border-[var(--border-strong)] focus:outline-none"
                       />
                     </div>
                   </div>
@@ -488,12 +488,12 @@ export function AuthGate({ mode, branding, onSetup, onLogin }: AuthGateProps) {
                 exit={{ opacity: 0, x: -12 }}
                 transition={{ duration: 0.16 }}
               >
-                <h1 className="font-display text-[19px] font-semibold text-[#F4F4F4]">
+                <h1 className="font-display text-[19px] font-semibold text-[var(--text-primary)]">
                   Where Are Takt &amp; `agy` CLI Running?
                 </h1>
-                <p className="mt-1 text-[12.5px] leading-[1.55] text-[#8A8A8A]">
+                <p className="mt-1 text-[12.5px] leading-[1.55] text-[var(--text-secondary)]">
                   Choose your environment so we can show the best install &amp; sign-in guide.
-                  The cleanest setup is running Takt on the <strong className="text-[#D4D4D4]">same machine</strong> as `agy` CLI.
+                  The cleanest setup is running Takt on the <strong className="text-[var(--text-primary)]">same machine</strong> as `agy` CLI.
                 </p>
 
                 <div className="mt-4 space-y-2.5">
@@ -550,21 +550,21 @@ export function AuthGate({ mode, branding, onSetup, onLogin }: AuthGateProps) {
                         className={`flex w-full items-start gap-3 rounded-[11px] border p-3.5 text-left transition-all ${
                           active
                             ? 'border-[rgba(66,133,244,0.65)] bg-[rgba(66,133,244,0.1)]'
-                            : 'border-[rgba(255,255,255,0.08)] bg-[#0E0E0E] hover:border-[rgba(255,255,255,0.18)]'
+                            : 'border-[var(--border-hairline)] bg-[var(--bg-input)] hover:border-[var(--border-strong)]'
                         }`}
                       >
                         <div
                           className={`mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-[8px] ${
                             active
                               ? 'bg-[#4285F4]/20 text-[#7CC8FF]'
-                              : 'bg-[#1D1D1D] text-[#8E8E8E]'
+                              : 'bg-[var(--bg-hover)] text-[var(--text-secondary)]'
                           }`}
                         >
                           <Icon className="h-4 w-4" strokeWidth={1.6} />
                         </div>
                         <div className="min-w-0 flex-1">
                           <div className="flex flex-wrap items-center gap-2">
-                            <span className="text-[13.5px] font-semibold text-[#F4F4F4]">
+                            <span className="text-[13.5px] font-semibold text-[var(--text-primary)]">
                               {opt.title}
                             </span>
                             {opt.badge && (
@@ -573,7 +573,7 @@ export function AuthGate({ mode, branding, onSetup, onLogin }: AuthGateProps) {
                               </span>
                             )}
                           </div>
-                          <p className="mt-0.5 text-[12px] leading-[1.45] text-[#8A8A8A]">
+                          <p className="mt-0.5 text-[12px] leading-[1.45] text-[var(--text-secondary)]">
                             {opt.desc}
                           </p>
                         </div>
@@ -589,7 +589,7 @@ export function AuthGate({ mode, branding, onSetup, onLogin }: AuthGateProps) {
                       setError(null);
                       setStep(1);
                     }}
-                    className="inline-flex items-center gap-1.5 rounded-[8px] px-3 py-2 text-[12.5px] text-[#9A9A9A] transition-colors hover:bg-[#1C1C1C] hover:text-[#F4F4F4]"
+                    className="inline-flex items-center gap-1.5 rounded-[8px] px-3 py-2 text-[12.5px] text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
                   >
                     <ArrowLeft className="h-3.5 w-3.5" strokeWidth={1.7} />
                     <span>Back</span>
@@ -615,10 +615,10 @@ export function AuthGate({ mode, branding, onSetup, onLogin }: AuthGateProps) {
                 transition={{ duration: 0.16 }}
               >
                 <div className="flex items-center justify-between gap-2">
-                  <h1 className="font-display text-[19px] font-semibold text-[#F4F4F4]">
+                  <h1 className="font-display text-[19px] font-semibold text-[var(--text-primary)]">
                     {isSsh ? 'Connect Remote Server (SSH)' : 'Install & Sign In to agy CLI'}
                   </h1>
-                  <span className="shrink-0 rounded-full bg-[#1C1C1C] px-2.5 py-0.5 font-mono-tabular text-[10.5px] text-[#A8A8A8]">
+                  <span className="shrink-0 rounded-full bg-[var(--bg-hover)] px-2.5 py-0.5 font-mono-tabular text-[10.5px] text-[#A8A8A8]">
                     {envChoice === 'pc-windows'
                       ? 'Windows'
                       : envChoice === 'pc-unix'
@@ -704,8 +704,8 @@ export function AuthGate({ mode, branding, onSetup, onLogin }: AuthGateProps) {
                     )}
 
                     {/* Optional custom local binary path */}
-                    <div className="rounded-[10px] border border-[rgba(255,255,255,0.06)] bg-[#0E0E0E] px-3 py-2.5">
-                      <label className="mb-1 flex items-center gap-1.5 font-mono-tabular text-[10.5px] text-[#7A7A7A]">
+                    <div className="rounded-[10px] border border-[var(--border-hairline)] bg-[var(--bg-input)] px-3 py-2.5">
+                      <label className="mb-1 flex items-center gap-1.5 font-mono-tabular text-[10.5px] text-[var(--text-muted)]">
                         <Terminal className="h-3 w-3" strokeWidth={1.6} />
                         <span>agy Binary Path (keep default if you used the installer above)</span>
                       </label>
@@ -714,15 +714,15 @@ export function AuthGate({ mode, branding, onSetup, onLogin }: AuthGateProps) {
                         value={localAgyBin}
                         onChange={(e) => setLocalAgyBin(e.target.value)}
                         placeholder="agy"
-                        className="w-full rounded-[6px] border border-[rgba(255,255,255,0.1)] bg-[#141414] px-2.5 py-1.5 font-mono-tabular text-[12px] text-[#F4F4F4] focus:border-[rgba(255,255,255,0.28)] focus:outline-none"
+                        className="w-full rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-elevated)] px-2.5 py-1.5 font-mono-tabular text-[12px] text-[var(--text-primary)] focus:border-[var(--border-strong)] focus:outline-none"
                       />
                     </div>
                   </div>
                 ) : (
-                  <div className="mt-3 space-y-2.5 rounded-[10px] border border-[rgba(255,255,255,0.08)] bg-[#0A0A0A] p-3.5">
+                  <div className="mt-3 space-y-2.5 rounded-[10px] border border-[var(--border-hairline)] bg-[var(--bg-canvas)] p-3.5">
                     <div className="grid grid-cols-3 gap-2.5">
                       <div className="col-span-2">
-                        <label className="mb-1 block font-mono-tabular text-[10.5px] text-[#7A7A7A]">
+                        <label className="mb-1 block font-mono-tabular text-[10.5px] text-[var(--text-muted)]">
                           Host / IP / SSH Alias *
                         </label>
                         <input
@@ -730,11 +730,11 @@ export function AuthGate({ mode, branding, onSetup, onLogin }: AuthGateProps) {
                           value={sshHost}
                           onChange={(e) => setSshHost(e.target.value)}
                           placeholder="e.g. 192.168.1.50 or vps-agy"
-                          className="w-full rounded-[6px] border border-[rgba(255,255,255,0.1)] bg-[#141414] px-2.5 py-1.5 font-mono-tabular text-[12px] text-[#F4F4F4] placeholder-[#525252] focus:border-[rgba(255,255,255,0.28)] focus:outline-none"
+                          className="w-full rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-elevated)] px-2.5 py-1.5 font-mono-tabular text-[12px] text-[var(--text-primary)] placeholder-[var(--text-muted)] focus:border-[var(--border-strong)] focus:outline-none"
                         />
                       </div>
                       <div>
-                        <label className="mb-1 block font-mono-tabular text-[10.5px] text-[#7A7A7A]">
+                        <label className="mb-1 block font-mono-tabular text-[10.5px] text-[var(--text-muted)]">
                           Port
                         </label>
                         <input
@@ -743,14 +743,14 @@ export function AuthGate({ mode, branding, onSetup, onLogin }: AuthGateProps) {
                           max={65535}
                           value={sshPort}
                           onChange={(e) => setSshPort(e.target.value)}
-                          className="w-full rounded-[6px] border border-[rgba(255,255,255,0.1)] bg-[#141414] px-2.5 py-1.5 font-mono-tabular text-[12px] text-[#F4F4F4] focus:border-[rgba(255,255,255,0.28)] focus:outline-none"
+                          className="w-full rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-elevated)] px-2.5 py-1.5 font-mono-tabular text-[12px] text-[var(--text-primary)] focus:border-[var(--border-strong)] focus:outline-none"
                         />
                       </div>
                     </div>
 
                     <div className="grid grid-cols-2 gap-2.5">
                       <div>
-                        <label className="mb-1 block font-mono-tabular text-[10.5px] text-[#7A7A7A]">
+                        <label className="mb-1 block font-mono-tabular text-[10.5px] text-[var(--text-muted)]">
                           SSH Username
                         </label>
                         <input
@@ -758,11 +758,11 @@ export function AuthGate({ mode, branding, onSetup, onLogin }: AuthGateProps) {
                           value={sshUser}
                           onChange={(e) => setSshUser(e.target.value)}
                           placeholder="ubuntu / root"
-                          className="w-full rounded-[6px] border border-[rgba(255,255,255,0.1)] bg-[#141414] px-2.5 py-1.5 font-mono-tabular text-[12px] text-[#F4F4F4] placeholder-[#525252] focus:border-[rgba(255,255,255,0.28)] focus:outline-none"
+                          className="w-full rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-elevated)] px-2.5 py-1.5 font-mono-tabular text-[12px] text-[var(--text-primary)] placeholder-[var(--text-muted)] focus:border-[var(--border-strong)] focus:outline-none"
                         />
                       </div>
                       <div>
-                        <label className="mb-1 block font-mono-tabular text-[10.5px] text-[#7A7A7A]">
+                        <label className="mb-1 block font-mono-tabular text-[10.5px] text-[var(--text-muted)]">
                           Private Key Path (optional)
                         </label>
                         <input
@@ -770,14 +770,14 @@ export function AuthGate({ mode, branding, onSetup, onLogin }: AuthGateProps) {
                           value={sshKey}
                           onChange={(e) => setSshKey(e.target.value)}
                           placeholder="~/.ssh/id_ed25519"
-                          className="w-full rounded-[6px] border border-[rgba(255,255,255,0.1)] bg-[#141414] px-2.5 py-1.5 font-mono-tabular text-[12px] text-[#F4F4F4] placeholder-[#525252] focus:border-[rgba(255,255,255,0.28)] focus:outline-none"
+                          className="w-full rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-elevated)] px-2.5 py-1.5 font-mono-tabular text-[12px] text-[var(--text-primary)] placeholder-[var(--text-muted)] focus:border-[var(--border-strong)] focus:outline-none"
                         />
                       </div>
                     </div>
 
                     <div className="grid grid-cols-2 gap-2.5">
                       <div>
-                        <label className="mb-1 block font-mono-tabular text-[10.5px] text-[#7A7A7A]">
+                        <label className="mb-1 block font-mono-tabular text-[10.5px] text-[var(--text-muted)]">
                           Remote agy Binary
                         </label>
                         <input
@@ -785,11 +785,11 @@ export function AuthGate({ mode, branding, onSetup, onLogin }: AuthGateProps) {
                           value={remoteAgyBin}
                           onChange={(e) => setRemoteAgyBin(e.target.value)}
                           placeholder="agy"
-                          className="w-full rounded-[6px] border border-[rgba(255,255,255,0.1)] bg-[#141414] px-2.5 py-1.5 font-mono-tabular text-[12px] text-[#F4F4F4] focus:border-[rgba(255,255,255,0.28)] focus:outline-none"
+                          className="w-full rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-elevated)] px-2.5 py-1.5 font-mono-tabular text-[12px] text-[var(--text-primary)] focus:border-[var(--border-strong)] focus:outline-none"
                         />
                       </div>
                       <div>
-                        <label className="mb-1 block font-mono-tabular text-[10.5px] text-[#7A7A7A]">
+                        <label className="mb-1 block font-mono-tabular text-[10.5px] text-[var(--text-muted)]">
                           Remote Workspace Directory
                         </label>
                         <input
@@ -797,7 +797,7 @@ export function AuthGate({ mode, branding, onSetup, onLogin }: AuthGateProps) {
                           value={remoteBotsDir}
                           onChange={(e) => setRemoteBotsDir(e.target.value)}
                           placeholder="~/takt-bots"
-                          className="w-full rounded-[6px] border border-[rgba(255,255,255,0.1)] bg-[#141414] px-2.5 py-1.5 font-mono-tabular text-[12px] text-[#F4F4F4] focus:border-[rgba(255,255,255,0.28)] focus:outline-none"
+                          className="w-full rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-elevated)] px-2.5 py-1.5 font-mono-tabular text-[12px] text-[var(--text-primary)] focus:border-[var(--border-strong)] focus:outline-none"
                         />
                       </div>
                     </div>
@@ -805,13 +805,13 @@ export function AuthGate({ mode, branding, onSetup, onLogin }: AuthGateProps) {
                 )}
 
                 {/* Live Probe Box */}
-                <div className="mt-3.5 rounded-[10px] border border-[rgba(255,255,255,0.09)] bg-[#161616] p-3">
+                <div className="mt-3.5 rounded-[10px] border border-[var(--border-hairline)] bg-[var(--bg-elevated)] p-3">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="min-w-0 flex-1">
-                      <div className="text-[12.5px] font-medium text-[#F4F4F4]">
+                      <div className="text-[12.5px] font-medium text-[var(--text-primary)]">
                         Verify agy CLI Connection
                       </div>
-                      <div className="mt-0.5 text-[11px] text-[#8A8A8A]">
+                      <div className="mt-0.5 text-[11px] text-[var(--text-secondary)]">
                         Finished installing &amp; signing in? Click the button on the right to check now.
                       </div>
                     </div>
@@ -819,7 +819,7 @@ export function AuthGate({ mode, branding, onSetup, onLogin }: AuthGateProps) {
                       type="button"
                       disabled={testing}
                       onClick={() => void handleTestConnection()}
-                      className="inline-flex shrink-0 items-center gap-1.5 rounded-[8px] border border-[rgba(255,255,255,0.14)] bg-[#202020] px-3 py-1.5 text-[12px] font-medium text-[#F4F4F4] transition-colors hover:bg-[#2A2A2A] disabled:opacity-40"
+                      className="inline-flex shrink-0 items-center gap-1.5 rounded-[8px] border border-[var(--border-hairline)] bg-[var(--bg-active)] px-3 py-1.5 text-[12px] font-medium text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-active)] disabled:opacity-40"
                     >
                       <RefreshCw
                         className={`h-3.5 w-3.5 ${testing ? 'animate-spin' : ''}`}
@@ -871,7 +871,7 @@ export function AuthGate({ mode, branding, onSetup, onLogin }: AuthGateProps) {
                       setError(null);
                       setStep(2);
                     }}
-                    className="inline-flex items-center gap-1.5 rounded-[8px] px-3 py-2 text-[12.5px] text-[#9A9A9A] transition-colors hover:bg-[#1C1C1C] hover:text-[#F4F4F4]"
+                    className="inline-flex items-center gap-1.5 rounded-[8px] px-3 py-2 text-[12.5px] text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
                   >
                     <ArrowLeft className="h-3.5 w-3.5" strokeWidth={1.7} />
                     <span>Back</span>
@@ -902,11 +902,11 @@ export function AuthGate({ mode, branding, onSetup, onLogin }: AuthGateProps) {
                 <div className="flex items-center gap-3.5">
                   <BotAvatar id="bot_chief" isChief size={52} />
                   <div>
-                    <h1 className="font-display text-[19px] font-semibold text-[#F4F4F4]">
+                    <h1 className="font-display text-[19px] font-semibold text-[var(--text-primary)]">
                       Ready to Enter Workspace!
                     </h1>
-                    <p className="mt-0.5 text-[12.5px] text-[#8A8A8A]">
-                      <strong className="text-[#D4D4D4]">Chief of Staff (`@chief`)</strong> is
+                    <p className="mt-0.5 text-[12.5px] text-[var(--text-secondary)]">
+                      <strong className="text-[var(--text-primary)]">Chief of Staff (`@chief`)</strong> is
                       waiting in <code className="text-[#C8BFF4]">#hq</code> to help recruit your
                       first bot.
                     </p>
@@ -914,19 +914,19 @@ export function AuthGate({ mode, branding, onSetup, onLogin }: AuthGateProps) {
                 </div>
 
                 {/* Summary Box */}
-                <div className="mt-4 space-y-2 rounded-[12px] border border-[rgba(255,255,255,0.08)] bg-[#0A0A0A] p-4 text-[12.5px]">
+                <div className="mt-4 space-y-2 rounded-[12px] border border-[var(--border-hairline)] bg-[var(--bg-canvas)] p-4 text-[12.5px]">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-[#7A7A7A]">Owner</span>
-                    <span className="font-medium text-[#F4F4F4]">
-                      {name.trim()} <span className="font-mono-tabular text-[#8A8A8A]">(@{username.trim().toLowerCase()})</span>
+                    <span className="text-[var(--text-muted)]">Owner</span>
+                    <span className="font-medium text-[var(--text-primary)]">
+                      {name.trim()} <span className="font-mono-tabular text-[var(--text-secondary)]">(@{username.trim().toLowerCase()})</span>
                     </span>
                   </div>
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-[#7A7A7A]">Environment</span>
-                    <span className="font-mono-tabular text-[12px] text-[#D4D4D4]">{envLabel}</span>
+                    <span className="text-[var(--text-muted)]">Environment</span>
+                    <span className="font-mono-tabular text-[12px] text-[var(--text-primary)]">{envLabel}</span>
                   </div>
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-[#7A7A7A]">agy CLI Status</span>
+                    <span className="text-[var(--text-muted)]">agy CLI Status</span>
                     {probeStatus?.available ? (
                       <span className="inline-flex items-center gap-1 font-mono-tabular text-[11.5px] text-[#8BE0A4]">
                         <CheckCircle2 className="h-3.5 w-3.5" strokeWidth={1.7} />
@@ -940,18 +940,18 @@ export function AuthGate({ mode, branding, onSetup, onLogin }: AuthGateProps) {
                     )}
                   </div>
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-[#7A7A7A]">Starting Team</span>
+                    <span className="text-[var(--text-muted)]">Starting Team</span>
                     <span className="text-[#C8BFF4]">@chief only (clean slate, no preset bots)</span>
                   </div>
                 </div>
 
                 {/* Optional Composio MCP Catalog API Key */}
-                <div className="mt-3.5 rounded-[12px] border border-[rgba(255,255,255,0.08)] bg-[#0E0E0E] p-3.5">
+                <div className="mt-3.5 rounded-[12px] border border-[var(--border-hairline)] bg-[var(--bg-input)] p-3.5">
                   <div className="flex items-center justify-between gap-2">
                     <div className="flex items-center gap-1.5 text-[12.5px] font-medium text-[#EFEFEF]">
                       <PlugZap className="h-3.5 w-3.5 text-[#7CC8FF]" strokeWidth={1.7} />
                       <span>Composio MCP Catalog</span>
-                      <span className="rounded bg-white/8 px-1.5 py-0.5 font-mono-tabular text-[10px] text-[#8E8E8E]">
+                      <span className="rounded bg-white/8 px-1.5 py-0.5 font-mono-tabular text-[10px] text-[var(--text-secondary)]">
                         Optional
                       </span>
                     </div>
@@ -964,7 +964,7 @@ export function AuthGate({ mode, branding, onSetup, onLogin }: AuthGateProps) {
                       Get API Key →
                     </a>
                   </div>
-                  <p className="mt-1 text-[11.5px] leading-[1.45] text-[#8A8A8A]">
+                  <p className="mt-1 text-[11.5px] leading-[1.45] text-[var(--text-secondary)]">
                     Enable 1-click OAuth catalog for Figma, Slack, GitHub, Linear, Jira, and more
                     in Extensions Studio (20k–100k free calls/mo). Leave blank to configure later.
                   </p>
@@ -974,7 +974,7 @@ export function AuthGate({ mode, branding, onSetup, onLogin }: AuthGateProps) {
                     onChange={(e) => setComposioApiKey(e.target.value)}
                     placeholder="Paste Composio API Key (e.g. ak_...)"
                     autoComplete="off"
-                    className="mt-2.5 w-full rounded-[8px] border border-[rgba(255,255,255,0.12)] bg-[#080808] px-3 py-2 font-mono-tabular text-[12px] text-[#F4F4F4] placeholder-[#525252] outline-none focus:border-[#0099FF]"
+                    className="mt-2.5 w-full rounded-[8px] border border-[var(--border-hairline)] bg-[#080808] px-3 py-2 font-mono-tabular text-[12px] text-[var(--text-primary)] placeholder-[var(--text-muted)] outline-none focus:border-[#0099FF]"
                   />
                 </div>
 
@@ -1010,7 +1010,7 @@ export function AuthGate({ mode, branding, onSetup, onLogin }: AuthGateProps) {
                       setError(null);
                       setStep(3);
                     }}
-                    className="inline-flex items-center gap-1.5 rounded-[8px] px-3 py-2 text-[12.5px] text-[#9A9A9A] transition-colors hover:bg-[#1C1C1C] hover:text-[#F4F4F4] disabled:opacity-40"
+                    className="inline-flex items-center gap-1.5 rounded-[8px] px-3 py-2 text-[12.5px] text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] disabled:opacity-40"
                   >
                     <ArrowLeft className="h-3.5 w-3.5" strokeWidth={1.7} />
                     <span>Back</span>

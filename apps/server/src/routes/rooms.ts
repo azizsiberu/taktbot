@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import crypto from 'node:crypto';
-import { and, asc, desc, eq, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, lt, or, sql } from 'drizzle-orm';
 import { Hono } from 'hono';
 import { streamSSE } from 'hono/streaming';
 import type { CreateRoomInput, MessageAttachment, Room, SendMessageInput, UpdateRoomInput } from '@takt/shared';
@@ -446,21 +446,66 @@ export function createRoomsRoutes(deps: {
       return c.json({ error: 'Room not found' }, 404);
     }
 
-    // Self-heal any orphaned streaming/queued rows before returning history
-    deps.dispatcher.reconcileStaleMessages(id);
+    const beforeId = (c.req.query('before') ?? '').trim() || null;
+    const rawLimit = Number(c.req.query('limit') ?? 50);
+    const limit = Number.isFinite(rawLimit) ? Math.min(Math.max(Math.trunc(rawLimit), 1), 200) : 50;
 
-    const rows = deps.db
+    // Self-heal any orphaned streaming/queued rows only when loading the latest page
+    if (!beforeId) {
+      deps.dispatcher.reconcileStaleMessages(id);
+    }
+
+    let beforeCursor: { id: string; createdAt: string } | null = null;
+    if (beforeId) {
+      const cursorRow = deps.db
+        .select({ id: messages.id, createdAt: messages.createdAt })
+        .from(messages)
+        .where(and(eq(messages.roomId, id), eq(messages.id, beforeId)))
+        .get();
+      if (!cursorRow) {
+        return c.json({
+          room: {
+            ...mapRoomRow(existing),
+            unreadCount: countRoomUnread(deps.db, id),
+            sessions: [],
+          },
+          messages: [],
+          hasMore: false,
+          nextCursor: null,
+        });
+      }
+      beforeCursor = cursorRow;
+    }
+
+    const whereClause = beforeCursor
+      ? and(
+          eq(messages.roomId, id),
+          or(
+            lt(messages.createdAt, beforeCursor.createdAt),
+            and(eq(messages.createdAt, beforeCursor.createdAt), lt(messages.id, beforeCursor.id))
+          )
+        )
+      : eq(messages.roomId, id);
+
+    const fetchedDesc = deps.db
       .select()
       .from(messages)
-      .where(eq(messages.roomId, id))
-      .orderBy(asc(messages.createdAt))
+      .where(whereClause)
+      .orderBy(desc(messages.createdAt), desc(messages.id))
+      .limit(limit + 1)
       .all();
 
-    const sessionRows = deps.db
-      .select()
-      .from(roomBotSessions)
-      .where(eq(roomBotSessions.roomId, id))
-      .all();
+    const hasMore = fetchedDesc.length > limit;
+    const pageRows = (hasMore ? fetchedDesc.slice(0, limit) : fetchedDesc).reverse();
+    const nextCursor = hasMore && pageRows.length > 0 ? pageRows[0].id : null;
+
+    const sessionRows = beforeId
+      ? []
+      : deps.db
+          .select()
+          .from(roomBotSessions)
+          .where(eq(roomBotSessions.roomId, id))
+          .all();
 
     return c.json({
       room: {
@@ -473,7 +518,9 @@ export function createRoomsRoutes(deps: {
           lastActiveAt: s.lastActiveAt,
         })),
       },
-      messages: rows.map(mapMessageRow),
+      messages: pageRows.map(mapMessageRow),
+      hasMore,
+      nextCursor,
     });
   });
 

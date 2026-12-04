@@ -5,14 +5,18 @@ import { unsegmentedTextPlacement } from '../../../web/src/lib/message-groups.ts
 import { orderOverlays, parseRoomFromUrl, planHistory, roomHref } from '../../../web/src/lib/navigation-history.ts';
 import { distanceFromBottom, isNearBottom } from '../../../web/src/lib/scroll-follow.ts';
 
-it('sends only on Ctrl or Cmd+Enter', () => {
+it('sends on Enter on desktop (Shift+Enter newline) and Ctrl/Cmd+Enter on touch devices', () => {
   const base = { key: 'Enter', metaKey: false, ctrlKey: false, shiftKey: false, isComposing: false };
+  // Desktop (fine pointer)
+  assert.equal(shouldSubmitFromEnter({ ...base, isDesktop: true }), true);
+  assert.equal(shouldSubmitFromEnter({ ...base, shiftKey: true, isDesktop: true }), false);
+  assert.equal(shouldSubmitFromEnter({ ...base, isComposing: true, isDesktop: true }), false);
+  // Touch / mobile (coarse pointer or omitted)
+  assert.equal(shouldSubmitFromEnter({ ...base, isDesktop: false }), false);
   assert.equal(shouldSubmitFromEnter(base), false);
-  assert.equal(shouldSubmitFromEnter({ ...base, shiftKey: true }), false);
-  assert.equal(shouldSubmitFromEnter({ ...base, isComposing: true, metaKey: true }), false);
-  assert.equal(shouldSubmitFromEnter({ ...base, ctrlKey: true }), true);
-  assert.equal(shouldSubmitFromEnter({ ...base, metaKey: true }), true);
-  assert.equal(shouldSubmitFromEnter({ ...base, key: 'a', ctrlKey: true }), false);
+  assert.equal(shouldSubmitFromEnter({ ...base, ctrlKey: true, isDesktop: false }), true);
+  assert.equal(shouldSubmitFromEnter({ ...base, metaKey: true, isDesktop: false }), true);
+  assert.equal(shouldSubmitFromEnter({ ...base, key: 'a', ctrlKey: true, isDesktop: true }), false);
 });
 
 it('keeps the opening line visible while tools are already on screen', () => {

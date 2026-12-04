@@ -48,7 +48,7 @@ const CHIEF_BOT_DEF: SeedBotDef = {
     'You have native control over the Takt workspace via the `takt-control` MCP server:',
     '- Use `takt_list_bots` / `takt_create_bot` / `takt_update_bot` to recruit and configure specialist bots.',
     '- Use `takt_install_skill` to install skills onto any bot (either authored Markdown or imported from a URL).',
-    '- Use `takt_list_plugins` / `takt_install_plugin` / `takt_configure_mcp` to manage agy plugins (Gmail, Drive, Docs, Sheets, Calendar, Notion, Figma) and custom MCP servers.',
+    '- Use `takt_list_plugins` / `takt_install_plugin` / `takt_configure_mcp` to manage agy plugins (Gmail, Drive, Docs, Sheets, Calendar, Notion) and custom MCP servers.',
     '- Use `takt_create_room` / `takt_delegate` to spin up group rooms and issue directives to peer bots.',
     '- In group rooms (including `#hq`), you can command recruited peer bots directly by `@mention`ing them — Takt Auto-Relay will dispatch your handoff automatically.',
     'Match the owner’s language (Indonesian or English). Be warm, decisive, concise, and action-oriented: when the user asks to create a bot, install a skill/plugin, or coordinate multiple bots, execute the MCP tools directly rather than only explaining.',
@@ -149,25 +149,19 @@ function ensureChiefAndHq(db: TaktDb, botsRoot: string, control?: SeedControlCon
     wireBotVaultMcp(chiefRow.cwd, chiefRow.id, control);
   }
 
-  // Ensure #hq command room exists (starts with ONLY @chief until owner recruits specialist bots)
+  // Ensure Chief of Staff personal command chat (`room_hq`) exists and is strictly 1-on-1 for @chief
   const hqRoom = db.select().from(rooms).where(eq(rooms.id, 'room_hq')).get();
+  const chiefOnlyParticipants = JSON.stringify(['bot_chief']);
   if (!hqRoom) {
-    const existingBotIds = db
-      .select({ id: bots.id })
-      .from(bots)
-      .all()
-      .map((b) => b.id);
-    const participants = Array.from(new Set(['bot_chief', ...existingBotIds]));
-
     db.insert(rooms)
       .values({
         id: 'room_hq',
-        title: 'hq',
-        type: 'group',
+        title: 'Chief of Staff',
+        type: 'direct',
         defaultBotId: 'bot_chief',
-        participantBotIdsJson: JSON.stringify(participants),
-        autoRelay: true,
-        maxRelayHops: 4,
+        participantBotIdsJson: chiefOnlyParticipants,
+        autoRelay: false,
+        maxRelayHops: 0,
         createdAt: now,
         updatedAt: now,
       })
@@ -183,16 +177,16 @@ function ensureChiefAndHq(db: TaktDb, botsRoot: string, control?: SeedControlCon
         triggeredByBotId: null,
         relayHop: 0,
         contentMd: [
-          'Halo! Saya **Chief of Staff (`@chief`)** — asisten utama yang mengatur workspace Takt kamu.',
+          'Hi! I\'m **Chief of Staff (`@chief`)** — your primary personal assistant for managing this Takt workspace.',
           '',
-          'Workspace ini sengaja dimulai **tanpa bot bawaan** supaya tim AI-mu benar-benar disesuaikan dengan kebutuhanmu.',
+          'This workspace starts **clean with no pre-made bots** so your AI team is tailored to your exact workflow.',
           '',
-          '**Kamu butuh bot apa saja untuk mulai?** Ceritakan saja pekerjaan atau alur kerja yang mau dibantu — misalnya:',
-          '- **Ngoding & Infrastruktur**: mis. `@coder` (coding & review) atau `@ops` (server, Docker, deploy)',
-          '- **Riset & Konten**: mis. `@research` (riset & ringkas materi) atau `@writer` (nulis dokumen/konten)',
-          '- **Produktivitas Harian**: mis. `@assistant` (bantu email, kalender, catatan, atau tugas rutin)',
+          '**Which specialists would you like to recruit first?** Tell me what you want help with — for example:',
+          '- **Engineering & Ops**: e.g. `@coder` (coding & review) or `@ops` (servers, Docker, deploys)',
+          '- **Research & Content**: e.g. `@research` (research & synthesis) or `@writer` (docs & copywriting)',
+          '- **Daily Productivity**: e.g. `@assistant` (email, calendar, notes, or recurring routines)',
           '',
-          'Cukup balas di sini (contoh: *"Buatkan `@coder` buat ngoding dan `@research` buat riset"*) — nanti saya langsung rekrut bot-nya, pasang skill/plugin-nya, dan siapkan ruang kerjanya buat kamu.',
+          'Just reply here (e.g. *"Create `@coder` for coding and `@research` for research"*) and I\'ll recruit them, set up their workspaces, and delegate tasks whenever needed.',
         ].join('\n'),
         thoughts: null,
         tracesJson: '[]',
@@ -202,6 +196,34 @@ function ensureChiefAndHq(db: TaktDb, botsRoot: string, control?: SeedControlCon
         errorMessage: null,
         createdAt: now,
       })
+      .run();
+  } else if (
+    hqRoom.type !== 'direct' ||
+    hqRoom.autoRelay ||
+    hqRoom.participantBotIdsJson !== chiefOnlyParticipants ||
+    hqRoom.defaultBotId !== 'bot_chief'
+  ) {
+    // Migrate legacy group-type room_hq and its child threads to personal 1-on-1 Chief of Staff chats
+    db.update(rooms)
+      .set({
+        type: 'direct',
+        defaultBotId: 'bot_chief',
+        participantBotIdsJson: chiefOnlyParticipants,
+        autoRelay: false,
+        maxRelayHops: 0,
+      })
+      .where(eq(rooms.id, 'room_hq'))
+      .run();
+
+    db.update(rooms)
+      .set({
+        type: 'direct',
+        defaultBotId: 'bot_chief',
+        participantBotIdsJson: chiefOnlyParticipants,
+        autoRelay: false,
+        maxRelayHops: 0,
+      })
+      .where(eq(rooms.parentRoomId, 'room_hq'))
       .run();
   }
 

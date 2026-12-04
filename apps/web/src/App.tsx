@@ -53,6 +53,18 @@ import { RoutinesModal } from './components/RoutinesModal';
 import { BrandingModal } from './components/BrandingModal';
 import { KnowledgeModal, type KnowledgeDraftInit } from './components/KnowledgeModal';
 
+const ROOM_PAGE_LIMIT = 50;
+
+interface RoomMessagesBucket {
+  items: Message[];
+  hasMore: boolean;
+  nextCursor: string | null;
+  loaded: boolean;
+  loadingMore: boolean;
+}
+
+const EMPTY_MESSAGES: Message[] = [];
+
 export function App() {
   const [authState, setAuthState] = useState<'checking' | 'offline' | 'setup' | 'locked' | 'ready'>('checking');
   const [serverOffline, setServerOffline] = useState(false);
@@ -64,7 +76,7 @@ export function App() {
   const [activeRoomId, setActiveRoomId] = useState<string | null>(null);
   const [selectedBotId, setSelectedBotId] = useState<string | null>(null);
   const [workspaceMeta, setWorkspaceMeta] = useState<BotWorkspaceMeta | null>(null);
-  const [messages, setMessages] = useState<Message[]>([]);
+  const [messagesByRoom, setMessagesByRoom] = useState<Record<string, RoomMessagesBucket>>({});
   const [activeRuns, setActiveRuns] = useState<ActiveRunInfo[]>([]);
   const [roomJobs, setRoomJobs] = useState<BackgroundJob[]>([]);
   const [secretRequests, setSecretRequests] = useState<SecretRequest[]>([]);
@@ -142,8 +154,16 @@ export function App() {
   const historyReadyRef = useRef(false);
   const overlayStackRef = useRef<string[]>([]);
   const lastHistoryPlanRef = useRef('');
-  const messagesRef = useRef<Message[]>([]);
+  const activeBucket = activeRoomId ? messagesByRoom[activeRoomId] : undefined;
+  const messages = activeBucket?.items ?? EMPTY_MESSAGES;
+  const roomHistoryLoading = Boolean(activeRoomId && !activeBucket?.loaded);
+  const roomHasMore = Boolean(activeBucket?.hasMore);
+  const roomLoadingMore = Boolean(activeBucket?.loadingMore);
+  const messagesByRoomRef = useRef<Record<string, RoomMessagesBucket>>(messagesByRoom);
+  messagesByRoomRef.current = messagesByRoom;
+  const messagesRef = useRef<Message[]>(EMPTY_MESSAGES);
   messagesRef.current = messages;
+  const loadMoreAbortRef = useRef<AbortController | null>(null);
 
   const botsById = useMemo(() => new Map(bots.map((b) => [b.id, b])), [bots]);
 
@@ -569,14 +589,7 @@ export function App() {
               void loadWorkspace();
               const openId = activeRoomIdRef.current;
               if (openId) {
-                void api
-                  .getRoomMessages(openId)
-                  .then((res) => {
-                    if (activeRoomIdRef.current === openId) {
-                      setMessages(res.messages);
-                    }
-                  })
-                  .catch(() => {});
+                void refreshRoomMessages(openId).catch(() => {});
                 void api
                   .listRoomJobs(openId, true)
                   .then((res) => {
@@ -635,14 +648,7 @@ export function App() {
               return Number.isFinite(ageMs) && ageMs > 5000;
             });
             if (hasStaleLiveBubble) {
-              void api
-                .getRoomMessages(roomId)
-                .then((res) => {
-                  if (activeRoomIdRef.current === roomId) {
-                    setMessages(res.messages);
-                  }
-                })
-                .catch(() => {});
+              void refreshRoomMessages(roomId).catch(() => {});
             }
           }
         })
@@ -673,13 +679,149 @@ export function App() {
     };
   }, [authState, loadWorkspace]);
 
-  const refreshRoomMessages = useCallback(async (roomId: string) => {
-    const res = await api.getRoomMessages(roomId);
-    if (activeRoomIdRef.current !== roomId) return;
-    setMessages(res.messages);
-    setRooms((prev) => prev.map((r) => (r.id === roomId ? { ...r, ...res.room } : r)));
-    if (res.room.defaultBotId) {
-      setSelectedBotId(res.room.defaultBotId);
+  const updateRoomMessages = useCallback(
+    (roomId: string, updater: (prev: Message[]) => Message[]) => {
+      setMessagesByRoom((prev) => {
+        const existing = prev[roomId] ?? {
+          items: [],
+          hasMore: false,
+          nextCursor: null,
+          loaded: false,
+          loadingMore: false,
+        };
+        const nextItems = updater(existing.items);
+        if (nextItems === existing.items && prev[roomId]) return prev;
+        return {
+          ...prev,
+          [roomId]: {
+            ...existing,
+            items: nextItems,
+          },
+        };
+      });
+    },
+    []
+  );
+
+  const applyLatestRoomPage = useCallback(
+    (
+      roomId: string,
+      page: { messages: Message[]; hasMore?: boolean; nextCursor?: string | null }
+    ) => {
+      setMessagesByRoom((prev) => {
+        const existing = prev[roomId];
+        const latestIds = new Set(page.messages.map((m) => m.id));
+        const oldestLatestAt = page.messages[0]?.createdAt ?? null;
+        const preservedOlder =
+          existing?.loaded && oldestLatestAt
+            ? existing.items.filter(
+                (m) => m.roomId === roomId && !latestIds.has(m.id) && m.createdAt < oldestLatestAt
+              )
+            : [];
+        const merged =
+          preservedOlder.length > 0
+            ? [...preservedOlder, ...page.messages].sort((a, b) =>
+                a.createdAt.localeCompare(b.createdAt)
+              )
+            : page.messages;
+        const nextHasMore =
+          preservedOlder.length > 0 ? existing!.hasMore : Boolean(page.hasMore);
+        const nextCursor =
+          preservedOlder.length > 0
+            ? existing!.nextCursor
+            : page.nextCursor ?? (nextHasMore ? merged[0]?.id ?? null : null);
+        return {
+          ...prev,
+          [roomId]: {
+            items: merged,
+            hasMore: nextHasMore,
+            nextCursor,
+            loaded: true,
+            loadingMore: existing?.loadingMore ?? false,
+          },
+        };
+      });
+    },
+    []
+  );
+
+  const refreshRoomMessages = useCallback(
+    async (roomId: string, opts?: { signal?: AbortSignal }) => {
+      try {
+        const res = await api.getRoomMessages(roomId, {
+          limit: ROOM_PAGE_LIMIT,
+          signal: opts?.signal,
+        });
+        if (opts?.signal?.aborted) return;
+        applyLatestRoomPage(roomId, res);
+        setRooms((prev) => prev.map((r) => (r.id === roomId ? { ...r, ...res.room } : r)));
+        if (activeRoomIdRef.current === roomId && res.room.defaultBotId) {
+          setSelectedBotId(res.room.defaultBotId);
+        }
+      } catch (err) {
+        if ((err as { name?: string })?.name === 'AbortError') return;
+        throw err;
+      }
+    },
+    [applyLatestRoomPage]
+  );
+
+  const handleLoadMoreMessages = useCallback(async () => {
+    const roomId = activeRoomIdRef.current;
+    if (!roomId) return;
+    const bucket = messagesByRoomRef.current[roomId];
+    if (!bucket || !bucket.loaded || !bucket.hasMore || !bucket.nextCursor || bucket.loadingMore) {
+      return;
+    }
+
+    const cursor = bucket.nextCursor;
+    loadMoreAbortRef.current?.abort();
+    const controller = new AbortController();
+    loadMoreAbortRef.current = controller;
+
+    setMessagesByRoom((prev) => {
+      const curr = prev[roomId];
+      if (!curr) return prev;
+      return { ...prev, [roomId]: { ...curr, loadingMore: true } };
+    });
+
+    try {
+      const res = await api.getRoomMessages(roomId, {
+        limit: ROOM_PAGE_LIMIT,
+        before: cursor,
+        signal: controller.signal,
+      });
+      if (controller.signal.aborted) return;
+      setMessagesByRoom((prev) => {
+        const curr = prev[roomId];
+        if (!curr) return prev;
+        const existingIds = new Set(curr.items.map((m) => m.id));
+        const older = res.messages.filter((m) => m.roomId === roomId && !existingIds.has(m.id));
+        const combined = [...older, ...curr.items].sort((a, b) =>
+          a.createdAt.localeCompare(b.createdAt)
+        );
+        return {
+          ...prev,
+          [roomId]: {
+            ...curr,
+            items: combined,
+            hasMore: Boolean(res.hasMore),
+            nextCursor: res.nextCursor ?? (res.hasMore ? combined[0]?.id ?? null : null),
+            loadingMore: false,
+          },
+        };
+      });
+    } catch (err) {
+      if ((err as { name?: string })?.name === 'AbortError') return;
+      setMessagesByRoom((prev) => {
+        const curr = prev[roomId];
+        if (!curr) return prev;
+        return { ...prev, [roomId]: { ...curr, loadingMore: false } };
+      });
+    } finally {
+      if (loadMoreAbortRef.current === controller) {
+        loadMoreAbortRef.current = null;
+      }
     }
   }, []);
 
@@ -705,11 +847,10 @@ export function App() {
             };
           })
         );
-        if (!viewing) return;
-        if (event.message.senderType === 'bot') {
+        if (viewing && event.message.senderType === 'bot') {
           void api.markRoomRead(event.roomId).catch(() => {});
         }
-        setMessages((prev) => {
+        updateRoomMessages(event.roomId, (prev) => {
           if (prev.some((m) => m.id === event.message.id)) return prev;
           return [...prev, event.message].sort((a, b) => a.createdAt.localeCompare(b.createdAt));
         });
@@ -720,9 +861,10 @@ export function App() {
         if (event.message.memoryMutations && event.message.memoryMutations.length > 0) {
           setMemoryRefreshTick((n) => n + 1);
         }
-        if (event.roomId !== activeRoomIdRef.current) break;
-        setMessages((prev) =>
-          prev.map((m) => (m.id === event.message.id ? { ...m, ...event.message } : m))
+        updateRoomMessages(event.roomId, (prev) =>
+          prev
+            .map((m) => (m.id === event.message.id ? { ...m, ...event.message } : m))
+            .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
         );
         break;
       }
@@ -764,7 +906,7 @@ export function App() {
             : [...prev, nextItem];
         });
 
-        setMessages((prev) =>
+        updateRoomMessages(event.roomId, (prev) =>
           prev.map((m) => (m.id === event.messageId ? { ...m, status: 'streaming' } : m))
         );
 
@@ -801,7 +943,7 @@ export function App() {
       }
 
       case 'message.delta': {
-        setMessages((prev) =>
+        updateRoomMessages(event.roomId, (prev) =>
           prev.map((m) => {
             if (m.id !== event.messageId) return m;
             const segId = `text_${event.stepIndex ?? 0}`;
@@ -840,7 +982,7 @@ export function App() {
       }
 
       case 'thought.delta': {
-        setMessages((prev) =>
+        updateRoomMessages(event.roomId, (prev) =>
           prev.map((m) =>
             m.id === event.messageId
               ? { ...m, thoughts: (m.thoughts ?? '') + event.delta }
@@ -852,7 +994,7 @@ export function App() {
 
       case 'tool.start':
       case 'tool.end': {
-        setMessages((prev) =>
+        updateRoomMessages(event.roomId, (prev) =>
           prev.map((m) => {
             if (m.id !== event.messageId) return m;
             const exists = m.traces.some((t) => t.id === event.trace.id);
@@ -895,7 +1037,7 @@ export function App() {
         if (viewing && event.status !== 'canceled') {
           void api.markRoomRead(event.roomId).catch(() => {});
         }
-        setMessages((prev) =>
+        updateRoomMessages(event.roomId, (prev) =>
           prev.map((m) =>
             m.id === event.messageId
               ? {
@@ -931,7 +1073,7 @@ export function App() {
         if (viewing) {
           void api.markRoomRead(event.roomId).catch(() => {});
         }
-        setMessages((prev) =>
+        updateRoomMessages(event.roomId, (prev) =>
           prev.map((m) =>
             m.id === event.messageId
               ? {
@@ -975,7 +1117,7 @@ export function App() {
         break;
       }
     }
-  }, [loadWorkspace, upsertSecretRequest]);
+  }, [loadWorkspace, upsertSecretRequest, updateRoomMessages]);
 
   // Global lightweight SSE stream so non-active rooms bump to top & show unread badges instantaneously
   useEffect(() => {
@@ -1133,16 +1275,20 @@ export function App() {
   // Load room history AND open live Room SSE stream (handles bot-to-bot handoffs in real time)
   useEffect(() => {
     if (authState !== 'ready' || !activeRoomId) return;
+    const controller = new AbortController();
+    loadMoreAbortRef.current?.abort();
+    loadMoreAbortRef.current = null;
+
     setRooms((prev) =>
       prev.map((room) => (room.id === activeRoomId ? { ...room, unreadCount: 0 } : room))
     );
     void api.markRoomRead(activeRoomId).catch(() => {});
-    void refreshRoomMessages(activeRoomId);
+    void refreshRoomMessages(activeRoomId, { signal: controller.signal }).catch(() => {});
     setRoomJobs([]);
     void api
       .listRoomJobs(activeRoomId, true)
       .then((res) => {
-        if (activeRoomIdRef.current === activeRoomId) {
+        if (!controller.signal.aborted && activeRoomIdRef.current === activeRoomId) {
           setRoomJobs(res.jobs);
         }
       })
@@ -1150,6 +1296,9 @@ export function App() {
 
     const unsubscribeRoom = subscribeRoomEvents(activeRoomId, applySseEvent);
     return () => {
+      controller.abort();
+      loadMoreAbortRef.current?.abort();
+      loadMoreAbortRef.current = null;
       unsubscribeRoom();
     };
   }, [authState, activeRoomId, refreshRoomMessages, applySseEvent]);
@@ -1194,7 +1343,8 @@ export function App() {
       });
       setReplyToMessage(null);
 
-      setMessages((prev) => {
+      const targetRoomId = activeRoomId;
+      updateRoomMessages(targetRoomId, (prev) => {
         const next = [...prev];
         if (!next.some((m) => m.id === res.userMessage.id)) {
           next.push(res.userMessage);
@@ -1319,8 +1469,17 @@ export function App() {
 
   const handleClearConversation = async (roomId: string) => {
     await api.clearRoom(roomId);
+    setMessagesByRoom((prev) => ({
+      ...prev,
+      [roomId]: {
+        items: [],
+        hasMore: false,
+        nextCursor: null,
+        loaded: true,
+        loadingMore: false,
+      },
+    }));
     if (activeRoomId === roomId) {
-      setMessages([]);
       setReplyToMessage(null);
     }
     const res = await api.getRooms();
@@ -1388,25 +1547,25 @@ export function App() {
     return (
       <div className="flex h-full w-full items-center justify-center bg-[#0A0A0A] px-4">
         <div className="w-full max-w-[440px] rounded-[16px] border border-[rgba(234,67,53,0.32)] bg-[#121212] p-6 text-center shadow-2xl">
-          <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full border border-[rgba(234,67,53,0.35)] bg-[rgba(234,67,53,0.12)] text-[#F28B82]">
+          <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full border border-[var(--accent-danger)]/35 bg-[var(--accent-danger-soft)] text-[var(--accent-danger)]">
             <ServerCrash className="h-6 w-6" strokeWidth={1.6} />
           </div>
-          <h1 className="mt-4 font-display text-[19px] font-semibold text-[#F4F4F4]">
+          <h1 className="mt-4 font-display text-[19px] font-semibold text-[var(--text-primary)]">
             Takt Server Offline
           </h1>
-          <p className="mt-1.5 text-[13px] leading-[1.55] text-[#9A9A9A]">
+          <p className="mt-1.5 text-[13px] leading-[1.55] text-[var(--text-secondary)]">
             The web app cannot reach the Takt backend API. Make sure the server is running
-            on this machine (port <code className="text-[#E0E0E0]">3001</code>).
+            on this machine (port <code className="text-[var(--text-primary)]">3001</code>).
           </p>
-          <div className="mt-4 rounded-[10px] border border-[rgba(255,255,255,0.08)] bg-[#0A0A0A] p-3 text-left font-mono-tabular text-[11.5px] text-[#CFCFCF]">
-            <div className="text-[#7A7A7A]"># Start Takt server</div>
+          <div className="mt-4 rounded-[10px] border border-[var(--border-hairline)] bg-[var(--bg-code)] p-3 text-left font-mono-tabular text-[11.5px] text-[var(--text-primary)]">
+            <div className="text-[var(--text-muted)]"># Start Takt server</div>
             <div className="mt-1">npm run build &amp;&amp; npm run start</div>
           </div>
           <button
             type="button"
             disabled={recheckingConnection}
             onClick={() => void checkBootAuth()}
-            className="mt-5 inline-flex w-full items-center justify-center gap-2 rounded-[8px] bg-[#4285F4] py-2.5 text-[13.5px] font-medium text-white transition-colors hover:bg-[#5390F5] disabled:opacity-50"
+            className="mt-5 inline-flex w-full items-center justify-center gap-2 rounded-full bg-[var(--accent-primary)] py-2.5 text-[13.5px] font-semibold text-white transition-colors hover:bg-[var(--accent-primary-hover)] disabled:opacity-50"
           >
             <RefreshCw
               className={`h-4 w-4 ${recheckingConnection ? 'animate-spin' : ''}`}
@@ -1439,7 +1598,7 @@ export function App() {
   }
 
   return (
-    <div className="flex h-full w-full overflow-hidden bg-[#0A0A0A] text-[#F4F4F4]">
+    <div className="flex h-full w-full overflow-hidden bg-[var(--bg-canvas)] text-[var(--text-primary)]">
       <LeftRail
         bots={bots}
         rooms={rooms}
@@ -1514,11 +1673,11 @@ export function App() {
             setDroppedFiles(files);
           }
         }}
-        className="relative flex min-w-0 flex-1 flex-col bg-[#0A0A0A]"
+        className="relative flex min-w-0 flex-1 flex-col bg-[var(--bg-canvas)]"
       >
         {canvasDragOver && (
-          <div className="pointer-events-none absolute inset-3 z-30 flex items-center justify-center rounded-[20px] border-2 border-dashed border-[#0099FF] bg-[rgba(10,16,24,0.82)] backdrop-blur-[2px]">
-            <div className="rounded-full border border-[rgba(0,153,255,0.4)] bg-[#111D29] px-5 py-2.5 text-[13.5px] font-medium text-[#9FD4FF] shadow-2xl">
+          <div className="pointer-events-none absolute inset-3 z-30 flex items-center justify-center rounded-[20px] border-2 border-dashed border-[var(--accent-primary)] bg-[var(--accent-primary-soft)] backdrop-blur-[2px]">
+            <div className="rounded-full border border-[var(--accent-primary-border)] bg-[var(--bg-panel)] px-5 py-2.5 text-[13.5px] font-medium text-[var(--accent-primary)] shadow-2xl">
               Drop files or images here to attach
             </div>
           </div>
@@ -1556,6 +1715,10 @@ export function App() {
         <MessageStream
           room={activeRoom}
           messages={messages}
+          loadingHistory={roomHistoryLoading}
+          hasMore={roomHasMore}
+          loadingMore={roomLoadingMore}
+          onLoadMore={() => void handleLoadMoreMessages()}
           secretRequests={roomSecretRequests}
           activeDelegations={messages
             .filter(

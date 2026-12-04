@@ -300,28 +300,6 @@ export function createBotsRoutes(deps: {
 
     ensureRoomRead(deps.db, `room_dm_${id}`, now);
 
-    // Auto-enroll newly recruited bot into #hq so @chief & the owner can mention it right away
-    const hqRoom = deps.db.select().from(rooms).where(eq(rooms.id, 'room_hq')).get();
-    if (hqRoom) {
-      let participants: string[] = [];
-      try {
-        const parsed = JSON.parse(hqRoom.participantBotIdsJson) as unknown;
-        if (Array.isArray(parsed)) {
-          participants = parsed.filter((x): x is string => typeof x === 'string');
-        }
-      } catch {
-        participants = ['bot_chief'];
-      }
-      if (!participants.includes(id)) {
-        participants.push(id);
-        deps.db
-          .update(rooms)
-          .set({ participantBotIdsJson: JSON.stringify(participants), updatedAt: now })
-          .where(eq(rooms.id, 'room_hq'))
-          .run();
-      }
-    }
-
     const created = deps.db.select().from(bots).where(eq(bots.id, id)).get();
     return c.json({ bot: created ? mapBotRow(created) : null }, 201);
   });

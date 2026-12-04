@@ -3,6 +3,7 @@ import { motion } from 'motion/react';
 import { Hash, PanelRight, Plus, Search, Square } from 'lucide-react';
 import type { ActiveRunInfo, Bot, MemorySearchResult, Room } from '@takt/shared';
 import { api } from '../lib/api';
+import { setThemeMode } from '../lib/theme';
 
 interface CommandItem {
   id: string;
@@ -214,6 +215,36 @@ export function CommandPalette({
           onToggleInspector();
           onClose();
         },
+      },
+      {
+        id: 'theme-system',
+        group: 'Appearance',
+        label: 'Theme: System (Default)',
+        hint: 'Auto',
+        onSelect: () => {
+          setThemeMode('system');
+          onClose();
+        },
+      },
+      {
+        id: 'theme-light',
+        group: 'Appearance',
+        label: 'Theme: Light',
+        hint: 'Light',
+        onSelect: () => {
+          setThemeMode('light');
+          onClose();
+        },
+      },
+      {
+        id: 'theme-dark',
+        group: 'Appearance',
+        label: 'Theme: Dark',
+        hint: 'Dark',
+        onSelect: () => {
+          setThemeMode('dark');
+          onClose();
+        },
       }
     );
 
@@ -285,7 +316,7 @@ export function CommandPalette({
       role="dialog"
       aria-modal="true"
       aria-label="Command Palette"
-      className="fixed inset-0 z-50 flex items-start justify-center bg-black/65 pt-[12vh] px-3 sm:px-4"
+      className="fixed inset-0 z-50 flex items-start justify-center bg-[var(--overlay-backdrop)] pt-[12vh] px-3 sm:px-4"
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
@@ -296,26 +327,26 @@ export function CommandPalette({
         exit={{ opacity: 0, scale: 0.97, y: -6 }}
         transition={{ type: 'spring', stiffness: 450, damping: 36 }}
         onKeyDown={handleKeyDown}
-        className="w-full max-w-[540px] overflow-hidden rounded-[10px] border border-[rgba(255,255,255,0.16)] bg-[#141414] shadow-2xl"
+        className="w-full max-w-[540px] overflow-hidden rounded-[10px] border border-[var(--border-strong)] bg-[var(--bg-elevated)] shadow-2xl"
       >
-        <div className="flex items-center gap-2.5 border-b border-[rgba(255,255,255,0.08)] px-3.5 py-3">
-          <Search className="h-4 w-4 text-[#666666]" strokeWidth={1.5} />
+        <div className="flex items-center gap-2.5 border-b border-[var(--border-hairline)] px-3.5 py-3">
+          <Search className="h-4 w-4 text-[var(--text-muted)]" strokeWidth={1.5} />
           <input
             ref={inputRef}
             type="text"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Jump to bot, room, or action…"
-            className="w-full bg-transparent text-[14px] text-[#F4F4F4] placeholder-[#5C5C5C] focus:outline-none"
+            className="w-full bg-transparent text-[14px] text-[var(--text-primary)] placeholder-[var(--text-muted)] focus:outline-none"
           />
-          <kbd className="rounded border border-[rgba(255,255,255,0.1)] bg-[#1B1B1B] px-1.5 py-0.5 font-mono-tabular text-[10.5px] text-[#7A7A7A]">
+          <kbd className="rounded border border-[var(--border-hairline)] bg-[var(--bg-hover)] px-1.5 py-0.5 font-mono-tabular text-[10.5px] text-[var(--text-muted)]">
             ESC
           </kbd>
         </div>
 
         <div className="max-h-[420px] overflow-y-auto py-1.5">
           {items.length === 0 ? (
-            <div className="px-4 py-8 text-center font-mono-tabular text-[12px] text-[#5C5C5C]">
+            <div className="px-4 py-8 text-center font-mono-tabular text-[12px] text-[var(--text-muted)]">
               No matching commands
             </div>
           ) : (
@@ -327,8 +358,8 @@ export function CommandPalette({
                 onMouseEnter={() => setActiveIndex(idx)}
                 className={`flex w-full items-center justify-between px-3.5 py-2 text-left text-[13px] transition-colors ${
                   idx === activeIndex
-                    ? 'bg-[#202020] text-[#F4F4F4]'
-                    : 'text-[#BDBDBD] hover:bg-[#1A1A1A]'
+                    ? 'bg-[var(--bg-active)] text-[var(--text-primary)]'
+                    : 'text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]'
                 }`}
               >
                 <div className="flex min-w-0 items-center gap-2.5">
@@ -340,16 +371,16 @@ export function CommandPalette({
                   ) : item.group === 'Active Runs' ? (
                     <Square className="h-3 w-3 shrink-0 text-[#D9534F]" strokeWidth={1.75} />
                   ) : item.group === 'Rooms' ? (
-                    <Hash className="h-3.5 w-3.5 shrink-0 text-[#5C5C5C]" strokeWidth={1.5} />
+                    <Hash className="h-3.5 w-3.5 shrink-0 text-[var(--text-muted)]" strokeWidth={1.5} />
                   ) : item.id === 'action-toggle-inspector' ? (
-                    <PanelRight className="h-3.5 w-3.5 shrink-0 text-[#5C5C5C]" strokeWidth={1.5} />
+                    <PanelRight className="h-3.5 w-3.5 shrink-0 text-[var(--text-muted)]" strokeWidth={1.5} />
                   ) : (
-                    <Plus className="h-3.5 w-3.5 shrink-0 text-[#5C5C5C]" strokeWidth={1.5} />
+                    <Plus className="h-3.5 w-3.5 shrink-0 text-[var(--text-muted)]" strokeWidth={1.5} />
                   )}
                   <span className="truncate">{item.label}</span>
                 </div>
                 {item.hint && (
-                  <span className="ml-3 shrink-0 font-mono-tabular text-[11px] text-[#666666]">
+                  <span className="ml-3 shrink-0 font-mono-tabular text-[11px] text-[var(--text-muted)]">
                     {item.hint}
                   </span>
                 )}

@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { Loader2 } from 'lucide-react';
 import type { Bot, Message, Room, SecretRequest, SecretScope } from '@takt/shared';
 import { distanceFromBottom, isNearBottom } from '../lib/scroll-follow';
 import { BotAvatar } from './BotAvatar';
@@ -18,6 +19,10 @@ export interface ActiveDelegationActivity {
 interface MessageStreamProps {
   room: Room | null;
   messages: Message[];
+  loadingHistory?: boolean;
+  hasMore?: boolean;
+  loadingMore?: boolean;
+  onLoadMore?: () => void;
   secretRequests?: SecretRequest[];
   activeDelegations?: ActiveDelegationActivity[];
   botsById: Map<string, Bot>;
@@ -36,6 +41,10 @@ interface MessageStreamProps {
 export function MessageStream({
   room,
   messages,
+  loadingHistory = false,
+  hasMore = false,
+  loadingMore = false,
+  onLoadMore,
   secretRequests = [],
   activeDelegations = [],
   botsById,
@@ -53,10 +62,19 @@ export function MessageStream({
   const scrollerRef = useRef<HTMLDivElement | null>(null);
   const stickToBottomRef = useRef(true);
   const pinningRef = useRef(false);
+  const prevFirstMsgIdRef = useRef<string | null>(null);
+  const prevLastMsgIdRef = useRef<string | null>(null);
+  const prevScrollHeightRef = useRef(0);
+  const pendingPrependRef = useRef(false);
   const highlightTimerRef = useRef<number | null>(null);
   const [highlightedId, setHighlightedId] = useState<string | null>(null);
   const [showJump, setShowJump] = useState(false);
   const [nowMs, setNowMs] = useState(() => Date.now());
+
+  const roomMessages = useMemo(
+    () => (room ? messages.filter((m) => m.roomId === room.id) : []),
+    [messages, room]
+  );
 
   useEffect(() => {
     if (activeDelegations.length === 0) return;
@@ -77,6 +95,16 @@ export function MessageStream({
     }, behavior === 'smooth' ? 450 : 0);
   }, []);
 
+  const triggerLoadMore = useCallback(() => {
+    if (!hasMore || loadingMore || loadingHistory || !onLoadMore) return;
+    const el = scrollerRef.current;
+    if (el) {
+      prevScrollHeightRef.current = el.scrollHeight;
+      pendingPrependRef.current = true;
+    }
+    onLoadMore();
+  }, [hasMore, loadingMore, loadingHistory, onLoadMore]);
+
   const handleScroll = useCallback(() => {
     if (pinningRef.current) return;
     const el = scrollerRef.current;
@@ -84,31 +112,64 @@ export function MessageStream({
     const near = isNearBottom(distanceFromBottom(el.scrollHeight, el.scrollTop, el.clientHeight));
     stickToBottomRef.current = near;
     if (near) setShowJump(false);
-  }, []);
+    if (el.scrollTop <= 80 && hasMore && !loadingMore && !loadingHistory && onLoadMore) {
+      triggerLoadMore();
+    }
+  }, [hasMore, loadingMore, loadingHistory, onLoadMore, triggerLoadMore]);
 
   const messagesById = useMemo(
-    () => new Map(messages.map((m) => [m.id, m])),
-    [messages]
+    () => new Map(roomMessages.map((m) => [m.id, m])),
+    [roomMessages]
   );
 
   useEffect(() => {
     stickToBottomRef.current = true;
+    pendingPrependRef.current = false;
+    prevFirstMsgIdRef.current = null;
+    prevLastMsgIdRef.current = null;
     setShowJump(false);
     const frame = window.requestAnimationFrame(() => scrollToLatest('auto'));
     return () => window.cancelAnimationFrame(frame);
   }, [room?.id, scrollToLatest]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
+    const el = scrollerRef.current;
+    const firstId = roomMessages[0]?.id ?? null;
+    const lastId = roomMessages[roomMessages.length - 1]?.id ?? null;
+
+    if (
+      pendingPrependRef.current &&
+      el &&
+      firstId &&
+      prevFirstMsgIdRef.current &&
+      firstId !== prevFirstMsgIdRef.current
+    ) {
+      const delta = el.scrollHeight - prevScrollHeightRef.current;
+      if (delta > 0) {
+        el.scrollTop += delta;
+      }
+      pendingPrependRef.current = false;
+      prevFirstMsgIdRef.current = firstId;
+      prevLastMsgIdRef.current = lastId;
+      return;
+    }
+
+    if (!loadingMore && pendingPrependRef.current) {
+      pendingPrependRef.current = false;
+    }
+
+    const tailChanged = lastId !== prevLastMsgIdRef.current;
+    prevFirstMsgIdRef.current = firstId;
+    prevLastMsgIdRef.current = lastId;
+
     if (stickToBottomRef.current) {
       scrollToLatest('auto');
       return;
     }
-    setShowJump(true);
-  }, [
-    messages,
-    secretRequests.length,
-    scrollToLatest,
-  ]);
+    if (tailChanged) {
+      setShowJump(true);
+    }
+  }, [roomMessages, loadingMore, secretRequests.length, scrollToLatest]);
 
   useEffect(() => {
     return () => {
@@ -135,7 +196,7 @@ export function MessageStream({
   if (!room) {
     return (
       <div className="flex flex-1 items-center justify-center px-6">
-        <p className="text-[13.5px] text-[#666666]">Select a bot or group to start chatting.</p>
+        <p className="text-[13.5px] text-[var(--text-muted)]">Select a bot or group to start chatting.</p>
       </div>
     );
   }
@@ -169,21 +230,27 @@ export function MessageStream({
       onScroll={handleScroll}
       className="flex-1 overflow-y-auto px-3.5 py-4 sm:px-6 sm:py-6"
     >
-      <div className="mx-auto flex w-full max-w-[760px] flex-col gap-3.5">
-        {messages.length === 0 ? (
+      <div className="mx-auto flex w-full max-w-[780px] flex-col gap-4">
+        {loadingHistory && roomMessages.length === 0 ? (
+          <div className="flex flex-col gap-4 py-6" aria-label="Loading conversation">
+            <div className="h-12 w-2/3 animate-pulse rounded-[18px] bg-[var(--bg-elevated)]" />
+            <div className="ml-auto h-10 w-1/2 animate-pulse rounded-[18px] bg-[var(--bg-hover)]" />
+            <div className="h-20 w-4/5 animate-pulse rounded-[18px] bg-[var(--bg-elevated)]" />
+          </div>
+        ) : roomMessages.length === 0 ? (
           <div className="flex flex-col items-center py-12 text-center sm:py-20">
             <BotAvatar
               id={isGroup && !isChief ? room.id : defaultBot?.id ?? room.id}
               name={defaultBot?.name ?? room.title}
-              color={defaultBot?.color ?? '#5B8DEF'}
+              color={defaultBot?.color ?? '#0099FF'}
               isChief={isChief}
               isGroup={isGroup && !isChief}
               size={64}
             />
-            <h2 className="mt-4 font-display text-[22px] font-semibold text-[#F4F4F4]">
+            <h2 className="mt-4 font-display text-[22px] font-bold text-[var(--text-primary)]">
               {isChief ? 'Chief of Staff' : room.type === 'direct' ? defaultBot?.name ?? room.title : room.title}
             </h2>
-            <p className="mt-1.5 max-w-[440px] text-[13.5px] leading-[1.6] text-[#8E8E8E]">
+            <p className="mt-1.5 max-w-[440px] text-[13.5px] leading-[1.6] text-[var(--text-secondary)]">
               {isChief
                 ? 'Your primary assistant — can recruit new bots, install skills & plugins, and coordinate your whole team.'
                 : defaultBot?.tagline || 'Send any message to start the conversation.'}
@@ -195,7 +262,7 @@ export function MessageStream({
                   key={prompt}
                   type="button"
                   onClick={() => onQuickPrompt(prompt)}
-                  className="rounded-[14px] border border-[rgba(255,255,255,0.08)] bg-[#161616] px-4 py-2.5 text-left text-[13px] text-[#D4D4D4] transition-colors hover:border-[rgba(255,255,255,0.16)] hover:bg-[#1E1E1E] hover:text-[#F4F4F4]"
+                  className="rounded-[14px] border border-[var(--border-hairline)] bg-[var(--bg-panel)] px-4 py-2.5 text-left text-[13px] text-[var(--text-secondary)] transition-colors hover:border-[var(--border-strong)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
                 >
                   {prompt}
                 </button>
@@ -203,35 +270,55 @@ export function MessageStream({
             </div>
           </div>
         ) : (
-          messages.map((msg) => {
-            const replyTarget = msg.replyToMessageId
-              ? messagesById.get(msg.replyToMessageId)
-              : undefined;
-            const replyBot = replyTarget?.botId ? botsById.get(replyTarget.botId) : undefined;
-            return (
-              <MessageBlock
-                key={msg.id}
-                message={msg}
-                bot={msg.botId ? botsById.get(msg.botId) : undefined}
-                botsById={botsById}
-                triggeredByBot={
-                  msg.triggeredByBotId ? botsById.get(msg.triggeredByBotId) : undefined
-                }
-                replyToMessage={replyTarget}
-                replyToBot={replyBot}
-                highlighted={highlightedId === msg.id}
-                isGroupRoom={isGroup}
-                onSelectBot={onSelectBot}
-                onCancelRun={onCancelRun}
-                onQuickPrompt={onQuickPrompt}
-                onOpenFile={onOpenFile}
-                onReply={onReplyMessage}
-                onSaveToMemory={onSaveMessageToMemory}
-                onOpenMemoryEntry={onOpenMemoryEntry}
-                onJumpToMessage={handleJumpToMessage}
-              />
-            );
-          })
+          <>
+            {(hasMore || loadingMore) && (
+              <div className="flex justify-center py-1">
+                {loadingMore ? (
+                  <span className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border-hairline)] bg-[var(--bg-panel)] px-3 py-1 font-mono-tabular text-[11px] text-[var(--text-secondary)]">
+                    <Loader2 className="h-3 w-3 animate-spin text-[var(--accent-primary)]" strokeWidth={1.8} />
+                    <span>Loading older messages…</span>
+                  </span>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={triggerLoadMore}
+                    className="rounded-full border border-[var(--border-hairline)] bg-[var(--bg-panel)] px-3 py-1 font-mono-tabular text-[11px] text-[var(--text-secondary)] transition-colors hover:border-[var(--border-strong)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
+                  >
+                    Load older messages
+                  </button>
+                )}
+              </div>
+            )}
+            {roomMessages.map((msg) => {
+              const replyTarget = msg.replyToMessageId
+                ? messagesById.get(msg.replyToMessageId)
+                : undefined;
+              const replyBot = replyTarget?.botId ? botsById.get(replyTarget.botId) : undefined;
+              return (
+                <MessageBlock
+                  key={msg.id}
+                  message={msg}
+                  bot={msg.botId ? botsById.get(msg.botId) : undefined}
+                  botsById={botsById}
+                  triggeredByBot={
+                    msg.triggeredByBotId ? botsById.get(msg.triggeredByBotId) : undefined
+                  }
+                  replyToMessage={replyTarget}
+                  replyToBot={replyBot}
+                  highlighted={highlightedId === msg.id}
+                  isGroupRoom={isGroup}
+                  onSelectBot={onSelectBot}
+                  onCancelRun={onCancelRun}
+                  onQuickPrompt={onQuickPrompt}
+                  onOpenFile={onOpenFile}
+                  onReply={onReplyMessage}
+                  onSaveToMemory={onSaveMessageToMemory}
+                  onOpenMemoryEntry={onOpenMemoryEntry}
+                  onJumpToMessage={handleJumpToMessage}
+                />
+              );
+            })}
+          </>
         )}
         {activeDelegations.length > 0 && (
           <div className="flex flex-col gap-1 pt-1">
@@ -274,7 +361,7 @@ export function MessageStream({
       <button
         type="button"
         onClick={() => scrollToLatest('smooth')}
-        className="absolute bottom-3 left-1/2 z-10 -translate-x-1/2 rounded-full border border-[rgba(255,255,255,0.12)] bg-[#1A1A1A] px-3.5 py-1.5 text-[12.5px] font-medium text-[#F4F4F4] shadow-lg transition-colors hover:bg-[#242424]"
+        className="absolute bottom-3 left-1/2 z-10 -translate-x-1/2 rounded-full border border-[var(--border-strong)] bg-[var(--bg-panel)] px-3.5 py-1.5 text-[12.5px] font-medium text-[var(--text-primary)] shadow-lg transition-colors hover:bg-[var(--bg-hover)]"
       >
         Jump to latest
       </button>

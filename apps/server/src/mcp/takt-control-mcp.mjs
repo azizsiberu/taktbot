@@ -185,7 +185,7 @@ const TOOLS = [
   },
   {
     name: 'takt_install_plugin',
-    description: 'Install a global agy plugin/MCP (for example gmail@antigravity-plugins-official, gdrive@antigravity-plugins-official, gdocs@antigravity-plugins-official, gsheets@antigravity-plugins-official, gcalendar@antigravity-plugins-official, figma@antigravity-plugins-partners).',
+    description: 'Install a global agy plugin/MCP (for example gmail@antigravity-plugins-official, gdrive@antigravity-plugins-official, gdocs@antigravity-plugins-official, gsheets@antigravity-plugins-official, gcalendar@antigravity-plugins-official, notion@antigravity-plugins-partners).',
     inputSchema: {
       type: 'object',
       properties: {

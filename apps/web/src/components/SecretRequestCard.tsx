@@ -32,14 +32,14 @@ export function SecretRequestCard({
       <motion.div
         initial={{ opacity: 0, y: 4 }}
         animate={{ opacity: 1, y: 0 }}
-        className="flex items-center gap-2.5 rounded-[12px] border border-[rgba(52,168,83,0.24)] bg-[rgba(52,168,83,0.08)] px-3.5 py-2.5 text-[12.5px] text-[#B7E4C3]"
+        className="flex items-center gap-2.5 rounded-[12px] border border-[var(--accent-success)]/30 bg-[var(--accent-success-soft)] px-3.5 py-2.5 text-[12.5px] text-[var(--text-primary)]"
       >
-        <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[rgba(52,168,83,0.2)] text-[#6FD48B]">
-          <Check className="h-3 w-3" strokeWidth={2.2} />
+        <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[var(--accent-success)]/20 text-[var(--accent-success)]">
+          <Check className="h-3 w-3" strokeWidth={2.4} />
         </span>
         <div className="min-w-0 flex-1">
-          <span className="font-mono-tabular font-semibold text-[#E8F8EC]">{request.name}</span>{' '}
-          {hintText && <span className="font-mono-tabular text-[#8BC99D]">({hintText})</span>}{' '}
+          <span className="font-mono-tabular font-semibold text-[var(--accent-success)]">{request.name}</span>{' '}
+          {hintText && <span className="font-mono-tabular text-[var(--text-secondary)]">({hintText})</span>}{' '}
           <span>saved securely to Vault — the bot never sees the value.</span>
         </div>
       </motion.div>
@@ -51,11 +51,11 @@ export function SecretRequestCard({
       <motion.div
         initial={{ opacity: 0, y: 4 }}
         animate={{ opacity: 1, y: 0 }}
-        className="flex items-center gap-2.5 rounded-[12px] border border-[rgba(255,255,255,0.08)] bg-[#141414] px-3.5 py-2.5 text-[12.5px] text-[#8A8A8A]"
+        className="flex items-center gap-2.5 rounded-[12px] border border-[var(--border-hairline)] bg-[var(--bg-panel)] px-3.5 py-2.5 text-[12.5px] text-[var(--text-secondary)]"
       >
-        <X className="h-3.5 w-3.5 shrink-0 text-[#666666]" strokeWidth={1.8} />
+        <X className="h-3.5 w-3.5 shrink-0 text-[var(--text-muted)]" strokeWidth={1.8} />
         <span>
-          <span className="font-mono-tabular text-[#BDBDBD]">{request.name}</span>{' '}
+          <span className="font-mono-tabular font-medium text-[var(--text-primary)]">{request.name}</span>{' '}
           {request.status === 'expired' ? 'expired.' : 'skipped.'}
         </span>
       </motion.div>
@@ -95,29 +95,30 @@ export function SecretRequestCard({
       initial={{ opacity: 0, y: 6, scale: 0.99 }}
       animate={{ opacity: 1, y: 0, scale: 1 }}
       transition={{ type: 'spring', stiffness: 420, damping: 32 }}
-      className="rounded-[14px] border border-[rgba(212,163,89,0.3)] bg-[#151515] p-4 shadow-xl"
+      className="rounded-[14px] border border-[var(--accent-primary-border)] bg-[var(--bg-panel)] p-4"
+      style={{ boxShadow: 'var(--shadow-card)' }}
     >
       <div className="flex items-start justify-between gap-3">
-        <div className="flex min-w-0 items-start gap-2.5">
-          <div className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-[10px] bg-[rgba(212,163,89,0.14)] text-[#E2B872]">
-            <KeyRound className="h-4 w-4" strokeWidth={1.75} />
-          </div>
-          <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="text-[13.5px] font-semibold text-[#F4F4F4]">{request.title}</span>
-              <span className="rounded-[6px] border border-[rgba(255,255,255,0.1)] bg-[#0D0D0D] px-2 py-0.5 font-mono-tabular text-[11px] font-medium text-[#E2B872]">
-                {request.name}
-              </span>
-            </div>
-            <p className="mt-1 text-[12px] leading-[1.45] text-[#8E8E8E]">
-              {request.description ||
-                `${bot ? `${bot.name} (${bot.handle})` : 'Bot'} requested this secret.`}
-            </p>
-          </div>
+        <div className="flex min-w-0 items-center gap-2">
+          <KeyRound className="h-4 w-4 shrink-0 text-[var(--accent-primary)]" strokeWidth={1.9} />
+          <span className="truncate font-mono-tabular text-[13px] font-bold text-[var(--text-primary)]">
+            {request.name}
+          </span>
+          <span className="rounded-full bg-[var(--accent-primary-soft)] px-2 py-0.5 text-[10.5px] font-medium text-[var(--accent-primary)]">
+            {scope === 'all' ? 'Global Scope' : 'Bot Scope'}
+          </span>
         </div>
+        <span className="shrink-0 text-[11px] font-medium text-[var(--text-muted)]">
+          Approval needed
+        </span>
       </div>
 
-      <form onSubmit={(e) => void handleSubmit(e)} className="mt-3.5 space-y-2.5">
+      <p className="mt-1.5 text-[12.5px] leading-[1.5] text-[var(--text-secondary)]">
+        {request.description ||
+          `${bot ? `${bot.name} (${bot.handle})` : 'Bot'} requested ${request.title}. Stored encrypted in takt-vault — bots never read raw values.`}
+      </p>
+
+      <form onSubmit={(e) => void handleSubmit(e)} className="mt-3 space-y-2.5">
         <div className="relative">
           <input
             type={showValue ? 'text' : 'password'}
@@ -128,72 +129,73 @@ export function SecretRequestCard({
             spellCheck={false}
             autoFocus
             disabled={busy}
-            className="w-full rounded-[9px] border border-[rgba(255,255,255,0.12)] bg-[#0B0B0B] px-3 py-2.5 pr-10 font-mono-tabular text-[13px] text-[#F4F4F4] placeholder-[#525252] transition-colors focus:border-[#0099FF] focus:outline-none disabled:opacity-50"
+            className="w-full rounded-[10px] border border-[var(--border-strong)] bg-[var(--bg-input)] px-3 py-2.5 pr-10 font-mono-tabular text-[13px] text-[var(--text-primary)] placeholder-[var(--text-muted)] transition-colors focus:border-[var(--accent-primary)] focus:outline-none disabled:opacity-50"
           />
           <button
             type="button"
             onClick={() => setShowValue((v) => !v)}
             title={showValue ? 'Hide' : 'Show'}
             aria-label={showValue ? 'Hide value' : 'Show value'}
-            className="absolute top-1/2 right-2.5 -translate-y-1/2 rounded p-1 text-[#7A7A7A] transition-colors hover:text-[#F4F4F4]"
+            className="absolute top-1/2 right-2.5 -translate-y-1/2 rounded p-1 text-[var(--text-muted)] transition-colors hover:text-[var(--text-primary)]"
           >
             {showValue ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
           </button>
         </div>
 
         <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
-          <div className="flex items-center gap-1.5 text-[11px] text-[#7A7A7A]">
-            <Lock className="h-3 w-3 shrink-0 text-[#8BE0A4]" strokeWidth={1.8} />
-            <span>Stored encrypted outside workspace · never logged in chat</span>
+          <div className="flex items-center gap-2">
+            <button
+              type="submit"
+              disabled={busy || !value.trim()}
+              className="whitespace-nowrap rounded-full bg-[var(--accent-primary)] px-4 py-1.5 text-[12.5px] font-semibold text-white transition-colors hover:bg-[var(--accent-primary-hover)] disabled:opacity-40"
+            >
+              {busy ? 'Saving…' : 'Save to Vault'}
+            </button>
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => void handleSkip()}
+              className="rounded-full border border-[var(--border-hairline)] bg-[var(--bg-elevated)] px-3.5 py-1.5 text-[12.5px] font-medium text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] disabled:opacity-40"
+            >
+              Skip
+            </button>
           </div>
 
-          {request.botId && (
-            <div className="flex items-center gap-1 rounded-full bg-[#1C1C1C] p-0.5 text-[11px]">
-              <button
-                type="button"
-                onClick={() => setScope('bots')}
-                className={`rounded-full px-2 py-0.5 transition-colors ${
-                  scope === 'bots'
-                    ? 'bg-[#2C2C2C] font-medium text-[#F4F4F4]'
-                    : 'text-[#8A8A8A] hover:text-[#D4D4D4]'
-                }`}
-              >
-                {bot?.handle ?? 'This bot'}
-              </button>
-              <button
-                type="button"
-                onClick={() => setScope('all')}
-                className={`rounded-full px-2 py-0.5 transition-colors ${
-                  scope === 'all'
-                    ? 'bg-[#2C2C2C] font-medium text-[#F4F4F4]'
-                    : 'text-[#8A8A8A] hover:text-[#D4D4D4]'
-                }`}
-              >
-                All bots
-              </button>
-            </div>
-          )}
+          <div className="flex items-center gap-2">
+            {request.botId && (
+              <div className="flex items-center gap-0.5 rounded-full border border-[var(--border-hairline)] bg-[var(--bg-elevated)] p-0.5 text-[11px]">
+                <button
+                  type="button"
+                  onClick={() => setScope('bots')}
+                  className={`rounded-full px-2 py-0.5 transition-colors ${
+                    scope === 'bots'
+                      ? 'bg-[var(--bg-panel)] font-medium text-[var(--text-primary)]'
+                      : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                  }`}
+                >
+                  {bot?.handle ?? 'This bot'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setScope('all')}
+                  className={`rounded-full px-2 py-0.5 transition-colors ${
+                    scope === 'all'
+                      ? 'bg-[var(--bg-panel)] font-medium text-[var(--text-primary)]'
+                      : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                  }`}
+                >
+                  All bots
+                </button>
+              </div>
+            )}
+            <span className="hidden items-center gap-1 text-[11px] text-[var(--text-muted)] sm:inline-flex">
+              <Lock className="h-3 w-3 text-[var(--accent-success)]" strokeWidth={1.8} />
+              <span>Encrypted</span>
+            </span>
+          </div>
         </div>
 
-        {error && <p className="text-[12px] text-[#E68A87]">{error}</p>}
-
-        <div className="flex items-center justify-end gap-2 pt-1">
-          <button
-            type="button"
-            disabled={busy}
-            onClick={() => void handleSkip()}
-            className="rounded-[8px] px-3 py-1.5 text-[12.5px] font-medium text-[#A6A6A6] transition-colors hover:bg-[#222222] hover:text-[#F4F4F4] disabled:opacity-40"
-          >
-            Cancel
-          </button>
-          <button
-            type="submit"
-            disabled={busy || !value.trim()}
-            className="whitespace-nowrap rounded-[8px] bg-[#0099FF] px-3.5 py-1.5 text-[12.5px] font-medium text-white transition-colors hover:bg-[#19A3FF] disabled:opacity-40"
-          >
-            {busy ? 'Saving…' : 'Save to Vault'}
-          </button>
-        </div>
+        {error && <p className="text-[12px] text-[var(--accent-danger)]">{error}</p>}
       </form>
     </motion.div>
   );

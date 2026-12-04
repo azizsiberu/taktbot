@@ -195,7 +195,7 @@ export function RoutinesModal({ bots, onFailedCountChange, onClose }: RoutinesMo
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-[var(--overlay-backdrop)] p-4"
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
@@ -205,12 +205,12 @@ export function RoutinesModal({ bots, onFailedCountChange, onClose }: RoutinesMo
         animate={{ opacity: 1, scale: 1, y: 0 }}
         exit={{ opacity: 0, scale: 0.97, y: 6 }}
         transition={{ type: 'spring', stiffness: 450, damping: 36 }}
-        className="flex max-h-[90dvh] w-full max-w-[640px] flex-col overflow-hidden rounded-[12px] border border-[rgba(255,255,255,0.14)] bg-[#121212] shadow-2xl"
+        className="flex max-h-[90dvh] w-full max-w-[640px] flex-col overflow-hidden rounded-[12px] border border-[var(--border-hairline)] bg-[var(--bg-panel)] shadow-2xl"
       >
-        <div className="flex items-start justify-between gap-4 border-b border-[rgba(255,255,255,0.08)] px-5 py-4">
+        <div className="flex items-start justify-between gap-4 border-b border-[var(--border-hairline)] px-5 py-4">
           <div className="min-w-0 flex-1">
-            <h2 className="font-display text-[16px] font-semibold text-[#F4F4F4]">Routines</h2>
-            <p className="mt-1 text-[12px] leading-[1.45] text-[#848484]">
+            <h2 className="font-display text-[16px] font-semibold text-[var(--text-primary)]">Routines</h2>
+            <p className="mt-1 text-[12px] leading-[1.45] text-[var(--text-secondary)]">
               Each bot has its own routines — always run in the bot&apos;s personal chat (DM), never in groups.
             </p>
           </div>
@@ -232,7 +232,7 @@ export function RoutinesModal({ bots, onFailedCountChange, onClose }: RoutinesMo
               type="button"
               onClick={onClose}
               aria-label="Close"
-              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[#7A7A7A] transition-colors hover:bg-[#1E1E1E] hover:text-[#F4F4F4]"
+              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[var(--text-muted)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
             >
               <X className="h-4 w-4" strokeWidth={1.6} />
             </button>
@@ -249,7 +249,7 @@ export function RoutinesModal({ bots, onFailedCountChange, onClose }: RoutinesMo
                 className={`rounded-full border px-2.5 py-1 font-mono-tabular text-[11px] transition-colors ${
                   filterBotId === 'all'
                     ? 'border-[rgba(0,153,255,0.45)] bg-[rgba(0,153,255,0.14)] text-[#8AD0FF]'
-                    : 'border-[rgba(255,255,255,0.08)] bg-[#141414] text-[#8E8E8E] hover:text-[#EAEAEA]'
+                    : 'border-[var(--border-hairline)] bg-[var(--bg-elevated)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                 }`}
               >
                 All Bots ({routines.length})
@@ -265,7 +265,7 @@ export function RoutinesModal({ bots, onFailedCountChange, onClose }: RoutinesMo
                     className={`rounded-full border px-2.5 py-1 font-mono-tabular text-[11px] transition-colors ${
                       active
                         ? 'border-[rgba(0,153,255,0.45)] bg-[rgba(0,153,255,0.14)] text-[#8AD0FF]'
-                        : 'border-[rgba(255,255,255,0.08)] bg-[#141414] text-[#8E8E8E] hover:text-[#EAEAEA]'
+                        : 'border-[var(--border-hairline)] bg-[var(--bg-elevated)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                     }`}
                   >
                     {b.handle} ({count})
@@ -284,10 +284,10 @@ export function RoutinesModal({ bots, onFailedCountChange, onClose }: RoutinesMo
           {formOpen && (
             <form
               onSubmit={(e) => void handleSubmit(e)}
-              className="space-y-3 rounded-[10px] border border-[rgba(255,255,255,0.1)] bg-[#0E0E0E] p-4"
+              className="space-y-3 rounded-[10px] border border-[var(--border-hairline)] bg-[var(--bg-input)] p-4"
             >
               <div className="flex items-center justify-between">
-                <span className="font-mono-tabular text-[11px] uppercase tracking-[0.06em] text-[#8E8E8E]">
+                <span className="font-mono-tabular text-[11px] uppercase tracking-[0.06em] text-[var(--text-secondary)]">
                   {editingId ? 'Edit Routine' : 'New Routine'}
                 </span>
                 <button
@@ -296,7 +296,7 @@ export function RoutinesModal({ bots, onFailedCountChange, onClose }: RoutinesMo
                     resetForm();
                     setFormOpen(false);
                   }}
-                  className="text-[12px] text-[#8A8A8A] hover:text-[#F4F4F4]"
+                  className="text-[12px] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
                 >
                   Close
                 </button>
@@ -309,12 +309,12 @@ export function RoutinesModal({ bots, onFailedCountChange, onClose }: RoutinesMo
                   onChange={(e) => setName(e.target.value)}
                   placeholder="Routine name (e.g. Morning Digest)"
                   required
-                  className="rounded-[7px] border border-[rgba(255,255,255,0.1)] bg-[#141414] px-3 py-2 text-[13px] text-[#F4F4F4] placeholder-[#555555] focus:border-[#0099FF] focus:outline-none"
+                  className="rounded-[7px] border border-[var(--border-hairline)] bg-[var(--bg-elevated)] px-3 py-2 text-[13px] text-[var(--text-primary)] placeholder-[#555555] focus:border-[#0099FF] focus:outline-none"
                 />
                 <select
                   value={botId}
                   onChange={(e) => setBotId(e.target.value)}
-                  className="rounded-[7px] border border-[rgba(255,255,255,0.1)] bg-[#141414] px-3 py-2 text-[13px] text-[#F4F4F4] focus:border-[#0099FF] focus:outline-none"
+                  className="rounded-[7px] border border-[var(--border-hairline)] bg-[var(--bg-elevated)] px-3 py-2 text-[13px] text-[var(--text-primary)] focus:border-[#0099FF] focus:outline-none"
                 >
                   {bots.map((b) => (
                     <option key={b.id} value={b.id}>
@@ -331,8 +331,8 @@ export function RoutinesModal({ bots, onFailedCountChange, onClose }: RoutinesMo
                   onClick={() => setTriggerType('schedule')}
                   className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[12px] ${
                     triggerType === 'schedule'
-                      ? 'bg-[#222222] font-medium text-[#F4F4F4]'
-                      : 'text-[#8A8A8A] hover:text-[#D4D4D4]'
+                      ? 'bg-[var(--bg-active)] font-medium text-[var(--text-primary)]'
+                      : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                   }`}
                 >
                   <Clock className="h-3.5 w-3.5" />
@@ -343,8 +343,8 @@ export function RoutinesModal({ bots, onFailedCountChange, onClose }: RoutinesMo
                   onClick={() => setTriggerType('webhook')}
                   className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[12px] ${
                     triggerType === 'webhook'
-                      ? 'bg-[#222222] font-medium text-[#F4F4F4]'
-                      : 'text-[#8A8A8A] hover:text-[#D4D4D4]'
+                      ? 'bg-[var(--bg-active)] font-medium text-[var(--text-primary)]'
+                      : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                   }`}
                 >
                   <Webhook className="h-3.5 w-3.5" />
@@ -363,7 +363,7 @@ export function RoutinesModal({ bots, onFailedCountChange, onClose }: RoutinesMo
                         className={`rounded-full border px-2.5 py-0.5 text-[11px] transition-colors ${
                           schedule === p.value
                             ? 'border-[rgba(0,153,255,0.45)] bg-[rgba(0,153,255,0.14)] text-[#9FD4FF]'
-                            : 'border-[rgba(255,255,255,0.1)] text-[#9E9E9E] hover:border-[rgba(255,255,255,0.2)]'
+                            : 'border-[var(--border-hairline)] text-[#9E9E9E] hover:border-[var(--border-strong)]'
                         }`}
                       >
                         {p.label}
@@ -378,12 +378,12 @@ export function RoutinesModal({ bots, onFailedCountChange, onClose }: RoutinesMo
                       onChange={(e) => setSchedule(e.target.value)}
                       placeholder="0 8 * * * or @every 2h (min 5m)"
                       spellCheck={false}
-                      className="rounded-[7px] border border-[rgba(255,255,255,0.1)] bg-[#141414] px-3 py-2 font-mono-tabular text-[12.5px] text-[#F4F4F4] placeholder-[#555555] focus:border-[#0099FF] focus:outline-none"
+                      className="rounded-[7px] border border-[var(--border-hairline)] bg-[var(--bg-elevated)] px-3 py-2 font-mono-tabular text-[12.5px] text-[var(--text-primary)] placeholder-[#555555] focus:border-[#0099FF] focus:outline-none"
                     />
                     <select
                       value={timingMode}
                       onChange={(e) => setTimingMode(e.target.value as RoutineTimingMode)}
-                      className="rounded-[7px] border border-[rgba(255,255,255,0.1)] bg-[#141414] px-3 py-2 text-[12.5px] text-[#F4F4F4] focus:border-[#0099FF] focus:outline-none"
+                      className="rounded-[7px] border border-[var(--border-hairline)] bg-[var(--bg-elevated)] px-3 py-2 text-[12.5px] text-[var(--text-primary)] focus:border-[#0099FF] focus:outline-none"
                     >
                       <option value="flexible">Flexible timing (±2m jitter)</option>
                       <option value="exact">Exact timing (on the minute)</option>
@@ -396,14 +396,14 @@ export function RoutinesModal({ bots, onFailedCountChange, onClose }: RoutinesMo
                 <select
                   value={reportTarget}
                   onChange={(e) => setReportTarget(e.target.value as RoutineReportTarget)}
-                  className="rounded-[7px] border border-[rgba(255,255,255,0.1)] bg-[#141414] px-3 py-2 text-[12.5px] text-[#F4F4F4] focus:border-[#0099FF] focus:outline-none"
+                  className="rounded-[7px] border border-[var(--border-hairline)] bg-[var(--bg-elevated)] px-3 py-2 text-[12.5px] text-[var(--text-primary)] focus:border-[#0099FF] focus:outline-none"
                 >
                   <option value="room">Post to bot&apos;s personal chat</option>
                   <option value="new_thread">New thread in bot&apos;s personal chat</option>
                   <option value="muted">Muted (silent run)</option>
                 </select>
 
-                <div className="flex items-center rounded-[7px] border border-[rgba(255,255,255,0.08)] bg-[#121212] px-3 py-2 font-mono-tabular text-[12px] text-[#8E8E8E]">
+                <div className="flex items-center rounded-[7px] border border-[var(--border-hairline)] bg-[var(--bg-panel)] px-3 py-2 font-mono-tabular text-[12px] text-[var(--text-secondary)]">
                   {reportTarget === 'muted'
                     ? 'Silent — no message sent'
                     : `Target: DM ${selectedPicBot?.handle ?? 'bot'}`}
@@ -416,7 +416,7 @@ export function RoutinesModal({ bots, onFailedCountChange, onClose }: RoutinesMo
                 onChange={(e) => setPrompt(e.target.value)}
                 placeholder="Full routine instructions… (Tip: add 'reply [SILENT] if there are no changes')"
                 required
-                className="w-full rounded-[7px] border border-[rgba(255,255,255,0.1)] bg-[#141414] px-3 py-2 text-[13px] leading-[1.5] text-[#F4F4F4] placeholder-[#555555] focus:border-[#0099FF] focus:outline-none"
+                className="w-full rounded-[7px] border border-[var(--border-hairline)] bg-[var(--bg-elevated)] px-3 py-2 text-[13px] leading-[1.5] text-[var(--text-primary)] placeholder-[#555555] focus:border-[#0099FF] focus:outline-none"
               />
 
               <div className="flex justify-end gap-2 pt-1">
@@ -426,7 +426,7 @@ export function RoutinesModal({ bots, onFailedCountChange, onClose }: RoutinesMo
                     resetForm();
                     setFormOpen(false);
                   }}
-                  className="rounded-[7px] px-3 py-1.5 text-[12.5px] text-[#A6A6A6] transition-colors hover:bg-[#1E1E1E] hover:text-[#F4F4F4]"
+                  className="rounded-[7px] px-3 py-1.5 text-[12.5px] text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
                 >
                   Cancel
                 </button>
@@ -442,18 +442,18 @@ export function RoutinesModal({ bots, onFailedCountChange, onClose }: RoutinesMo
           )}
 
           {loading ? (
-            <p className="py-8 text-center text-[12.5px] text-[#7A7A7A]">Loading routines…</p>
+            <p className="py-8 text-center text-[12.5px] text-[var(--text-muted)]">Loading routines…</p>
           ) : visibleRoutines.length === 0 && !formOpen ? (
-            <div className="flex flex-col items-center rounded-[12px] border border-dashed border-[rgba(255,255,255,0.1)] bg-[#0E0E0E] px-5 py-8 text-center">
+            <div className="flex flex-col items-center rounded-[12px] border border-dashed border-[var(--border-hairline)] bg-[var(--bg-input)] px-5 py-8 text-center">
               <div className="flex h-10 w-10 items-center justify-center rounded-full bg-[#191919] text-[#7CC8FF]">
                 <Clock className="h-4.5 w-4.5" strokeWidth={1.6} />
               </div>
-              <p className="mt-3 text-[13.5px] font-semibold text-[#EAEAEA]">
+              <p className="mt-3 text-[13.5px] font-semibold text-[var(--text-primary)]">
                 {filterBotId === 'all'
                   ? 'No routines yet'
                   : `No routines yet for ${botsById.get(filterBotId)?.handle ?? 'this bot'}`}
               </p>
-              <p className="mt-1 max-w-[360px] text-[12px] leading-[1.5] text-[#848484]">
+              <p className="mt-1 max-w-[360px] text-[12px] leading-[1.5] text-[var(--text-secondary)]">
                 Each routine runs directly and privately in the assigned bot&apos;s personal chat (DM).
               </p>
               <button
@@ -485,24 +485,24 @@ export function RoutinesModal({ bots, onFailedCountChange, onClose }: RoutinesMo
                       isFailed
                         ? 'border-[rgba(217,83,79,0.45)] bg-[rgba(217,83,79,0.06)]'
                         : r.enabled
-                          ? 'border-[rgba(255,255,255,0.1)] bg-[#161616]'
-                          : 'border-[rgba(255,255,255,0.06)] bg-[#111111] opacity-75'
+                          ? 'border-[var(--border-hairline)] bg-[var(--bg-elevated)]'
+                          : 'border-[var(--border-hairline)] bg-[var(--bg-panel)] opacity-75'
                     }`}
                   >
                     <div className="flex items-start justify-between gap-3">
                       <div className="min-w-0 flex-1">
                         <div className="flex flex-wrap items-center gap-2">
-                          <span className="text-[13.5px] font-semibold text-[#F4F4F4]">
+                          <span className="text-[13.5px] font-semibold text-[var(--text-primary)]">
                             {r.name}
                           </span>
-                          <span className="rounded-full bg-[#222222] px-2 py-0.5 font-mono-tabular text-[10.5px] text-[#BDBDBD]">
+                          <span className="rounded-full bg-[var(--bg-active)] px-2 py-0.5 font-mono-tabular text-[10.5px] text-[var(--text-secondary)]">
                             {bot?.handle ?? r.botId}
                           </span>
                           <span
                             className={`rounded-full px-2 py-0.5 font-mono-tabular text-[10px] font-medium ${
                               r.enabled
                                 ? 'bg-[rgba(52,168,83,0.16)] text-[#7CE09A]'
-                                : 'bg-[rgba(255,255,255,0.08)] text-[#8A8A8A]'
+                                : 'bg-[rgba(255,255,255,0.08)] text-[var(--text-secondary)]'
                             }`}
                           >
                             {r.enabled ? 'Active' : 'Paused'}
@@ -515,7 +515,7 @@ export function RoutinesModal({ bots, onFailedCountChange, onClose }: RoutinesMo
                           )}
                         </div>
 
-                        <p className="mt-1 line-clamp-2 text-[12px] text-[#9A9A9A]">{r.prompt}</p>
+                        <p className="mt-1 line-clamp-2 text-[12px] text-[var(--text-secondary)]">{r.prompt}</p>
 
                         {isFailed && r.lastError && (
                           <div className="mt-2 rounded-[6px] border border-[rgba(217,83,79,0.3)] bg-[rgba(217,83,79,0.1)] px-2.5 py-1.5 font-mono-tabular text-[11px] leading-[1.45] text-[#F09A97] break-words">
@@ -523,7 +523,7 @@ export function RoutinesModal({ bots, onFailedCountChange, onClose }: RoutinesMo
                           </div>
                         )}
 
-                        <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 font-mono-tabular text-[11px] text-[#7A7A7A]">
+                        <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 font-mono-tabular text-[11px] text-[var(--text-muted)]">
                           <span>
                             {r.triggerType === 'webhook'
                               ? 'Webhook'
@@ -561,7 +561,7 @@ export function RoutinesModal({ bots, onFailedCountChange, onClose }: RoutinesMo
                             type="button"
                             onClick={() => void copyWebhookUrl(r)}
                             title="Copy Webhook URL"
-                            className="rounded p-1.5 text-[#9A9A9A] hover:bg-[#242424] hover:text-[#7CC8FF]"
+                            className="rounded p-1.5 text-[var(--text-secondary)] hover:bg-[var(--bg-active)] hover:text-[#7CC8FF]"
                           >
                             {copiedId === r.id ? (
                               <Check className="h-3.5 w-3.5 text-[#8BE0A4]" />
@@ -575,7 +575,7 @@ export function RoutinesModal({ bots, onFailedCountChange, onClose }: RoutinesMo
                           disabled={isBusy}
                           onClick={() => void handleRunNow(r)}
                           title="Run now"
-                          className="rounded p-1.5 text-[#9A9A9A] hover:bg-[#242424] hover:text-[#7CC8FF] disabled:opacity-40"
+                          className="rounded p-1.5 text-[var(--text-secondary)] hover:bg-[var(--bg-active)] hover:text-[#7CC8FF] disabled:opacity-40"
                         >
                           <Zap className="h-3.5 w-3.5" />
                         </button>
@@ -584,7 +584,7 @@ export function RoutinesModal({ bots, onFailedCountChange, onClose }: RoutinesMo
                           disabled={isBusy}
                           onClick={() => void handleToggle(r)}
                           title={r.enabled ? 'Pause' : 'Resume'}
-                          className="rounded p-1.5 text-[#9A9A9A] hover:bg-[#242424] hover:text-[#F4F4F4] disabled:opacity-40"
+                          className="rounded p-1.5 text-[var(--text-secondary)] hover:bg-[var(--bg-active)] hover:text-[var(--text-primary)] disabled:opacity-40"
                         >
                           {r.enabled ? (
                             <Pause className="h-3.5 w-3.5" />
@@ -596,7 +596,7 @@ export function RoutinesModal({ bots, onFailedCountChange, onClose }: RoutinesMo
                           type="button"
                           onClick={() => openEdit(r)}
                           title="Edit"
-                          className="rounded p-1.5 text-[#9A9A9A] hover:bg-[#242424] hover:text-[#F4F4F4]"
+                          className="rounded p-1.5 text-[var(--text-secondary)] hover:bg-[var(--bg-active)] hover:text-[var(--text-primary)]"
                         >
                           <Pencil className="h-3.5 w-3.5" />
                         </button>
@@ -605,7 +605,7 @@ export function RoutinesModal({ bots, onFailedCountChange, onClose }: RoutinesMo
                           disabled={isBusy}
                           onClick={() => void handleDelete(r.id)}
                           title="Delete"
-                          className="rounded p-1.5 text-[#9A9A9A] hover:bg-[#242424] hover:text-[#E68A87] disabled:opacity-40"
+                          className="rounded p-1.5 text-[var(--text-secondary)] hover:bg-[var(--bg-active)] hover:text-[#E68A87] disabled:opacity-40"
                         >
                           <Trash2 className="h-3.5 w-3.5" />
                         </button>

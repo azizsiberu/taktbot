@@ -63,7 +63,7 @@ export function UsageModal({ usage, onClose, onUsageChange }: UsageModalProps) {
       role="dialog"
       aria-modal="true"
       aria-label="Usage and Quota"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-3 sm:p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-[var(--overlay-backdrop)] p-3 sm:p-4"
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
@@ -73,18 +73,18 @@ export function UsageModal({ usage, onClose, onUsageChange }: UsageModalProps) {
         animate={{ opacity: 1, scale: 1, y: 0 }}
         exit={{ opacity: 0, scale: 0.97, y: 8 }}
         transition={{ type: 'spring', stiffness: 450, damping: 36 }}
-        className="flex max-h-[90dvh] w-full max-w-[680px] flex-col overflow-hidden rounded-[12px] border border-[rgba(255,255,255,0.14)] bg-[#121212] shadow-2xl"
+        className="flex max-h-[90dvh] w-full max-w-[680px] flex-col overflow-hidden rounded-[12px] border border-[var(--border-hairline)] bg-[var(--bg-panel)] shadow-2xl"
       >
         {/* Header */}
-        <div className="flex items-center justify-between border-b border-[rgba(255,255,255,0.08)] px-4 py-3.5 sm:px-5">
+        <div className="flex items-center justify-between border-b border-[var(--border-hairline)] px-4 py-3.5 sm:px-5">
           <div className="min-w-0">
             <div className="flex items-center gap-2">
               <Activity className="h-4 w-4 text-[#4285F4]" strokeWidth={1.6} />
-              <h2 className="font-display truncate text-[16px] font-semibold text-[#F4F4F4]">
+              <h2 className="font-display truncate text-[16px] font-semibold text-[var(--text-primary)]">
                 Usage &amp; Quota
               </h2>
             </div>
-            <p className="mt-0.5 truncate font-mono-tabular text-[11px] text-[#666666]">
+            <p className="mt-0.5 truncate font-mono-tabular text-[11px] text-[var(--text-muted)]">
               Live agy account limits + Takt per-bot token telemetry
             </p>
           </div>
@@ -93,7 +93,7 @@ export function UsageModal({ usage, onClose, onUsageChange }: UsageModalProps) {
               type="button"
               disabled={loading}
               onClick={() => void refresh(true)}
-              className="inline-flex items-center gap-1.5 rounded-[6px] border border-[rgba(255,255,255,0.1)] bg-[#181818] px-2.5 py-1 font-mono-tabular text-[11px] text-[#D4D4D4] transition-colors hover:border-[rgba(255,255,255,0.2)] hover:text-white disabled:opacity-40"
+              className="inline-flex items-center gap-1.5 rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-elevated)] px-2.5 py-1 font-mono-tabular text-[11px] text-[var(--text-primary)] transition-colors hover:border-[var(--border-strong)] hover:text-white disabled:opacity-40"
             >
               <RefreshCw className={`h-3 w-3 ${loading ? 'animate-spin' : ''}`} strokeWidth={1.6} />
               <span>Refresh</span>
@@ -101,7 +101,7 @@ export function UsageModal({ usage, onClose, onUsageChange }: UsageModalProps) {
             <button
               type="button"
               onClick={onClose}
-              className="rounded p-1 text-[#7A7A7A] transition-colors hover:bg-[#1C1C1C] hover:text-[#F4F4F4]"
+              className="rounded p-1 text-[var(--text-muted)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
             >
               <X className="h-4 w-4" strokeWidth={1.5} />
             </button>
@@ -118,18 +118,18 @@ export function UsageModal({ usage, onClose, onUsageChange }: UsageModalProps) {
           {/* 1. Live agy Account Quota */}
           <section>
             <div className="mb-2.5 flex items-center justify-between">
-              <span className="font-mono-tabular text-[10.5px] uppercase tracking-[0.08em] text-[#666666]">
+              <span className="font-mono-tabular text-[10.5px] uppercase tracking-[0.08em] text-[var(--text-muted)]">
                 Antigravity Account Quota (agy /usage)
               </span>
               {usage?.remainingCredits !== null && usage?.remainingCredits !== undefined && (
-                <span className="rounded-full border border-[rgba(255,255,255,0.1)] bg-[#171717] px-2.5 py-0.5 font-mono-tabular text-[11px] text-[#CCCCCC]">
+                <span className="rounded-full border border-[var(--border-hairline)] bg-[var(--bg-elevated)] px-2.5 py-0.5 font-mono-tabular text-[11px] text-[var(--text-secondary)]">
                   AI Credits: {usage.remainingCredits}
                 </span>
               )}
             </div>
 
             {loading && !usage ? (
-              <div className="rounded-[8px] border border-[rgba(255,255,255,0.08)] bg-[#0E0E0E] p-4 font-mono-tabular text-[12px] text-[#666666]">
+              <div className="rounded-[8px] border border-[var(--border-hairline)] bg-[var(--bg-input)] p-4 font-mono-tabular text-[12px] text-[var(--text-muted)]">
                 Fetching live quota from agy CLI…
               </div>
             ) : usage && usage.quotas.length > 0 ? (
@@ -139,19 +139,19 @@ export function UsageModal({ usage, onClose, onUsageChange }: UsageModalProps) {
                   return (
                     <div
                       key={`${q.family}-${q.window}`}
-                      className="rounded-[8px] border border-[rgba(255,255,255,0.08)] bg-[#0E0E0E] p-3.5"
+                      className="rounded-[8px] border border-[var(--border-hairline)] bg-[var(--bg-input)] p-3.5"
                     >
                       <div className="flex items-center justify-between gap-2">
-                        <span className="text-[12.5px] font-medium text-[#F4F4F4]">{q.family}</span>
-                        <span className="font-mono-tabular text-[13px] font-semibold text-[#F4F4F4]">
+                        <span className="text-[12.5px] font-medium text-[var(--text-primary)]">{q.family}</span>
+                        <span className="font-mono-tabular text-[13px] font-semibold text-[var(--text-primary)]">
                           {pct}%
                         </span>
                       </div>
-                      <div className="mt-0.5 flex items-center justify-between font-mono-tabular text-[10.5px] text-[#7A7A7A]">
+                      <div className="mt-0.5 flex items-center justify-between font-mono-tabular text-[10.5px] text-[var(--text-muted)]">
                         <span>{q.window}</span>
                         <span>{formatReset(q.resetsAt)}</span>
                       </div>
-                      <div className="mt-2.5 h-1.5 w-full overflow-hidden rounded-full bg-[#1E1E1E]">
+                      <div className="mt-2.5 h-1.5 w-full overflow-hidden rounded-full bg-[var(--bg-hover)]">
                         <div
                           className="h-full rounded-full transition-all duration-300"
                           style={{ width: `${pct}%`, backgroundColor: barColor(pct) }}
@@ -162,7 +162,7 @@ export function UsageModal({ usage, onClose, onUsageChange }: UsageModalProps) {
                 })}
               </div>
             ) : (
-              <div className="rounded-[8px] border border-[rgba(255,255,255,0.08)] bg-[#0E0E0E] p-3.5 font-mono-tabular text-[12px] text-[#666666]">
+              <div className="rounded-[8px] border border-[var(--border-hairline)] bg-[var(--bg-input)] p-3.5 font-mono-tabular text-[12px] text-[var(--text-muted)]">
                 {usage?.agyAvailable
                   ? 'No quota buckets returned by agy /usage.'
                   : 'agy CLI is not available — running local telemetry only.'}
@@ -173,30 +173,30 @@ export function UsageModal({ usage, onClose, onUsageChange }: UsageModalProps) {
           {/* 2. Workspace Token Summary KPIs */}
           {usage && (
             <section>
-              <div className="mb-2.5 font-mono-tabular text-[10.5px] uppercase tracking-[0.08em] text-[#666666]">
+              <div className="mb-2.5 font-mono-tabular text-[10.5px] uppercase tracking-[0.08em] text-[var(--text-muted)]">
                 Takt Workspace Telemetry
               </div>
               <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-                <div className="rounded-[8px] border border-[rgba(255,255,255,0.08)] bg-[#0E0E0E] p-3">
-                  <div className="font-mono-tabular text-[10.5px] text-[#666666]">Total Tokens</div>
-                  <div className="mt-1 font-mono-tabular text-[18px] font-semibold text-[#F4F4F4]">
+                <div className="rounded-[8px] border border-[var(--border-hairline)] bg-[var(--bg-input)] p-3">
+                  <div className="font-mono-tabular text-[10.5px] text-[var(--text-muted)]">Total Tokens</div>
+                  <div className="mt-1 font-mono-tabular text-[18px] font-semibold text-[var(--text-primary)]">
                     {formatTokens(usage.totals.totalTokens)}
                   </div>
                 </div>
-                <div className="rounded-[8px] border border-[rgba(255,255,255,0.08)] bg-[#0E0E0E] p-3">
-                  <div className="font-mono-tabular text-[10.5px] text-[#666666]">Today</div>
+                <div className="rounded-[8px] border border-[var(--border-hairline)] bg-[var(--bg-input)] p-3">
+                  <div className="font-mono-tabular text-[10.5px] text-[var(--text-muted)]">Today</div>
                   <div className="mt-1 font-mono-tabular text-[18px] font-semibold text-[#4285F4]">
                     {formatTokens(usage.totals.todayTokens)}
                   </div>
                 </div>
-                <div className="rounded-[8px] border border-[rgba(255,255,255,0.08)] bg-[#0E0E0E] p-3">
-                  <div className="font-mono-tabular text-[10.5px] text-[#666666]">Total Runs</div>
-                  <div className="mt-1 font-mono-tabular text-[18px] font-semibold text-[#F4F4F4]">
+                <div className="rounded-[8px] border border-[var(--border-hairline)] bg-[var(--bg-input)] p-3">
+                  <div className="font-mono-tabular text-[10.5px] text-[var(--text-muted)]">Total Runs</div>
+                  <div className="mt-1 font-mono-tabular text-[18px] font-semibold text-[var(--text-primary)]">
                     {usage.totals.runs}
                   </div>
                 </div>
-                <div className="rounded-[8px] border border-[rgba(255,255,255,0.08)] bg-[#0E0E0E] p-3">
-                  <div className="font-mono-tabular text-[10.5px] text-[#666666]">Cache Read</div>
+                <div className="rounded-[8px] border border-[var(--border-hairline)] bg-[var(--bg-input)] p-3">
+                  <div className="font-mono-tabular text-[10.5px] text-[var(--text-muted)]">Cache Read</div>
                   <div className="mt-1 font-mono-tabular text-[18px] font-semibold text-[#34A853]">
                     {formatTokens(usage.totals.cacheReadTokens)}
                   </div>
@@ -208,10 +208,10 @@ export function UsageModal({ usage, onClose, onUsageChange }: UsageModalProps) {
           {/* 3. Per-Bot Breakdown */}
           {usage && (
             <section>
-              <div className="mb-2.5 font-mono-tabular text-[10.5px] uppercase tracking-[0.08em] text-[#666666]">
+              <div className="mb-2.5 font-mono-tabular text-[10.5px] uppercase tracking-[0.08em] text-[var(--text-muted)]">
                 Usage by Bot &amp; Active Model
               </div>
-              <div className="divide-y divide-[rgba(255,255,255,0.06)] rounded-[8px] border border-[rgba(255,255,255,0.08)] bg-[#0E0E0E]">
+              <div className="divide-y divide-[var(--border-hairline)] rounded-[8px] border border-[var(--border-hairline)] bg-[var(--bg-input)]">
                 {usage.byBot.map((b) => {
                   const share = Math.round((b.totalTokens / maxBotTokens) * 100);
                   return (
@@ -227,31 +227,31 @@ export function UsageModal({ usage, onClose, onUsageChange }: UsageModalProps) {
                           />
                           <div>
                             <div className="flex items-center gap-2">
-                              <span className="text-[13px] font-semibold text-[#F4F4F4]">
+                              <span className="text-[13px] font-semibold text-[var(--text-primary)]">
                                 {b.name}
                               </span>
-                              <span className="font-mono-tabular text-[11px] text-[#666666]">
+                              <span className="font-mono-tabular text-[11px] text-[var(--text-muted)]">
                                 {b.handle}
                               </span>
                             </div>
-                            <div className="font-mono-tabular text-[10.5px] text-[#7A7A7A]">
-                              Model: <span className="text-[#CCCCCC]">{b.model || 'Default (CLI)'}</span>
+                            <div className="font-mono-tabular text-[10.5px] text-[var(--text-muted)]">
+                              Model: <span className="text-[var(--text-secondary)]">{b.model || 'Default (CLI)'}</span>
                             </div>
                           </div>
                         </div>
 
                         <div className="text-right font-mono-tabular">
-                          <div className="text-[13px] font-medium text-[#F4F4F4]">
+                          <div className="text-[13px] font-medium text-[var(--text-primary)]">
                             {formatTokens(b.totalTokens)} tok
                           </div>
-                          <div className="text-[10.5px] text-[#666666]">
+                          <div className="text-[10.5px] text-[var(--text-muted)]">
                             {b.runs} run{b.runs === 1 ? '' : 's'} · in {formatTokens(b.inputTokens)} / out{' '}
                             {formatTokens(b.outputTokens)}
                           </div>
                         </div>
                       </div>
 
-                      <div className="mt-2 h-1 w-full overflow-hidden rounded-full bg-[#1C1C1C]">
+                      <div className="mt-2 h-1 w-full overflow-hidden rounded-full bg-[var(--bg-hover)]">
                         <div
                           className="h-full rounded-full"
                           style={{

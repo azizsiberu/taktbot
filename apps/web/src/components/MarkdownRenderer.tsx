@@ -14,6 +14,7 @@ import {
   PlaySquare,
 } from 'lucide-react';
 import { highlightCode } from '../lib/shiki';
+import { useTheme } from '../lib/theme';
 import { ImageLightbox } from './ImageLightbox';
 
 const FILE_EXT_REGEX =
@@ -123,20 +124,20 @@ function EmbedCard({
 }) {
   const [expanded, setExpanded] = useState(true);
   return (
-    <span className="my-2.5 block overflow-hidden rounded-[12px] border border-[rgba(255,255,255,0.1)] bg-[#101010]">
-      <span className="flex items-center justify-between gap-2 border-b border-[rgba(255,255,255,0.07)] bg-[#141414] px-3 py-1.5">
-        <span className="flex min-w-0 items-center gap-1.5 text-[11.5px] text-[#C8C8C8]">
-          <PlaySquare className="h-3.5 w-3.5 shrink-0 text-[#7CC8FF]" strokeWidth={1.6} />
-          <span className="font-medium text-[#F4F4F4]">{spec.provider}</span>
+    <span className="my-2.5 block overflow-hidden rounded-[12px] border border-[var(--border-hairline)] bg-[var(--bg-panel)]">
+      <span className="flex items-center justify-between gap-2 border-b border-[var(--border-hairline)] bg-[var(--bg-elevated)] px-3 py-1.5">
+        <span className="flex min-w-0 items-center gap-1.5 text-[11.5px] text-[var(--text-secondary)]">
+          <PlaySquare className="h-3.5 w-3.5 shrink-0 text-[var(--accent-primary)]" strokeWidth={1.6} />
+          <span className="font-medium text-[var(--text-primary)]">{spec.provider}</span>
           {label && label !== href && (
-            <span className="truncate text-[#8A8A8A]">· {label}</span>
+            <span className="truncate text-[var(--text-muted)]">· {label}</span>
           )}
         </span>
         <span className="flex shrink-0 items-center gap-1.5">
           <button
             type="button"
             onClick={() => setExpanded((v) => !v)}
-            className="rounded px-1.5 py-0.5 font-mono-tabular text-[10.5px] text-[#9A9A9A] transition-colors hover:bg-[#222222] hover:text-white"
+            className="rounded px-1.5 py-0.5 font-mono-tabular text-[10.5px] text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
           >
             {expanded ? 'Hide' : 'Show'}
           </button>
@@ -144,7 +145,7 @@ function EmbedCard({
             href={href}
             target="_blank"
             rel="noopener noreferrer"
-            className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 font-mono-tabular text-[10.5px] text-[#7CC8FF] transition-colors hover:bg-[#222222]"
+            className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 font-mono-tabular text-[10.5px] text-[var(--accent-primary)] transition-colors hover:bg-[var(--bg-hover)]"
           >
             <span>Open</span>
             <ExternalLink className="h-3 w-3" strokeWidth={1.6} />
@@ -253,6 +254,7 @@ function CodeBlock({
   code: string;
   defaultCodeOnly?: boolean;
 }) {
+  const { resolved: resolvedTheme } = useTheme();
   const canPreviewHtml = !defaultCodeOnly && isRenderableHtmlBlock(language, code);
   const [mode, setMode] = useState<'preview' | 'code'>(canPreviewHtml ? 'preview' : 'code');
   const [html, setHtml] = useState<string | null>(null);
@@ -261,13 +263,13 @@ function CodeBlock({
   useEffect(() => {
     if (mode !== 'code') return;
     let active = true;
-    void highlightCode(code, language).then((rendered) => {
+    void highlightCode(code, language, resolvedTheme).then((rendered) => {
       if (active && rendered) setHtml(rendered);
     });
     return () => {
       active = false;
     };
-  }, [code, language, mode]);
+  }, [code, language, mode, resolvedTheme]);
 
   const handleCopy = async () => {
     try {
@@ -288,21 +290,21 @@ function CodeBlock({
   };
 
   return (
-    <div className="my-3 w-full min-w-0 max-w-full overflow-hidden rounded-[8px] border border-[rgba(255,255,255,0.09)] bg-[#0E0E0E]">
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[rgba(255,255,255,0.08)] bg-[#131313] px-3 py-1.5">
+    <div className="my-3 w-full min-w-0 max-w-full overflow-hidden rounded-[10px] border border-[var(--border-hairline)] bg-[var(--bg-code)]">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-hairline)] bg-[var(--bg-code-header)] px-3 py-1.5">
         <div className="flex items-center gap-2">
-          <span className="font-mono-tabular text-[11px] uppercase tracking-[0.04em] text-[#7A7A7A]">
+          <span className="font-mono-tabular text-[11px] uppercase tracking-[0.04em] text-[var(--text-secondary)]">
             {language || 'text'}
           </span>
           {canPreviewHtml && (
-            <div className="flex items-center rounded-[5px] border border-[rgba(255,255,255,0.08)] bg-[#0C0C0C] p-0.5 font-mono-tabular text-[10.5px]">
+            <div className="flex items-center rounded-[5px] border border-[var(--border-hairline)] bg-[var(--bg-panel)] p-0.5 font-mono-tabular text-[10.5px]">
               <button
                 type="button"
                 onClick={() => setMode('preview')}
                 className={`inline-flex items-center gap-1 rounded-[4px] px-1.5 py-0.5 transition-colors ${
                   mode === 'preview'
-                    ? 'bg-[#222222] text-[#F4F4F4]'
-                    : 'text-[#7A7A7A] hover:text-[#CCCCCC]'
+                    ? 'bg-[var(--bg-active)] text-[var(--text-primary)]'
+                    : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
                 }`}
               >
                 <Eye className="h-3 w-3" strokeWidth={1.6} />
@@ -313,8 +315,8 @@ function CodeBlock({
                 onClick={() => setMode('code')}
                 className={`inline-flex items-center gap-1 rounded-[4px] px-1.5 py-0.5 transition-colors ${
                   mode === 'code'
-                    ? 'bg-[#222222] text-[#F4F4F4]'
-                    : 'text-[#7A7A7A] hover:text-[#CCCCCC]'
+                    ? 'bg-[var(--bg-active)] text-[var(--text-primary)]'
+                    : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
                 }`}
               >
                 <Code2 className="h-3 w-3" strokeWidth={1.6} />
@@ -330,7 +332,7 @@ function CodeBlock({
               type="button"
               onClick={handleOpenInTab}
               title="Open preview in new tab"
-              className="flex items-center gap-1 rounded px-1.5 py-0.5 font-mono-tabular text-[11px] text-[#8E8E8E] transition-colors hover:bg-[#1E1E1E] hover:text-[#F4F4F4]"
+              className="flex items-center gap-1 rounded px-1.5 py-0.5 font-mono-tabular text-[11px] text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
             >
               <ExternalLink className="h-3 w-3" strokeWidth={1.5} />
               <span>Open</span>
@@ -339,10 +341,10 @@ function CodeBlock({
           <button
             type="button"
             onClick={handleCopy}
-            className="flex items-center gap-1.5 rounded px-1.5 py-0.5 font-mono-tabular text-[11px] text-[#8E8E8E] transition-colors hover:bg-[#1E1E1E] hover:text-[#F4F4F4]"
+            className="flex items-center gap-1.5 rounded px-1.5 py-0.5 font-mono-tabular text-[11px] text-[var(--accent-primary)] transition-colors hover:bg-[var(--bg-hover)]"
           >
             {copied ? (
-              <Check className="h-3 w-3 text-[#5FA777]" strokeWidth={1.5} />
+              <Check className="h-3 w-3 text-[var(--accent-success)]" strokeWidth={1.8} />
             ) : (
               <Copy className="h-3 w-3" strokeWidth={1.5} />
             )}

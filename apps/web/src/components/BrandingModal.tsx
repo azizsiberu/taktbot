@@ -191,26 +191,26 @@ export function BrandingModal({ branding, onClose, onUpdated }: BrandingModalPro
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-[2px]">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-[var(--overlay-backdrop)] p-4 backdrop-blur-[2px]">
       <div className="fixed inset-0" onClick={() => !saving && onClose()} />
       <motion.div
         initial={{ opacity: 0, scale: 0.96, y: 8 }}
         animate={{ opacity: 1, scale: 1, y: 0 }}
         exit={{ opacity: 0, scale: 0.96, y: 8 }}
         transition={{ duration: 0.16 }}
-        className="relative z-10 flex max-h-[90vh] w-full max-w-[600px] flex-col overflow-hidden rounded-[18px] border border-[rgba(255,255,255,0.12)] bg-[#141414] shadow-2xl"
+        className="relative z-10 flex max-h-[90vh] w-full max-w-[600px] flex-col overflow-hidden rounded-[18px] border border-[var(--border-hairline)] bg-[var(--bg-elevated)] shadow-2xl"
       >
         {/* Header */}
-        <div className="flex items-center justify-between border-b border-[rgba(255,255,255,0.08)] px-5 py-4">
+        <div className="flex items-center justify-between border-b border-[var(--border-hairline)] px-5 py-4">
           <div className="flex items-center gap-2.5">
-            <div className="flex h-8 w-8 items-center justify-center rounded-[10px] bg-[#1F1F1F] text-[#7CC8FF]">
+            <div className="flex h-8 w-8 items-center justify-center rounded-[10px] bg-[var(--bg-hover)] text-[#7CC8FF]">
               <Palette className="h-4 w-4" strokeWidth={1.7} />
             </div>
             <div>
-              <h2 className="font-display text-[15.5px] font-semibold text-[#F4F4F4]">
+              <h2 className="font-display text-[15.5px] font-semibold text-[var(--text-primary)]">
                 Workspace Branding
               </h2>
-              <p className="text-[12px] text-[#8A8A8A]">
+              <p className="text-[12px] text-[var(--text-secondary)]">
                 Customize app name, browser tab title, and workspace favicon
               </p>
             </div>
@@ -220,7 +220,7 @@ export function BrandingModal({ branding, onClose, onUpdated }: BrandingModalPro
             onClick={onClose}
             disabled={saving}
             aria-label="Close branding modal"
-            className="flex h-8 w-8 items-center justify-center rounded-full text-[#8A8A8A] transition-colors hover:bg-[#242424] hover:text-[#F4F4F4]"
+            className="flex h-8 w-8 items-center justify-center rounded-full text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-active)] hover:text-[var(--text-primary)]"
           >
             <X className="h-4 w-4" />
           </button>
@@ -229,10 +229,10 @@ export function BrandingModal({ branding, onClose, onUpdated }: BrandingModalPro
         {/* Body */}
         <div className="flex-1 space-y-5 overflow-y-auto px-5 py-4">
           {/* Live Preview Strip */}
-          <div className="rounded-[12px] border border-[rgba(255,255,255,0.08)] bg-[#0C0C0C] p-3.5">
-            <div className="mb-2.5 flex items-center justify-between text-[11px] font-medium uppercase tracking-[0.06em] text-[#7A7A7A]">
+          <div className="rounded-[12px] border border-[var(--border-hairline)] bg-[var(--bg-input)] p-3.5">
+            <div className="mb-2.5 flex items-center justify-between text-[11px] font-medium uppercase tracking-[0.06em] text-[var(--text-muted)]">
               <span>Live Preview</span>
-              <span className="font-mono-tabular text-[10.5px] normal-case text-[#8A8A8A]">
+              <span className="font-mono-tabular text-[10.5px] normal-case text-[var(--text-secondary)]">
                 {iconType === 'custom'
                   ? 'Custom Favicon'
                   : selectedPreset
@@ -242,7 +242,7 @@ export function BrandingModal({ branding, onClose, onUpdated }: BrandingModalPro
             </div>
             <div className="flex flex-wrap items-center justify-between gap-3">
               {/* Browser Tab Mockup */}
-              <div className="inline-flex max-w-full items-center gap-2 rounded-t-[8px] border border-b-0 border-[rgba(255,255,255,0.1)] bg-[#1A1A1A] px-3 py-1.5 text-[12px] text-[#E6E6E6]">
+              <div className="inline-flex max-w-full items-center gap-2 rounded-t-[8px] border border-b-0 border-[var(--border-hairline)] bg-[var(--bg-hover)] px-3 py-1.5 text-[12px] text-[var(--text-primary)]">
                 {renderPreviewIcon(16)}
                 <span className="max-w-[200px] truncate font-medium">
                   {displayName} — Multi-Bot Agent Workspace
@@ -251,9 +251,9 @@ export function BrandingModal({ branding, onClose, onUpdated }: BrandingModalPro
               </div>
 
               {/* Sidebar Header Mockup */}
-              <div className="inline-flex items-center gap-2 rounded-[8px] border border-[rgba(255,255,255,0.08)] bg-[#141414] px-3 py-1.5">
+              <div className="inline-flex items-center gap-2 rounded-[8px] border border-[var(--border-hairline)] bg-[var(--bg-elevated)] px-3 py-1.5">
                 {renderPreviewIcon(20)}
-                <span className="font-display text-[15px] font-semibold tracking-[-0.03em] text-[#F4F4F4]">
+                <span className="font-display text-[15px] font-semibold tracking-[-0.03em] text-[var(--text-primary)]">
                   {displayName}
                 </span>
               </div>
@@ -262,7 +262,7 @@ export function BrandingModal({ branding, onClose, onUpdated }: BrandingModalPro
 
           {/* App Name */}
           <div>
-            <label className="mb-1.5 block font-mono-tabular text-[11px] uppercase tracking-[0.06em] text-[#8A8A8A]">
+            <label className="mb-1.5 block font-mono-tabular text-[11px] uppercase tracking-[0.06em] text-[var(--text-secondary)]">
               Application Name
             </label>
             <input
@@ -271,14 +271,14 @@ export function BrandingModal({ branding, onClose, onUpdated }: BrandingModalPro
               onChange={(e) => setAppName(e.target.value)}
               maxLength={40}
               placeholder="Takt"
-              className="w-full rounded-[10px] border border-[rgba(255,255,255,0.12)] bg-[#0A0A0A] px-3.5 py-2.5 text-[13.5px] text-[#F4F4F4] placeholder-[#555555] focus:border-[#4285F4] focus:outline-none"
+              className="w-full rounded-[10px] border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-3.5 py-2.5 text-[13.5px] text-[var(--text-primary)] placeholder-[#555555] focus:border-[#4285F4] focus:outline-none"
             />
           </div>
 
           {/* Favicon Picker */}
           <div>
             <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-              <label className="font-mono-tabular text-[11px] uppercase tracking-[0.06em] text-[#8A8A8A]">
+              <label className="font-mono-tabular text-[11px] uppercase tracking-[0.06em] text-[var(--text-secondary)]">
                 Favicon &amp; Logo (12 Presets + Upload)
               </label>
               <div className="flex items-center gap-2">
@@ -292,7 +292,7 @@ export function BrandingModal({ branding, onClose, onUpdated }: BrandingModalPro
                 <button
                   type="button"
                   onClick={() => fileInputRef.current?.click()}
-                  className="inline-flex items-center gap-1.5 rounded-[8px] border border-[rgba(255,255,255,0.12)] bg-[#1C1C1C] px-2.5 py-1.5 text-[12px] font-medium text-[#E8E8E8] transition-colors hover:bg-[#262626]"
+                  className="inline-flex items-center gap-1.5 rounded-[8px] border border-[var(--border-hairline)] bg-[var(--bg-hover)] px-2.5 py-1.5 text-[12px] font-medium text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-active)]"
                 >
                   <Upload className="h-3.5 w-3.5 text-[#7CC8FF]" strokeWidth={1.7} />
                   <span>Upload Image</span>
@@ -313,7 +313,7 @@ export function BrandingModal({ branding, onClose, onUpdated }: BrandingModalPro
                 className={`relative flex flex-col items-center gap-1.5 rounded-[12px] border p-2.5 text-center transition-all ${
                   iconType === 'default'
                     ? 'border-[#4285F4] bg-[#1A2230] ring-1 ring-[#4285F4]'
-                    : 'border-[rgba(255,255,255,0.08)] bg-[#101010] hover:border-[rgba(255,255,255,0.2)]'
+                    : 'border-[var(--border-hairline)] bg-[var(--bg-panel)] hover:border-[var(--border-strong)]'
                 }`}
               >
                 {iconType === 'default' && (
@@ -325,7 +325,7 @@ export function BrandingModal({ branding, onClose, onUpdated }: BrandingModalPro
                   <DefaultTaktMark size={44} />
                 </div>
                 <div className="leading-tight">
-                  <div className="text-[11.5px] font-semibold text-[#F0F0F0]">Default</div>
+                  <div className="text-[11.5px] font-semibold text-[var(--text-primary)]">Default</div>
                   <div className="text-[10px] text-[#808080]">Takt Classic</div>
                 </div>
               </button>
@@ -341,7 +341,7 @@ export function BrandingModal({ branding, onClose, onUpdated }: BrandingModalPro
                   className={`relative flex flex-col items-center gap-1.5 rounded-[12px] border p-2.5 text-center transition-all ${
                     iconType === 'custom'
                       ? 'border-[#4285F4] bg-[#1A2230] ring-1 ring-[#4285F4]'
-                      : 'border-[rgba(255,255,255,0.08)] bg-[#101010] hover:border-[rgba(255,255,255,0.2)]'
+                      : 'border-[var(--border-hairline)] bg-[var(--bg-panel)] hover:border-[var(--border-strong)]'
                   }`}
                 >
                   {iconType === 'custom' && (
@@ -355,7 +355,7 @@ export function BrandingModal({ branding, onClose, onUpdated }: BrandingModalPro
                     className="h-11 w-11 rounded-[10px] object-cover"
                   />
                   <div className="leading-tight">
-                    <div className="text-[11.5px] font-semibold text-[#F0F0F0]">Custom</div>
+                    <div className="text-[11.5px] font-semibold text-[var(--text-primary)]">Custom</div>
                     <div className="text-[10px] text-[#808080]">Upload</div>
                   </div>
                 </button>
@@ -376,7 +376,7 @@ export function BrandingModal({ branding, onClose, onUpdated }: BrandingModalPro
                     className={`relative flex flex-col items-center gap-1.5 rounded-[12px] border p-2.5 text-center transition-all ${
                       active
                         ? 'border-[#4285F4] bg-[#1A2230] ring-1 ring-[#4285F4]'
-                        : 'border-[rgba(255,255,255,0.08)] bg-[#101010] hover:border-[rgba(255,255,255,0.2)]'
+                        : 'border-[var(--border-hairline)] bg-[var(--bg-panel)] hover:border-[var(--border-strong)]'
                     }`}
                   >
                     {active && (
@@ -389,7 +389,7 @@ export function BrandingModal({ branding, onClose, onUpdated }: BrandingModalPro
                       dangerouslySetInnerHTML={{ __html: preset.svg }}
                     />
                     <div className="leading-tight">
-                      <div className="text-[11.5px] font-semibold text-[#F0F0F0]">
+                      <div className="text-[11.5px] font-semibold text-[var(--text-primary)]">
                         {preset.name}
                       </div>
                       <div className="text-[10px] text-[#808080]">{preset.tag}</div>
@@ -398,7 +398,7 @@ export function BrandingModal({ branding, onClose, onUpdated }: BrandingModalPro
                 );
               })}
             </div>
-            <p className="mt-2 text-[11px] text-[#7A7A7A]">
+            <p className="mt-2 text-[11px] text-[var(--text-muted)]">
               Supported formats: PNG, SVG, ICO, WebP, or JPG (max. 2 MB).
             </p>
           </div>
@@ -411,12 +411,12 @@ export function BrandingModal({ branding, onClose, onUpdated }: BrandingModalPro
         </div>
 
         {/* Footer */}
-        <div className="flex items-center justify-between border-t border-[rgba(255,255,255,0.08)] px-5 py-3.5">
+        <div className="flex items-center justify-between border-t border-[var(--border-hairline)] px-5 py-3.5">
           <button
             type="button"
             onClick={handleReset}
             disabled={saving}
-            className="inline-flex items-center gap-1.5 rounded-[8px] px-2.5 py-1.5 text-[12.5px] text-[#9A9A9A] transition-colors hover:bg-[#222222] hover:text-[#F4F4F4] disabled:opacity-40"
+            className="inline-flex items-center gap-1.5 rounded-[8px] px-2.5 py-1.5 text-[12.5px] text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-active)] hover:text-[var(--text-primary)] disabled:opacity-40"
           >
             <RotateCcw className="h-3.5 w-3.5" strokeWidth={1.7} />
             <span>Reset Default</span>
@@ -427,7 +427,7 @@ export function BrandingModal({ branding, onClose, onUpdated }: BrandingModalPro
               type="button"
               onClick={onClose}
               disabled={saving}
-              className="rounded-[8px] border border-[rgba(255,255,255,0.12)] bg-[#1C1C1C] px-3.5 py-2 text-[13px] font-medium text-[#D6D6D6] transition-colors hover:bg-[#262626] disabled:opacity-40"
+              className="rounded-[8px] border border-[var(--border-hairline)] bg-[var(--bg-hover)] px-3.5 py-2 text-[13px] font-medium text-[#D6D6D6] transition-colors hover:bg-[var(--bg-active)] disabled:opacity-40"
             >
               Cancel
             </button>

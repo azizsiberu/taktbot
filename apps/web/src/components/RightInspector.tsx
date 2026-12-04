@@ -9,7 +9,7 @@ import {
   Plug,
   Plus,
   RotateCcw,
-  SlidersHorizontal,
+  Settings,
   Square,
   X,
 } from 'lucide-react';
@@ -56,6 +56,8 @@ const PERMISSION_OPTIONS: Array<{ value: PermissionMode; label: string }> = [
   { value: 'full', label: 'full (skip-permissions)' },
 ];
 
+type InspectorTab = 'overview' | 'memory' | 'files' | 'extensions';
+
 function InspectorBody({
   bot,
   room,
@@ -75,6 +77,7 @@ function InspectorBody({
   onResetSession,
   onCancelRun,
 }: RightInspectorProps) {
+  const [tab, setTab] = useState<InspectorTab>('overview');
   const [resetting, setResetting] = useState(false);
   const [memoryCtx, setMemoryCtx] = useState<MemoryContextPreview | null>(null);
 
@@ -115,6 +118,8 @@ function InspectorBody({
       null
     : null;
 
+  const workspaceFiles = workspaceMeta?.workspaceFiles.filter((f) => !f.endsWith('/')) ?? [];
+
   const handleReset = async () => {
     if (!room || !bot || resetting) return;
     setResetting(true);
@@ -126,412 +131,515 @@ function InspectorBody({
   };
 
   return (
-    <div className="flex h-full w-full flex-col overflow-y-auto bg-[#111111]">
+    <div className="flex h-full w-full flex-col bg-[var(--bg-panel)]">
       {/* Header */}
-      <div className="flex h-12 shrink-0 items-center justify-between border-b border-[rgba(255,255,255,0.08)] px-4">
-        <span className="font-mono-tabular text-[11px] uppercase tracking-[0.08em] text-[#7A7A7A]">
-          Inspector
+      <div className="flex h-[60px] shrink-0 items-center justify-between border-b border-[var(--border-hairline)] px-4">
+        <span className="font-display text-[15px] font-bold text-[var(--text-primary)]">
+          Bot info
         </span>
         <div className="flex items-center gap-1.5">
           {bot && (
             <button
               type="button"
               onClick={() => onEditBot(bot)}
-              className="inline-flex items-center gap-1.5 rounded-[5px] border border-[rgba(255,255,255,0.1)] bg-[#161616] px-2 py-1 font-mono-tabular text-[11px] text-[#CCCCCC] transition-colors hover:border-[rgba(255,255,255,0.2)] hover:text-[#F4F4F4]"
+              title="Edit bot configuration"
+              aria-label="Edit bot"
+              className="flex h-8 w-8 items-center justify-center rounded-full border border-[var(--border-hairline)] bg-[var(--bg-elevated)] text-[var(--text-secondary)] transition-colors hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]"
             >
-              <SlidersHorizontal className="h-3 w-3" strokeWidth={1.5} />
-              <span>Edit Bot</span>
+              <Settings className="h-3.5 w-3.5" strokeWidth={1.7} />
             </button>
           )}
           <button
             type="button"
             onClick={onCloseMobile}
             aria-label="Close inspector"
-            className="rounded p-1 text-[#7A7A7A] transition-colors hover:bg-[#1C1C1C] hover:text-[#F4F4F4] lg:hidden"
+            className="flex h-8 w-8 items-center justify-center rounded-full border border-[var(--border-hairline)] bg-[var(--bg-elevated)] text-[var(--text-secondary)] transition-colors hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]"
           >
-            <X className="h-4 w-4" strokeWidth={1.5} />
+            <X className="h-3.5 w-3.5" strokeWidth={1.8} />
           </button>
         </div>
       </div>
 
+      {/* Sub-Tabs */}
+      <div className="flex shrink-0 items-center gap-1 border-b border-[var(--border-hairline)] px-3 pt-2">
+        {(
+          [
+            { id: 'overview', label: 'Overview' },
+            { id: 'memory', label: 'Memory' },
+            { id: 'files', label: 'Files' },
+            { id: 'extensions', label: 'Studio' },
+          ] as const
+        ).map((item) => {
+          const active = tab === item.id;
+          return (
+            <button
+              key={item.id}
+              type="button"
+              onClick={() => setTab(item.id)}
+              className={`relative px-2.5 pb-2.5 text-[12.5px] font-medium transition-colors ${
+                active
+                  ? 'text-[var(--text-primary)]'
+                  : 'text-[var(--text-muted)] hover:text-[var(--text-secondary)]'
+              }`}
+            >
+              {item.label}
+              {active && (
+                <span className="absolute right-2 bottom-0 left-2 h-[2px] rounded-full bg-[var(--accent-primary)]" />
+              )}
+            </button>
+          );
+        })}
+      </div>
+
       {!bot ? (
-        <div className="p-4 text-[13px] text-[#5C5C5C]">Select a bot to inspect its runtime.</div>
+        <div className="p-4 text-[13px] text-[var(--text-muted)]">
+          Select a bot to inspect its runtime.
+        </div>
       ) : (
-        <div className="flex flex-1 flex-col divide-y divide-[rgba(255,255,255,0.08)] pb-safe">
-          {/* Active Bot Section */}
-          <section className="p-4">
-            <div className="mb-2 flex items-center gap-2.5">
+        <div className="flex flex-1 flex-col gap-4 overflow-y-auto p-4 pb-safe">
+          {/* Bot Identity Card */}
+          <div className="flex items-center justify-between gap-3">
+            <div className="flex min-w-0 items-center gap-3">
               <BotAvatar
                 id={bot.id}
                 name={bot.name}
                 color={bot.color}
                 isChief={bot.id === 'bot_chief'}
-                size={26}
+                size={40}
               />
-              <span className="font-mono-tabular text-[13.5px] font-medium text-[#F4F4F4]">
-                {bot.handle}
-              </span>
-              <span className="text-[12px] text-[#666666]">· {bot.name}</span>
+              <div className="min-w-0">
+                <div className="truncate font-display text-[15px] font-bold text-[var(--text-primary)]">
+                  {bot.name}
+                </div>
+                <div className="truncate font-mono-tabular text-[11.5px] text-[var(--text-secondary)]">
+                  {bot.handle}
+                  {bot.agentName ? ` · ${bot.agentName}` : ''}
+                </div>
+              </div>
             </div>
-            {bot.tagline && (
-              <p className="mb-4 text-[12.5px] leading-[1.5] text-[#8E8E8E]">{bot.tagline}</p>
-            )}
 
-            <div className="space-y-3">
-              <div>
-                <div className="mb-1 flex items-center justify-between">
-                  <label className="font-mono-tabular text-[10.5px] uppercase tracking-[0.06em] text-[#5C5C5C]">
+            <button
+              type="button"
+              onClick={() => onEditBot(bot)}
+              className="shrink-0 rounded-full border border-[var(--border-hairline)] bg-[var(--bg-elevated)] px-3 py-1 text-[12px] font-medium text-[var(--text-primary)] transition-colors hover:border-[var(--border-strong)] hover:bg-[var(--bg-hover)]"
+            >
+              Edit
+            </button>
+          </div>
+
+          {tab === 'overview' && (
+            <>
+              {/* Active Run / Process Status Card */}
+              <div
+                className={`rounded-[12px] border p-3 font-mono-tabular text-[11.5px] ${
+                  activeRun
+                    ? 'border-[var(--accent-primary-border)] bg-[var(--accent-primary-soft)]'
+                    : 'border-[var(--border-hairline)] bg-[var(--bg-elevated)]'
+                }`}
+              >
+                <div className="flex items-center justify-between">
+                  <span
+                    className={`text-[10.5px] font-semibold uppercase tracking-[0.06em] ${
+                      activeRun ? 'text-[var(--accent-primary)]' : 'text-[var(--text-muted)]'
+                    }`}
+                  >
+                    {activeRun ? 'Active Run' : 'Runtime Status'}
+                  </span>
+                  {activeRun ? (
+                    <button
+                      type="button"
+                      onClick={() => onCancelRun(activeRun.runId)}
+                      className="inline-flex items-center gap-1 font-sans text-[11.5px] font-semibold text-[var(--accent-danger)] hover:underline"
+                    >
+                      <Square className="h-2.5 w-2.5 fill-current" />
+                      <span>Cancel</span>
+                    </button>
+                  ) : (
+                    <span className="inline-flex items-center gap-1.5 text-[11px] text-[var(--accent-success)]">
+                      <span className="h-1.5 w-1.5 rounded-full bg-[var(--accent-success)]" />
+                      Idle
+                    </span>
+                  )}
+                </div>
+
+                <div className="mt-2.5 space-y-1.5">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[var(--text-secondary)]">Tokens Used</span>
+                    <span className="font-semibold text-[var(--text-primary)]">
+                      {formatTokens(botUsage?.totalTokens ?? 0)} ({botUsage?.runs ?? 0} runs)
+                    </span>
+                  </div>
+                  {usage?.quotas[0] && (
+                    <div className="flex items-center justify-between">
+                      <span className="text-[var(--text-secondary)]">Gemini Weekly</span>
+                      <button
+                        type="button"
+                        onClick={onOpenUsage}
+                        className="font-semibold text-[var(--accent-success)] hover:underline"
+                      >
+                        {usage.quotas[0].remainingPercent}% left
+                      </button>
+                    </div>
+                  )}
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[var(--text-secondary)]">CWD</span>
+                    <span
+                      className="truncate text-[var(--text-primary)]"
+                      title={bot.cwd}
+                    >
+                      {shortenPath(bot.cwd)}
+                    </span>
+                  </div>
+                </div>
+              </div>
+
+              {/* Runtime & Permissions */}
+              <section className="space-y-2.5">
+                <div className="font-mono-tabular text-[10.5px] font-medium uppercase tracking-[0.06em] text-[var(--text-muted)]">
+                  Runtime &amp; Permissions
+                </div>
+
+                <div>
+                  <label className="mb-1 block text-[11.5px] font-medium text-[var(--text-secondary)]">
                     Model ({models.length} available)
                   </label>
+                  <select
+                    value={bot.model ?? ''}
+                    onChange={(e) =>
+                      void onQuickUpdateBot(bot.id, { model: e.target.value || null })
+                    }
+                    className="w-full rounded-[10px] border border-[var(--border-hairline)] bg-[var(--bg-elevated)] px-3 py-2 font-mono-tabular text-[12px] text-[var(--text-primary)] focus:border-[var(--accent-primary)] focus:outline-none"
+                  >
+                    <option value="">Default (CLI setting)</option>
+                    {groupedModels.map(([group, opts]) => (
+                      <optgroup key={group} label={group}>
+                        {opts.map((m) => (
+                          <option key={m.id} value={m.id}>
+                            {m.label}
+                          </option>
+                        ))}
+                      </optgroup>
+                    ))}
+                    {bot.model && !models.some((m) => m.id === bot.model) && (
+                      <option value={bot.model}>{bot.model}</option>
+                    )}
+                  </select>
                 </div>
-                <select
-                  value={bot.model ?? ''}
-                  onChange={(e) =>
-                    void onQuickUpdateBot(bot.id, { model: e.target.value || null })
-                  }
-                  className="w-full rounded-[5px] border border-[rgba(255,255,255,0.1)] bg-[#161616] px-2.5 py-1.5 font-mono-tabular text-[12px] text-[#E8E8E8] focus:border-[rgba(255,255,255,0.24)] focus:outline-none"
-                >
-                  <option value="">Default (CLI setting)</option>
-                  {groupedModels.map(([group, opts]) => (
-                    <optgroup key={group} label={group}>
-                      {opts.map((m) => (
-                        <option key={m.id} value={m.id}>
-                          {m.label}
-                        </option>
-                      ))}
-                    </optgroup>
-                  ))}
-                  {bot.model && !models.some((m) => m.id === bot.model) && (
-                    <option value={bot.model}>{bot.model}</option>
-                  )}
-                </select>
-              </div>
 
-              <div>
-                <label className="mb-1 block font-mono-tabular text-[10.5px] uppercase tracking-[0.06em] text-[#5C5C5C]">
-                  Permission Policy
-                </label>
-                <select
-                  value={bot.permissionMode}
-                  onChange={(e) =>
-                    void onQuickUpdateBot(bot.id, {
-                      permissionMode: e.target.value as PermissionMode,
-                    })
-                  }
-                  className="w-full rounded-[5px] border border-[rgba(255,255,255,0.1)] bg-[#161616] px-2.5 py-1.5 font-mono-tabular text-[12px] text-[#E8E8E8] focus:border-[rgba(255,255,255,0.24)] focus:outline-none"
-                >
-                  {PERMISSION_OPTIONS.map((opt) => (
-                    <option key={opt.value} value={opt.value}>
-                      {opt.label}
-                    </option>
-                  ))}
-                </select>
-              </div>
+                <div>
+                  <label className="mb-1 block text-[11.5px] font-medium text-[var(--text-secondary)]">
+                    Permission Mode
+                  </label>
+                  <select
+                    value={bot.permissionMode}
+                    onChange={(e) =>
+                      void onQuickUpdateBot(bot.id, {
+                        permissionMode: e.target.value as PermissionMode,
+                      })
+                    }
+                    className="w-full rounded-[10px] border border-[var(--border-hairline)] bg-[var(--bg-elevated)] px-3 py-2 font-mono-tabular text-[12px] text-[var(--text-primary)] focus:border-[var(--accent-primary)] focus:outline-none"
+                  >
+                    {PERMISSION_OPTIONS.map((opt) => (
+                      <option key={opt.value} value={opt.value}>
+                        {opt.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </section>
 
-              <div className="grid grid-cols-[54px_1fr] items-baseline gap-2 pt-1 font-mono-tabular text-[11.5px]">
-                <span className="text-[#5C5C5C]">CWD</span>
-                <span className="truncate text-[#BDBDBD]" title={bot.cwd}>
-                  {shortenPath(bot.cwd)}
-                </span>
-                {bot.agentName && (
-                  <>
-                    <span className="text-[#5C5C5C]">Agent</span>
-                    <span className="truncate text-[#BDBDBD]">{bot.agentName}</span>
-                  </>
+              {/* Pinned Memory Summary */}
+              <section className="rounded-[12px] border border-[var(--border-hairline)] bg-[var(--bg-elevated)] p-3">
+                <div className="flex items-center justify-between font-mono-tabular text-[10.5px]">
+                  <span className="font-medium uppercase tracking-[0.06em] text-[var(--text-muted)]">
+                    Pinned Memory
+                  </span>
+                  <span className="font-semibold text-[var(--accent-primary)]">
+                    {memoryCtx ? `${memoryCtx.usedChars} / ${memoryCtx.budgetChars} ch` : '—'}
+                  </span>
+                </div>
+                <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-[var(--bg-active)]">
+                  <div
+                    className="h-full rounded-full bg-[var(--accent-primary)] transition-all"
+                    style={{
+                      width: `${
+                        memoryCtx && memoryCtx.budgetChars > 0
+                          ? Math.min(100, Math.round((memoryCtx.usedChars / memoryCtx.budgetChars) * 100))
+                          : 0
+                      }%`,
+                    }}
+                  />
+                </div>
+
+                {memoryCtx && memoryCtx.pinnedEntries.length > 0 ? (
+                  <div className="mt-2.5 space-y-1">
+                    {memoryCtx.pinnedEntries.slice(0, 4).map((entry) => (
+                      <button
+                        key={entry.id}
+                        type="button"
+                        onClick={() => onOpenKnowledge({ entryId: entry.id })}
+                        className="flex w-full items-center gap-2 rounded-[8px] bg-[var(--bg-panel)] px-2.5 py-1.5 text-left text-[11.5px] transition-colors hover:bg-[var(--bg-hover)]"
+                      >
+                        <span className="shrink-0 rounded bg-[var(--accent-primary-soft)] px-1.5 py-0.5 font-mono-tabular text-[9.5px] font-semibold uppercase text-[var(--accent-primary)]">
+                          {entry.scope}
+                        </span>
+                        <span className="truncate font-medium text-[var(--text-primary)]">
+                          {entry.title}
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                ) : (
+                  <div className="mt-2 text-[11.5px] text-[var(--text-muted)]">
+                    No pinned context yet.
+                  </div>
                 )}
-              </div>
-            </div>
-          </section>
 
-          {/* Skills & MCP */}
-          <section className="p-4">
-            <div className="mb-2.5 flex items-center justify-between">
-              <span className="font-mono-tabular text-[10.5px] uppercase tracking-[0.08em] text-[#5C5C5C]">
-                Extensions (Skills &amp; MCP)
-              </span>
-              <button
-                type="button"
-                onClick={() => onOpenExtensions('skills')}
-                className="inline-flex items-center gap-1 rounded border border-[rgba(255,255,255,0.1)] bg-[#161616] px-2 py-0.5 font-mono-tabular text-[10.5px] text-[#CCCCCC] transition-colors hover:border-[rgba(255,255,255,0.2)] hover:text-[#F4F4F4]"
-              >
-                <Plug className="h-2.5 w-2.5" strokeWidth={1.5} />
-                <span>Manage</span>
-              </button>
-            </div>
-
-            {(workspaceMeta &&
-              (workspaceMeta.skills.length > 0 || workspaceMeta.mcpServers.length > 0)) ||
-            globalPlugins.some((p) => p.enabled) ? (
-              <div className="space-y-1.5 font-mono-tabular text-[12px]">
-                {workspaceMeta?.skills.map((skill) => (
+                <div className="mt-2.5 flex items-center justify-between gap-2">
                   <button
-                    key={`skill-${skill.slug}`}
                     type="button"
-                    onClick={() => onOpenExtensions('skills')}
-                    className="flex w-full items-center justify-between rounded-[5px] border border-[rgba(255,255,255,0.06)] bg-[#0D0D0D] px-2.5 py-1.5 text-left transition-colors hover:border-[rgba(255,255,255,0.16)]"
+                    onClick={() => onOpenKnowledge({ createNew: true })}
+                    className="inline-flex items-center gap-1 rounded-full border border-[var(--border-hairline)] bg-[var(--bg-panel)] px-2.5 py-1 text-[11px] font-medium text-[var(--text-primary)] hover:bg-[var(--bg-hover)]"
                   >
-                    <span className="truncate text-[#D4D4D4]">{skill.name}</span>
-                    <span className="ml-2 shrink-0 text-[10px] text-[#666666]">skill</span>
+                    <Plus className="h-3 w-3" strokeWidth={2} />
+                    <span>Add Note</span>
                   </button>
-                ))}
-                {workspaceMeta?.mcpServers.map((mcp) => (
                   <button
-                    key={`mcp-${mcp.name}`}
                     type="button"
-                    onClick={() => onOpenExtensions('plugins-mcp')}
-                    className="flex w-full items-center justify-between rounded-[5px] border border-[rgba(255,255,255,0.06)] bg-[#0D0D0D] px-2.5 py-1.5 text-left transition-colors hover:border-[rgba(255,255,255,0.16)]"
+                    onClick={() => onOpenKnowledge()}
+                    className="inline-flex items-center gap-1 text-[11px] font-medium text-[var(--accent-primary)] hover:underline"
                   >
-                    <span className="flex min-w-0 items-center gap-1.5">
-                      <span
-                        className={`h-1.5 w-1.5 shrink-0 rounded-full ${
-                          mcp.disabled ? 'bg-[#525252]' : 'bg-[#5FA777]'
-                        }`}
-                      />
-                      <span className="truncate text-[#D4D4D4]">{mcp.name}</span>
+                    <BookOpen className="h-3 w-3" strokeWidth={1.7} />
+                    <span>Browse all</span>
+                  </button>
+                </div>
+              </section>
+
+              {/* Workspace Files Pills */}
+              {workspaceFiles.length > 0 && (
+                <section>
+                  <div className="mb-2 flex items-center justify-between">
+                    <span className="font-mono-tabular text-[10.5px] font-medium uppercase tracking-[0.06em] text-[var(--text-muted)]">
+                      Workspace Files
                     </span>
-                    <span className="ml-2 shrink-0 text-[10px] text-[#666666]">mcp</span>
-                  </button>
-                ))}
-                {globalPlugins
-                  .filter((p) => p.enabled)
-                  .map((plugin) => (
-                    <button
-                      key={`plugin-${plugin.name}`}
-                      type="button"
-                      onClick={() => onOpenExtensions('plugins-mcp')}
-                      className="flex w-full items-center justify-between rounded-[5px] border border-[rgba(0,153,255,0.18)] bg-[rgba(0,153,255,0.05)] px-2.5 py-1.5 text-left transition-colors hover:border-[rgba(0,153,255,0.35)]"
-                    >
-                      <span className="flex min-w-0 items-center gap-1.5">
-                        <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-[#0099FF]" />
-                        <span className="truncate text-[#E6E6E6]">{plugin.name}</span>
-                      </span>
-                      <span className="ml-2 shrink-0 text-[10px] text-[#7CC8FF]">plugin/mcp</span>
-                    </button>
-                  ))}
-              </div>
-            ) : (
-              <button
-                type="button"
-                onClick={() => onOpenExtensions('skills')}
-                className="w-full rounded-[6px] border border-dashed border-[rgba(255,255,255,0.12)] bg-[#0C0C0C] px-3 py-2.5 text-left font-mono-tabular text-[11.5px] text-[#7A7A7A] transition-colors hover:border-[rgba(255,255,255,0.22)] hover:text-[#CCCCCC]"
-              >
-                + Add Skill or Plugin/MCP
-              </button>
-            )}
-          </section>
+                    <span className="font-mono-tabular text-[10.5px] text-[var(--text-muted)]">
+                      {workspaceFiles.length}
+                    </span>
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {workspaceFiles.slice(0, 8).map((fileName) => (
+                      <button
+                        key={fileName}
+                        type="button"
+                        onClick={() => onOpenFile(bot.id, `workspace/${fileName}`, fileName)}
+                        title={`Open ${fileName}`}
+                        className="inline-flex max-w-full items-center gap-1.5 rounded-[8px] border border-[var(--border-hairline)] bg-[var(--bg-elevated)] px-2.5 py-1 font-mono-tabular text-[11.5px] font-medium text-[var(--text-primary)] transition-colors hover:border-[var(--accent-primary-border)] hover:text-[var(--accent-primary)]"
+                      >
+                        <FileText className="h-3 w-3 shrink-0 text-[var(--accent-primary)]" strokeWidth={1.7} />
+                        <span className="truncate">{fileName}</span>
+                      </button>
+                    ))}
+                  </div>
+                </section>
+              )}
 
-          {/* Workspace Files (Click to preview in Document Viewer) */}
-          {workspaceMeta && workspaceMeta.workspaceFiles.filter((f) => !f.endsWith('/')).length > 0 && (
-            <section className="p-4">
-              <div className="mb-2.5 flex items-center justify-between">
-                <span className="font-mono-tabular text-[10.5px] uppercase tracking-[0.08em] text-[#5C5C5C]">
-                  Workspace Files
-                </span>
-                <span className="font-mono-tabular text-[10px] text-[#555555]">
-                  {workspaceMeta.workspaceFiles.filter((f) => !f.endsWith('/')).length}
-                </span>
-              </div>
-              <div className="space-y-1 font-mono-tabular text-[11.5px]">
-                {workspaceMeta.workspaceFiles
-                  .filter((f) => !f.endsWith('/'))
-                  .slice(0, 12)
-                  .map((fileName) => (
-                    <button
-                      key={fileName}
-                      type="button"
-                      onClick={() => onOpenFile(bot.id, `workspace/${fileName}`, fileName)}
-                      title={`Open ${fileName}`}
-                      className="flex w-full items-center gap-2 rounded-[5px] border border-[rgba(255,255,255,0.06)] bg-[#0D0D0D] px-2.5 py-1.5 text-left text-[#D4D4D4] transition-colors hover:border-[rgba(66,133,244,0.4)] hover:bg-[#141A24] hover:text-white"
+              {/* Session Controls */}
+              <section className="space-y-2 border-t border-[var(--border-hairline)] pt-3">
+                <div className="flex items-center justify-between font-mono-tabular text-[11px] text-[var(--text-secondary)]">
+                  <span>Session ID</span>
+                  <span className="text-[var(--text-primary)]">
+                    {botSession?.agyConversationId
+                      ? `${botSession.agyConversationId.slice(0, 12)}…`
+                      : 'new on next prompt'}
+                  </span>
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={handleReset}
+                    disabled={!room || resetting}
+                    className="inline-flex items-center justify-center gap-1.5 rounded-[9px] border border-[var(--border-hairline)] bg-[var(--bg-elevated)] px-2.5 py-1.5 font-mono-tabular text-[11.5px] font-medium text-[var(--text-primary)] transition-colors hover:border-[var(--border-strong)] hover:bg-[var(--bg-hover)] disabled:opacity-40"
+                  >
+                    <RotateCcw className="h-3 w-3" strokeWidth={1.6} />
+                    <span>Reset</span>
+                  </button>
+                  {room && (
+                    <a
+                      href={api.exportRoomUrl(room.id)}
+                      download
+                      className="inline-flex items-center justify-center gap-1.5 rounded-[9px] border border-[var(--border-hairline)] bg-[var(--bg-elevated)] px-2.5 py-1.5 font-mono-tabular text-[11.5px] font-medium text-[var(--text-primary)] transition-colors hover:border-[var(--border-strong)] hover:bg-[var(--bg-hover)]"
                     >
-                      <FileText className="h-3.5 w-3.5 shrink-0 text-[#7CC8FF]" strokeWidth={1.6} />
-                      <span className="truncate">{fileName}</span>
-                    </button>
-                  ))}
-              </div>
-            </section>
+                      <Download className="h-3 w-3" strokeWidth={1.6} />
+                      <span>Export MD</span>
+                    </a>
+                  )}
+                </div>
+              </section>
+            </>
           )}
 
-          {/* Memory & Pinned Context */}
-          <section className="p-4">
-            <div className="mb-2.5 flex items-center justify-between">
-              <span className="font-mono-tabular text-[10.5px] uppercase tracking-[0.08em] text-[#5C5C5C]">
-                Memory &amp; Context
-              </span>
-              <div className="flex items-center gap-1">
+          {tab === 'memory' && (
+            <section className="space-y-3">
+              <div className="flex items-center justify-between">
+                <span className="font-mono-tabular text-[10.5px] font-medium uppercase tracking-[0.06em] text-[var(--text-muted)]">
+                  Pinned Context ({memoryCtx?.pinnedEntries.length ?? 0})
+                </span>
                 <button
                   type="button"
                   onClick={() => onOpenKnowledge({ createNew: true })}
-                  title="Create new memory note"
-                  className="inline-flex items-center gap-1 rounded border border-[rgba(255,255,255,0.1)] bg-[#161616] px-1.5 py-0.5 font-mono-tabular text-[10.5px] text-[#CCCCCC] transition-colors hover:border-[rgba(255,255,255,0.2)] hover:text-[#F4F4F4]"
+                  className="inline-flex items-center gap-1 rounded-full bg-[var(--accent-primary)] px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-[var(--accent-primary-hover)]"
                 >
-                  <Plus className="h-2.5 w-2.5" strokeWidth={1.8} />
-                  <span>Note</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onOpenKnowledge()}
-                  className="inline-flex items-center gap-1 rounded border border-[rgba(255,255,255,0.1)] bg-[#161616] px-2 py-0.5 font-mono-tabular text-[10.5px] text-[#CCCCCC] transition-colors hover:border-[rgba(255,255,255,0.2)] hover:text-[#F4F4F4]"
-                >
-                  <BookOpen className="h-2.5 w-2.5 text-[#7CC8FF]" strokeWidth={1.6} />
-                  <span>Browse</span>
+                  <Plus className="h-3 w-3" />
+                  <span>New</span>
                 </button>
               </div>
-            </div>
-
-            <div className="rounded-[6px] border border-[rgba(255,255,255,0.06)] bg-[#0C0C0C] p-2.5 font-mono-tabular text-[11px]">
-              <div className="flex items-center justify-between text-[#8E8E8E]">
-                <span>Pinned prompt budget</span>
-                <span className="text-[#D4D4D4]">
-                  {memoryCtx ? `${memoryCtx.usedChars} / ${memoryCtx.budgetChars} ch` : '—'}
-                </span>
-              </div>
-              <div className="mt-1.5 h-1 w-full overflow-hidden rounded-full bg-[#1C1C1C]">
-                <div
-                  className="h-full rounded-full bg-[#0099FF] transition-all"
-                  style={{
-                    width: `${
-                      memoryCtx && memoryCtx.budgetChars > 0
-                        ? Math.min(100, Math.round((memoryCtx.usedChars / memoryCtx.budgetChars) * 100))
-                        : 0
-                    }%`,
-                  }}
-                />
-              </div>
-
               {memoryCtx && memoryCtx.pinnedEntries.length > 0 ? (
-                <div className="mt-2.5 space-y-1">
-                  {memoryCtx.pinnedEntries.slice(0, 5).map((entry) => (
+                <div className="space-y-1.5">
+                  {memoryCtx.pinnedEntries.map((entry) => (
                     <button
                       key={entry.id}
                       type="button"
                       onClick={() => onOpenKnowledge({ entryId: entry.id })}
-                      className="flex w-full items-center justify-between gap-2 rounded bg-[#141414] px-2 py-1 text-left text-[11px] text-[#E0E0E0] transition-colors hover:bg-[#1E1E1E]"
+                      className="flex w-full items-center justify-between gap-2 rounded-[10px] border border-[var(--border-hairline)] bg-[var(--bg-elevated)] px-3 py-2 text-left text-[12px] text-[var(--text-primary)] hover:bg-[var(--bg-hover)]"
                     >
                       <span className="inline-flex min-w-0 items-center gap-1.5 truncate">
-                        <Pin className="h-2.5 w-2.5 shrink-0 fill-current text-[#7CC8FF]" />
-                        <span className="truncate">{entry.title}</span>
+                        <Pin className="h-3 w-3 shrink-0 fill-current text-[var(--accent-primary)]" />
+                        <span className="truncate font-medium">{entry.title}</span>
                       </span>
-                      <span className="shrink-0 text-[9.5px] uppercase text-[#7A7A7A]">
+                      <span className="shrink-0 font-mono-tabular text-[10px] uppercase text-[var(--text-muted)]">
                         {entry.scope}
                       </span>
                     </button>
                   ))}
-                  {memoryCtx.pinnedEntries.length > 5 && (
-                    <div className="pt-0.5 text-[10px] text-[#6E6E6E]">
-                      +{memoryCtx.pinnedEntries.length - 5} more pinned
-                    </div>
-                  )}
                 </div>
               ) : (
-                <div className="mt-2 text-[11px] text-[#666666]">
-                  No pinned context in this room/bot yet.
+                <p className="text-[12.5px] text-[var(--text-muted)]">
+                  No pinned memory entries for this room/bot.
+                </p>
+              )}
+              <button
+                type="button"
+                onClick={() => onOpenKnowledge()}
+                className="w-full rounded-[10px] border border-[var(--border-hairline)] bg-[var(--bg-elevated)] py-2 text-[12px] font-medium text-[var(--text-primary)] hover:bg-[var(--bg-hover)]"
+              >
+                Open Full Memory &amp; Knowledge Base
+              </button>
+            </section>
+          )}
+
+          {tab === 'files' && (
+            <section className="space-y-2">
+              <div className="font-mono-tabular text-[10.5px] font-medium uppercase tracking-[0.06em] text-[var(--text-muted)]">
+                Workspace Files ({workspaceFiles.length})
+              </div>
+              {workspaceFiles.length > 0 ? (
+                <div className="space-y-1.5">
+                  {workspaceFiles.map((fileName) => (
+                    <button
+                      key={fileName}
+                      type="button"
+                      onClick={() => onOpenFile(bot.id, `workspace/${fileName}`, fileName)}
+                      className="flex w-full items-center gap-2 rounded-[10px] border border-[var(--border-hairline)] bg-[var(--bg-elevated)] px-3 py-2 text-left font-mono-tabular text-[12px] text-[var(--text-primary)] transition-colors hover:border-[var(--accent-primary-border)] hover:bg-[var(--bg-hover)]"
+                    >
+                      <FileText className="h-3.5 w-3.5 shrink-0 text-[var(--accent-primary)]" strokeWidth={1.7} />
+                      <span className="truncate">{fileName}</span>
+                    </button>
+                  ))}
                 </div>
+              ) : (
+                <p className="text-[12.5px] text-[var(--text-muted)]">
+                  No files in this bot workspace yet.
+                </p>
+              )}
+            </section>
+          )}
+
+          {tab === 'extensions' && (
+            <section className="space-y-2.5">
+              <div className="flex items-center justify-between">
+                <span className="font-mono-tabular text-[10.5px] font-medium uppercase tracking-[0.06em] text-[var(--text-muted)]">
+                  Skills, Plugins &amp; MCP
+                </span>
+                <button
+                  type="button"
+                  onClick={() => onOpenExtensions('skills')}
+                  className="inline-flex items-center gap-1 rounded-full border border-[var(--border-hairline)] bg-[var(--bg-elevated)] px-2.5 py-1 font-mono-tabular text-[11px] text-[var(--text-primary)] hover:bg-[var(--bg-hover)]"
+                >
+                  <Plug className="h-3 w-3" strokeWidth={1.6} />
+                  <span>Manage</span>
+                </button>
+              </div>
+
+              {(workspaceMeta &&
+                (workspaceMeta.skills.length > 0 || workspaceMeta.mcpServers.length > 0)) ||
+              globalPlugins.some((p) => p.enabled) ? (
+                <div className="space-y-1.5 font-mono-tabular text-[12px]">
+                  {workspaceMeta?.skills.map((skill) => (
+                    <button
+                      key={`skill-${skill.slug}`}
+                      type="button"
+                      onClick={() => onOpenExtensions('skills')}
+                      className="flex w-full items-center justify-between rounded-[10px] border border-[var(--border-hairline)] bg-[var(--bg-elevated)] px-3 py-2 text-left transition-colors hover:bg-[var(--bg-hover)]"
+                    >
+                      <span className="truncate text-[var(--text-primary)]">{skill.name}</span>
+                      <span className="ml-2 shrink-0 text-[10px] text-[var(--text-muted)]">skill</span>
+                    </button>
+                  ))}
+                  {workspaceMeta?.mcpServers.map((mcp) => (
+                    <button
+                      key={`mcp-${mcp.name}`}
+                      type="button"
+                      onClick={() => onOpenExtensions('plugins-mcp')}
+                      className="flex w-full items-center justify-between rounded-[10px] border border-[var(--border-hairline)] bg-[var(--bg-elevated)] px-3 py-2 text-left transition-colors hover:bg-[var(--bg-hover)]"
+                    >
+                      <span className="flex min-w-0 items-center gap-2">
+                        <span
+                          className={`h-1.5 w-1.5 shrink-0 rounded-full ${
+                            mcp.disabled ? 'bg-[var(--text-muted)]' : 'bg-[var(--accent-success)]'
+                          }`}
+                        />
+                        <span className="truncate text-[var(--text-primary)]">{mcp.name}</span>
+                      </span>
+                      <span className="ml-2 shrink-0 text-[10px] text-[var(--text-muted)]">mcp</span>
+                    </button>
+                  ))}
+                  {globalPlugins
+                    .filter((p) => p.enabled)
+                    .map((plugin) => (
+                      <button
+                        key={`plugin-${plugin.name}`}
+                        type="button"
+                        onClick={() => onOpenExtensions('plugins-mcp')}
+                        className="flex w-full items-center justify-between rounded-[10px] border border-[var(--accent-primary-border)] bg-[var(--accent-primary-soft)] px-3 py-2 text-left transition-opacity hover:opacity-85"
+                      >
+                        <span className="flex min-w-0 items-center gap-2">
+                          <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-[var(--accent-primary)]" />
+                          <span className="truncate font-medium text-[var(--text-primary)]">{plugin.name}</span>
+                        </span>
+                        <span className="ml-2 shrink-0 text-[10px] text-[var(--accent-primary)]">plugin</span>
+                      </button>
+                    ))}
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => onOpenExtensions('skills')}
+                  className="w-full rounded-[10px] border border-dashed border-[var(--border-strong)] bg-[var(--bg-elevated)] px-3 py-2.5 text-left font-mono-tabular text-[11.5px] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                >
+                  + Add Skill or Plugin/MCP
+                </button>
               )}
 
-              {memoryCtx && memoryCtx.unpinnedCount > 0 && (
-                <div className="mt-2 border-t border-[rgba(255,255,255,0.06)] pt-1.5 text-[10.5px] text-[#7E7E7E]">
-                  {memoryCtx.unpinnedCount} searchable doc{memoryCtx.unpinnedCount === 1 ? '' : 's'} indexed
-                </div>
-              )}
-            </div>
-          </section>
-
-          {/* Usage Telemetry */}
-          <section className="p-4">
-            <div className="mb-2.5 flex items-center justify-between">
-              <span className="font-mono-tabular text-[10.5px] uppercase tracking-[0.08em] text-[#5C5C5C]">
-                Usage &amp; Quota
-              </span>
               <button
                 type="button"
                 onClick={onOpenUsage}
-                className="inline-flex items-center gap-1 rounded border border-[rgba(255,255,255,0.1)] bg-[#161616] px-2 py-0.5 font-mono-tabular text-[10.5px] text-[#CCCCCC] transition-colors hover:border-[rgba(255,255,255,0.2)] hover:text-[#F4F4F4]"
+                className="inline-flex w-full items-center justify-center gap-1.5 rounded-[10px] border border-[var(--border-hairline)] bg-[var(--bg-elevated)] py-2 text-[12px] font-medium text-[var(--text-primary)] hover:bg-[var(--bg-hover)]"
               >
-                <Activity className="h-2.5 w-2.5 text-[#4285F4]" strokeWidth={1.6} />
-                <span>Details</span>
+                <Activity className="h-3.5 w-3.5 text-[var(--accent-primary)]" strokeWidth={1.7} />
+                <span>View Usage &amp; Quota</span>
               </button>
-            </div>
-            <div className="rounded-[6px] border border-[rgba(255,255,255,0.06)] bg-[#0C0C0C] px-3 py-2 font-mono-tabular text-[11.5px]">
-              <div className="flex items-center justify-between">
-                <span className="text-[#7A7A7A]">{bot.handle} tokens</span>
-                <span className="text-[#F4F4F4]">
-                  {formatTokens(botUsage?.totalTokens ?? 0)} ({botUsage?.runs ?? 0} runs)
-                </span>
-              </div>
-              {usage?.quotas[0] && (
-                <div className="mt-1.5 flex items-center justify-between border-t border-[rgba(255,255,255,0.06)] pt-1.5 text-[11px]">
-                  <span className="text-[#7A7A7A]">Gemini weekly</span>
-                  <span className="text-[#8AC99E]">{usage.quotas[0].remainingPercent}% left</span>
-                </div>
-              )}
-            </div>
-          </section>
-
-          {/* Session Controls */}
-          <section className="p-4">
-            <div className="mb-2.5 font-mono-tabular text-[10.5px] uppercase tracking-[0.08em] text-[#5C5C5C]">
-              Session
-            </div>
-            <div className="mb-3 rounded-[5px] border border-[rgba(255,255,255,0.06)] bg-[#0C0C0C] px-2.5 py-2 font-mono-tabular text-[11.5px] text-[#9A9A9A]">
-              ID:{' '}
-              <span className="text-[#E0E0E0]">
-                {botSession?.agyConversationId
-                  ? `${botSession.agyConversationId.slice(0, 14)}…`
-                  : 'new on next prompt'}
-              </span>
-            </div>
-            <div className="grid grid-cols-2 gap-2">
-              <button
-                type="button"
-                onClick={handleReset}
-                disabled={!room || resetting}
-                className="inline-flex items-center justify-center gap-1.5 rounded-[5px] border border-[rgba(255,255,255,0.1)] bg-[#161616] px-2.5 py-1.5 font-mono-tabular text-[11.5px] text-[#D4D4D4] transition-colors hover:border-[rgba(255,255,255,0.2)] hover:text-[#FFFFFF] disabled:opacity-40"
-              >
-                <RotateCcw className="h-3 w-3" strokeWidth={1.5} />
-                <span>Reset</span>
-              </button>
-              {room && (
-                <a
-                  href={api.exportRoomUrl(room.id)}
-                  download
-                  className="inline-flex items-center justify-center gap-1.5 rounded-[5px] border border-[rgba(255,255,255,0.1)] bg-[#161616] px-2.5 py-1.5 font-mono-tabular text-[11.5px] text-[#D4D4D4] transition-colors hover:border-[rgba(255,255,255,0.2)] hover:text-[#FFFFFF]"
-                >
-                  <Download className="h-3 w-3" strokeWidth={1.5} />
-                  <span>Export MD</span>
-                </a>
-              )}
-            </div>
-          </section>
-
-          {/* Process Telemetry */}
-          <section className="p-4">
-            <div className="mb-2.5 font-mono-tabular text-[10.5px] uppercase tracking-[0.08em] text-[#5C5C5C]">
-              Process
-            </div>
-            <div className="flex items-center justify-between rounded-[5px] border border-[rgba(255,255,255,0.08)] bg-[#0D0D0D] px-3 py-2 font-mono-tabular text-[12px]">
-              <div className="flex items-center gap-2">
-                <span
-                  className={`h-2 w-2 rounded-full ${
-                    activeRun ? 'bg-[#0099FF] animate-takt-pulse' : 'bg-[#4A4A4A]'
-                  }`}
-                />
-                <span className={activeRun ? 'text-[#F4F4F4]' : 'text-[#8E8E8E]'}>
-                  {activeRun ? `Running${activeRun.pid ? ` · ${activeRun.pid}` : ''}` : 'Idle'}
-                </span>
-              </div>
-
-              {activeRun && (
-                <button
-                  type="button"
-                  onClick={() => onCancelRun(activeRun.runId)}
-                  className="inline-flex items-center gap-1 rounded border border-[rgba(217,83,79,0.4)] bg-[rgba(217,83,79,0.12)] px-2 py-0.5 text-[11px] text-[#F0A09E] transition-colors hover:bg-[rgba(217,83,79,0.22)]"
-                >
-                  <Square className="h-2.5 w-2.5 fill-current" />
-                  <span>Kill</span>
-                </button>
-              )}
-            </div>
-          </section>
+            </section>
+          )}
         </div>
       )}
     </div>
@@ -555,12 +663,12 @@ export function RightInspector(props: RightInspectorProps) {
     return (
       <motion.aside
         initial={{ width: 0, opacity: 0 }}
-        animate={{ width: 300, opacity: 1 }}
+        animate={{ width: 320, opacity: 1 }}
         exit={{ width: 0, opacity: 0 }}
         transition={{ type: 'spring', stiffness: 450, damping: 36 }}
-        className="h-full shrink-0 overflow-hidden border-l border-[rgba(255,255,255,0.08)]"
+        className="h-full shrink-0 overflow-hidden border-l border-[var(--border-hairline)]"
       >
-        <div className="h-full w-[300px]">
+        <div className="h-full w-[320px]">
           <InspectorBody {...props} />
         </div>
       </motion.aside>
@@ -576,14 +684,14 @@ export function RightInspector(props: RightInspectorProps) {
         exit={{ opacity: 0 }}
         transition={{ duration: 0.16 }}
         onClick={props.onCloseMobile}
-        className="fixed inset-0 bg-black/65"
+        className="fixed inset-0 bg-[var(--overlay-backdrop)]"
       />
       <motion.aside
         initial={{ x: 320 }}
         animate={{ x: 0 }}
         exit={{ x: 320 }}
         transition={{ type: 'spring', stiffness: 450, damping: 36 }}
-        className="relative z-10 h-full w-[312px] max-w-[88vw] border-l border-[rgba(255,255,255,0.12)] shadow-2xl"
+        className="relative z-10 h-full w-[320px] max-w-[90vw] border-l border-[var(--border-strong)] shadow-2xl"
       >
         <InspectorBody {...props} />
       </motion.aside>

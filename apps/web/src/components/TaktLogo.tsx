@@ -8,7 +8,7 @@ interface TaktLogoProps {
   className?: string;
 }
 
-export function DefaultTaktMark({ size = 20 }: { size?: number }) {
+export function DefaultTaktMark({ size = 24 }: { size?: number }) {
   return (
     <svg
       width={size}
@@ -18,27 +18,26 @@ export function DefaultTaktMark({ size = 20 }: { size?: number }) {
       className="shrink-0"
       aria-hidden="true"
     >
-      <rect width="64" height="64" rx="14" fill="#141414" />
+      <rect width="64" height="64" rx="16" fill="var(--bg-elevated)" />
       <rect
-        x="2.5"
-        y="2.5"
-        width="59"
-        height="59"
-        rx="11.5"
-        stroke="#FFFFFF"
-        strokeOpacity="0.16"
+        x="2"
+        y="2"
+        width="60"
+        height="60"
+        rx="14"
+        stroke="var(--border-strong)"
         strokeWidth="2.5"
       />
-      <rect x="17" y="24" width="4.5" height="22" rx="2.25" fill="#F4F4F4" fillOpacity="0.45" />
-      <rect x="29.75" y="16" width="4.5" height="32" rx="2.25" fill="#F4F4F4" />
-      <rect x="42.5" y="22" width="4.5" height="24" rx="2.25" fill="#F4F4F4" fillOpacity="0.45" />
-      <circle cx="32" cy="24" r="5.5" fill="#0099FF" />
+      <rect x="17" y="24" width="4.5" height="22" rx="2.25" fill="var(--text-primary)" fillOpacity="0.45" />
+      <rect x="29.75" y="16" width="4.5" height="32" rx="2.25" fill="var(--text-primary)" />
+      <rect x="42.5" y="22" width="4.5" height="24" rx="2.25" fill="var(--text-primary)" fillOpacity="0.45" />
+      <circle cx="32" cy="24" r="5.5" fill="var(--accent-primary)" />
     </svg>
   );
 }
 
 export function TaktLogo({
-  size = 20,
+  size = 24,
   showWordmark = true,
   appName = DEFAULT_APP_NAME,
   faviconUrl = null,
@@ -47,7 +46,7 @@ export function TaktLogo({
   const displayName = appName.trim() || DEFAULT_APP_NAME;
 
   return (
-    <div className={`inline-flex items-center gap-2 select-none min-w-0 ${className}`}>
+    <div className={`inline-flex items-center gap-2.5 select-none min-w-0 ${className}`}>
       {faviconUrl ? (
         <img
           src={faviconUrl}
@@ -55,13 +54,13 @@ export function TaktLogo({
           width={size}
           height={size}
           style={{ width: size, height: size }}
-          className="shrink-0 rounded-[5px] object-cover"
+          className="shrink-0 rounded-[8px] object-cover ring-1 ring-[var(--border-hairline)]"
         />
       ) : (
         <DefaultTaktMark size={size} />
       )}
       {showWordmark && (
-        <span className="truncate font-display text-[16px] font-semibold tracking-[-0.03em] text-[#F4F4F4]">
+        <span className="truncate font-display text-[17px] font-bold tracking-[-0.03em] text-[var(--text-primary)]">
           {displayName}
         </span>
       )}

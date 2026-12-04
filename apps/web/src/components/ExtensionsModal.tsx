@@ -856,7 +856,7 @@ export function ExtensionsModal({
       role="dialog"
       aria-modal="true"
       aria-label="Takt Extensions Studio"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-3 sm:p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-[var(--overlay-backdrop)] p-3 sm:p-4"
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
@@ -866,32 +866,32 @@ export function ExtensionsModal({
         animate={{ opacity: 1, scale: 1, y: 0 }}
         exit={{ opacity: 0, scale: 0.97, y: 8 }}
         transition={{ type: 'spring', stiffness: 450, damping: 36 }}
-        className="flex max-h-[90dvh] w-full max-w-[780px] flex-col overflow-hidden rounded-[10px] border border-[rgba(255,255,255,0.14)] bg-[#121212] shadow-2xl"
+        className="flex max-h-[90dvh] w-full max-w-[780px] flex-col overflow-hidden rounded-[10px] border border-[var(--border-hairline)] bg-[var(--bg-panel)] shadow-2xl"
       >
         {/* Header */}
-        <div className="flex items-center justify-between border-b border-[rgba(255,255,255,0.08)] px-4 py-3.5 sm:px-5">
+        <div className="flex items-center justify-between border-b border-[var(--border-hairline)] px-4 py-3.5 sm:px-5">
           <div className="min-w-0">
             <div className="flex items-center gap-2">
               <Package className="h-4 w-4 text-[#0099FF]" strokeWidth={1.5} />
-              <h2 className="font-display truncate text-[16px] font-semibold text-[#F4F4F4]">
+              <h2 className="font-display truncate text-[16px] font-semibold text-[var(--text-primary)]">
                 Extensions Studio
               </h2>
             </div>
-            <p className="mt-0.5 truncate font-mono-tabular text-[11px] text-[#666666]">
+            <p className="mt-0.5 truncate font-mono-tabular text-[11px] text-[var(--text-muted)]">
               Plugins, MCP servers, and Skills · synced directly with agy CLI &amp; .agents/
             </p>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="rounded p-1 text-[#7A7A7A] transition-colors hover:bg-[#1C1C1C] hover:text-[#F4F4F4]"
+            className="rounded p-1 text-[var(--text-muted)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
           >
             <X className="h-4 w-4" strokeWidth={1.5} />
           </button>
         </div>
 
         {/* Tabs + Target Bot Selector */}
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[rgba(255,255,255,0.08)] bg-[#0E0E0E] px-4 sm:px-5">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-hairline)] bg-[var(--bg-input)] px-4 sm:px-5">
           <div className="flex">
             <button
               type="button"
@@ -902,8 +902,8 @@ export function ExtensionsModal({
               }}
               className={`flex items-center gap-1.5 border-b-2 px-3 py-2.5 font-mono-tabular text-[12px] transition-colors ${
                 tab === 'plugins-mcp'
-                  ? 'border-[#0099FF] text-[#F4F4F4]'
-                  : 'border-transparent text-[#7A7A7A] hover:text-[#CCCCCC]'
+                  ? 'border-[#0099FF] text-[var(--text-primary)]'
+                  : 'border-transparent text-[var(--text-muted)] hover:text-[var(--text-secondary)]'
               }`}
             >
               <Plug className="h-3.5 w-3.5" strokeWidth={1.5} />
@@ -920,8 +920,8 @@ export function ExtensionsModal({
               }}
               className={`flex items-center gap-1.5 border-b-2 px-3 py-2.5 font-mono-tabular text-[12px] transition-colors ${
                 tab === 'skills'
-                  ? 'border-[#0099FF] text-[#F4F4F4]'
-                  : 'border-transparent text-[#7A7A7A] hover:text-[#CCCCCC]'
+                  ? 'border-[#0099FF] text-[var(--text-primary)]'
+                  : 'border-transparent text-[var(--text-muted)] hover:text-[var(--text-secondary)]'
               }`}
             >
               <BookOpen className="h-3.5 w-3.5" strokeWidth={1.5} />
@@ -932,13 +932,13 @@ export function ExtensionsModal({
           {/* Bot scope picker */}
           {bots.length > 0 && (
             <div className="flex items-center gap-2 py-1.5">
-              <span className="font-mono-tabular text-[10.5px] uppercase tracking-[0.06em] text-[#5C5C5C]">
+              <span className="font-mono-tabular text-[10.5px] uppercase tracking-[0.06em] text-[var(--text-muted)]">
                 Bot:
               </span>
               <select
                 value={targetBot?.id ?? ''}
                 onChange={(e) => setTargetBotId(e.target.value)}
-                className="rounded-[5px] border border-[rgba(255,255,255,0.1)] bg-[#161616] px-2 py-1 font-mono-tabular text-[11.5px] text-[#E8E8E8] focus:border-[rgba(255,255,255,0.24)] focus:outline-none"
+                className="rounded-[5px] border border-[var(--border-hairline)] bg-[var(--bg-elevated)] px-2 py-1 font-mono-tabular text-[11.5px] text-[var(--text-primary)] focus:border-[var(--border-strong)] focus:outline-none"
               >
                 {bots.map((b) => (
                   <option key={b.id} value={b.id}>
@@ -951,18 +951,18 @@ export function ExtensionsModal({
         </div>
 
         {/* Search Bar */}
-        <div className="flex items-center gap-2.5 border-b border-[rgba(255,255,255,0.08)] bg-[#101010] px-4 py-2 sm:px-5">
-          <Search className="h-3.5 w-3.5 text-[#5C5C5C]" strokeWidth={1.5} />
+        <div className="flex items-center gap-2.5 border-b border-[var(--border-hairline)] bg-[var(--bg-panel)] px-4 py-2 sm:px-5">
+          <Search className="h-3.5 w-3.5 text-[var(--text-muted)]" strokeWidth={1.5} />
           <input
             type="text"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder={
               tab === 'plugins-mcp'
-                ? 'Search Google Workspace, Notion, Figma, or MCP servers…'
+                ? 'Search Google Workspace, Notion, ClickUp, or MCP servers…'
                 : 'Search skill library (security-audit, repo-audit, docker-triage…)'
             }
-            className="w-full bg-transparent text-[13px] text-[#F4F4F4] placeholder-[#5C5C5C] focus:outline-none"
+            className="w-full bg-transparent text-[13px] text-[var(--text-primary)] placeholder-[var(--text-muted)] focus:outline-none"
           />
         </div>
 
@@ -986,7 +986,7 @@ export function ExtensionsModal({
               {/* 1. Installed Global agy Plugins */}
               <section>
                 <div className="mb-2 flex items-center justify-between">
-                  <span className="font-mono-tabular text-[10.5px] uppercase tracking-[0.08em] text-[#5C5C5C]">
+                  <span className="font-mono-tabular text-[10.5px] uppercase tracking-[0.08em] text-[var(--text-muted)]">
                     Global agy Plugins ({plugins.length}) — shared across all bots
                   </span>
                   {!agyAvailable && (
@@ -997,11 +997,11 @@ export function ExtensionsModal({
                 </div>
 
                 {plugins.length === 0 ? (
-                  <p className="rounded-[6px] border border-[rgba(255,255,255,0.06)] bg-[#0C0C0C] px-3 py-2.5 font-mono-tabular text-[12px] text-[#666666]">
+                  <p className="rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-input)] px-3 py-2.5 font-mono-tabular text-[12px] text-[var(--text-muted)]">
                     No global agy plugins installed yet. Install Google Workspace or partner integrations below.
                   </p>
                 ) : (
-                  <div className="divide-y divide-[rgba(255,255,255,0.06)] rounded-[6px] border border-[rgba(255,255,255,0.08)] bg-[#0D0D0D]">
+                  <div className="divide-y divide-[var(--border-hairline)] rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-input)]">
                     {plugins.map((plugin) => {
                       const conn = plugin.connection;
                       const connStatus = conn?.status ?? 'ready';
@@ -1034,10 +1034,10 @@ export function ExtensionsModal({
                             <div className="min-w-0 flex-1">
                               <div className="flex flex-wrap items-center gap-2">
                                 <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${dotColor}`} />
-                                <span className="font-mono-tabular text-[12.5px] font-medium text-[#F4F4F4]">
+                                <span className="font-mono-tabular text-[12.5px] font-medium text-[var(--text-primary)]">
                                   {plugin.name}
                                 </span>
-                                <span className="font-mono-tabular text-[11px] text-[#7A7A7A]">
+                                <span className="font-mono-tabular text-[11px] text-[var(--text-muted)]">
                                   {plugin.skills.length} skills · {plugin.mcpServers.length} MCP
                                 </span>
 
@@ -1062,7 +1062,7 @@ export function ExtensionsModal({
                                 )}
 
                                 {connStatus === 'cli_auth' && (
-                                  <span className="inline-flex items-center gap-1 rounded border border-[rgba(255,255,255,0.1)] bg-[#161616] px-1.5 py-0.5 font-mono-tabular text-[10px] text-[#9A9A9A]">
+                                  <span className="inline-flex items-center gap-1 rounded border border-[var(--border-hairline)] bg-[var(--bg-elevated)] px-1.5 py-0.5 font-mono-tabular text-[10px] text-[var(--text-secondary)]">
                                     <span>CLI auth</span>
                                   </span>
                                 )}
@@ -1087,7 +1087,7 @@ export function ExtensionsModal({
                                   type="button"
                                   disabled={isBusy}
                                   onClick={() => openConnectionPanel(plugin, false)}
-                                  className="inline-flex items-center gap-1 rounded border border-[rgba(255,255,255,0.12)] bg-[#161616] px-2 py-0.5 font-mono-tabular text-[11px] text-[#CCCCCC] transition-colors hover:border-[rgba(255,255,255,0.24)] hover:text-[#F4F4F4] disabled:opacity-40"
+                                  className="inline-flex items-center gap-1 rounded border border-[var(--border-hairline)] bg-[var(--bg-elevated)] px-2 py-0.5 font-mono-tabular text-[11px] text-[var(--text-secondary)] transition-colors hover:border-[var(--border-strong)] hover:text-[var(--text-primary)] disabled:opacity-40"
                                 >
                                   <KeyRound className="h-3 w-3" strokeWidth={1.5} />
                                   <span>{isExpanded ? 'Close' : 'Account'}</span>
@@ -1098,7 +1098,7 @@ export function ExtensionsModal({
                                 <button
                                   type="button"
                                   onClick={() => openConnectionPanel(plugin, false)}
-                                  className="inline-flex items-center gap-1 rounded border border-[rgba(255,255,255,0.1)] bg-[#151515] px-2 py-0.5 font-mono-tabular text-[11px] text-[#A0A0A0] transition-colors hover:text-[#F4F4F4]"
+                                  className="inline-flex items-center gap-1 rounded border border-[var(--border-hairline)] bg-[var(--bg-elevated)] px-2 py-0.5 font-mono-tabular text-[11px] text-[var(--text-secondary)] transition-colors hover:text-[var(--text-primary)]"
                                 >
                                   <Terminal className="h-3 w-3" strokeWidth={1.5} />
                                   <span>{isExpanded ? 'Close' : 'Setup'}</span>
@@ -1113,7 +1113,7 @@ export function ExtensionsModal({
                                   className={`rounded border px-2 py-0.5 font-mono-tabular text-[11px] transition-colors disabled:opacity-40 ${
                                     plugin.enabled
                                       ? 'border-[rgba(95,167,119,0.35)] bg-[rgba(95,167,119,0.1)] text-[#8AC99E]'
-                                      : 'border-[rgba(255,255,255,0.1)] bg-[#141414] text-[#7A7A7A]'
+                                      : 'border-[var(--border-hairline)] bg-[var(--bg-elevated)] text-[var(--text-muted)]'
                                   }`}
                                 >
                                   {plugin.enabled ? 'Enabled' : 'Disabled'}
@@ -1134,7 +1134,7 @@ export function ExtensionsModal({
                                     ? `Remove custom MCP ${plugin.name}`
                                     : `Uninstall ${plugin.name}`
                                 }
-                                className="rounded p-1 text-[#666666] transition-colors hover:bg-[#1E1E1E] hover:text-[#E68A87] disabled:opacity-40"
+                                className="rounded p-1 text-[var(--text-muted)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[#E68A87] disabled:opacity-40"
                               >
                                 <Trash2 className="h-3.5 w-3.5" strokeWidth={1.5} />
                               </button>
@@ -1143,14 +1143,14 @@ export function ExtensionsModal({
 
                           {/* Expandable Inline Connection Panel */}
                           {isExpanded && conn && (
-                            <div className="border-t border-[rgba(255,255,255,0.06)] bg-[#0A0A0A] px-3.5 py-3">
+                            <div className="border-t border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-3.5 py-3">
                               {connStatus === 'cli_auth' ? (
-                                <div className="space-y-2 text-[12px] text-[#9A9A9A]">
+                                <div className="space-y-2 text-[12px] text-[var(--text-secondary)]">
                                   <p className="leading-[1.5]">
                                     {conn.cliHint ||
                                       'This plugin does not use an MCP server and requires signing in via the interactive CLI.'}
                                   </p>
-                                  <div className="rounded-[5px] border border-[rgba(255,255,255,0.08)] bg-[#121212] px-3 py-2 font-mono-tabular text-[11.5px] text-[#D4D4D4]">
+                                  <div className="rounded-[5px] border border-[var(--border-hairline)] bg-[var(--bg-panel)] px-3 py-2 font-mono-tabular text-[11.5px] text-[var(--text-primary)]">
                                     <div># Docker: docker exec -it takt-workspace agy</div>
                                     <div># Local/VPS: agy</div>
                                     <div className="text-[#8AC99E]">
@@ -1162,25 +1162,25 @@ export function ExtensionsModal({
                                 <div className="space-y-3">
                                   <div className="flex flex-wrap items-center justify-between gap-2">
                                     <div className="space-y-0.5">
-                                      <div className="flex items-center gap-2 font-mono-tabular text-[11.5px] text-[#E8E8E8]">
+                                      <div className="flex items-center gap-2 font-mono-tabular text-[11.5px] text-[var(--text-primary)]">
                                         <span className="text-[#8AC99E]">● Connected</span>
                                         {conn.authMethod === 'oauth' && (
-                                          <span className="text-[#7A7A7A]">
+                                          <span className="text-[var(--text-muted)]">
                                             via OAuth 2.0
                                             {conn.hasRefreshToken ? ' (auto-refresh)' : ''}
                                           </span>
                                         )}
                                         {conn.authMethod === 'stdio_token' && (
-                                          <span className="text-[#7A7A7A]">via API Token</span>
+                                          <span className="text-[var(--text-muted)]">via API Token</span>
                                         )}
                                         {conn.authMethod === 'bearer' && (
-                                          <span className="text-[#7A7A7A]">via Bearer Token</span>
+                                          <span className="text-[var(--text-muted)]">via Bearer Token</span>
                                         )}
                                         {conn.authMethod === 'variables' && (
-                                          <span className="text-[#7A7A7A]">via Credentials</span>
+                                          <span className="text-[var(--text-muted)]">via Credentials</span>
                                         )}
                                       </div>
-                                      <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 font-mono-tabular text-[11px] text-[#7A7A7A]">
+                                      <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 font-mono-tabular text-[11px] text-[var(--text-muted)]">
                                         {conn.accountLabel && <span>{conn.accountLabel}</span>}
                                         {conn.tokenHint && <span>{conn.tokenHint}</span>}
                                         {conn.mcpKey ? (
@@ -1201,7 +1201,7 @@ export function ExtensionsModal({
                                         type="button"
                                         disabled={isBusy}
                                         onClick={() => void handleTestConnection(plugin)}
-                                        className="inline-flex items-center gap-1.5 rounded-[5px] border border-[rgba(255,255,255,0.12)] bg-[#151515] px-2.5 py-1 font-mono-tabular text-[11px] text-[#E0E0E0] transition-colors hover:border-[rgba(255,255,255,0.25)] disabled:opacity-40"
+                                        className="inline-flex items-center gap-1.5 rounded-[5px] border border-[var(--border-hairline)] bg-[var(--bg-elevated)] px-2.5 py-1 font-mono-tabular text-[11px] text-[var(--text-primary)] transition-colors hover:border-[var(--border-strong)] disabled:opacity-40"
                                       >
                                         {busyKey === `test:${plugin.name}` ? (
                                           <Loader2 className="h-3 w-3 animate-spin" />
@@ -1214,7 +1214,7 @@ export function ExtensionsModal({
                                         type="button"
                                         disabled={isBusy}
                                         onClick={() => openConnectionPanel(plugin, true)}
-                                        className="rounded-[5px] border border-[rgba(255,255,255,0.12)] bg-[#151515] px-2.5 py-1 font-mono-tabular text-[11px] text-[#CCCCCC] transition-colors hover:text-white disabled:opacity-40"
+                                        className="rounded-[5px] border border-[var(--border-hairline)] bg-[var(--bg-elevated)] px-2.5 py-1 font-mono-tabular text-[11px] text-[var(--text-secondary)] transition-colors hover:text-white disabled:opacity-40"
                                       >
                                         Reconnect
                                       </button>
@@ -1245,8 +1245,8 @@ export function ExtensionsModal({
                                           }}
                                           className={`rounded-[5px] border px-2.5 py-1 font-mono-tabular text-[11px] transition-colors ${
                                             selectedMethod === method
-                                              ? 'border-[rgba(0,153,255,0.45)] bg-[rgba(0,153,255,0.14)] text-[#F4F4F4]'
-                                              : 'border-[rgba(255,255,255,0.08)] bg-[#141414] text-[#8A8A8A] hover:text-[#CCCCCC]'
+                                              ? 'border-[rgba(0,153,255,0.45)] bg-[rgba(0,153,255,0.14)] text-[var(--text-primary)]'
+                                              : 'border-[var(--border-hairline)] bg-[var(--bg-elevated)] text-[var(--text-secondary)] hover:text-[var(--text-secondary)]'
                                           }`}
                                         >
                                           {getMethodTabLabel(method)}
@@ -1256,7 +1256,7 @@ export function ExtensionsModal({
                                         <button
                                           type="button"
                                           onClick={() => setReconnectMode(false)}
-                                          className="ml-auto font-mono-tabular text-[11px] text-[#7A7A7A] hover:text-[#CCCCCC]"
+                                          className="ml-auto font-mono-tabular text-[11px] text-[var(--text-muted)] hover:text-[var(--text-secondary)]"
                                         >
                                           Cancel
                                         </button>
@@ -1267,9 +1267,9 @@ export function ExtensionsModal({
                                   {/* OAuth 2.0 1-Click Flow */}
                                   {selectedMethod === 'oauth' && (
                                     <div className="space-y-2.5">
-                                      <p className="text-[12px] leading-[1.5] text-[#9A9A9A]">
+                                      <p className="text-[12px] leading-[1.5] text-[var(--text-secondary)]">
                                         Sign in directly via OAuth 2.0 to{' '}
-                                        <span className="font-mono-tabular text-[#D4D4D4]">
+                                        <span className="font-mono-tabular text-[var(--text-primary)]">
                                           {conn.serverUrl || formatPluginDisplayName(plugin.name)}
                                         </span>
                                         . Tokens are automatically synced across all bots and refreshed
@@ -1303,7 +1303,7 @@ export function ExtensionsModal({
                                                   setOauthPending(null);
                                                   setManualCallbackUrl('');
                                                 }}
-                                                className="font-mono-tabular text-[11px] text-[#8A8A8A] hover:text-[#F4F4F4]"
+                                                className="font-mono-tabular text-[11px] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
                                               >
                                                 Cancel
                                               </button>
@@ -1335,7 +1335,7 @@ export function ExtensionsModal({
                                                 value={manualCallbackUrl}
                                                 onChange={(e) => setManualCallbackUrl(e.target.value)}
                                                 placeholder="http://127.0.0.1/oauth2callback?state=...&code=..."
-                                                className="min-w-0 flex-1 rounded-[6px] border border-[rgba(255,255,255,0.14)] bg-[#0E0E0E] px-2.5 py-1.5 font-mono-tabular text-[11.5px] text-[#F4F4F4] placeholder-[#5C5C5C] focus:border-[#0099FF] focus:outline-none"
+                                                className="min-w-0 flex-1 rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-input)] px-2.5 py-1.5 font-mono-tabular text-[11.5px] text-[var(--text-primary)] placeholder-[var(--text-muted)] focus:border-[#0099FF] focus:outline-none"
                                               />
                                               <button
                                                 type="submit"
@@ -1371,7 +1371,7 @@ export function ExtensionsModal({
                                             </span>
                                           </button>
                                           {supportedMethods.includes('stdio_token') && (
-                                            <span className="font-mono-tabular text-[11px] text-[#666666]">
+                                            <span className="font-mono-tabular text-[11px] text-[var(--text-muted)]">
                                               or use the API Token tab for headless setup
                                             </span>
                                           )}
@@ -1391,7 +1391,7 @@ export function ExtensionsModal({
                                       className="space-y-2.5"
                                     >
                                       <div className="flex flex-wrap items-center justify-between gap-2">
-                                        <label className="font-mono-tabular text-[11px] text-[#CCCCCC]">
+                                        <label className="font-mono-tabular text-[11px] text-[var(--text-secondary)]">
                                           {conn.tokenLabel ||
                                             `${formatPluginDisplayName(plugin.name)} API Token`}
                                         </label>
@@ -1414,7 +1414,7 @@ export function ExtensionsModal({
                                           value={customServerUrl}
                                           onChange={(e) => setCustomServerUrl(e.target.value)}
                                           placeholder="https://mcp.example.com/mcp"
-                                          className="w-full rounded-[6px] border border-[rgba(255,255,255,0.1)] bg-[#121212] px-3 py-1.5 font-mono-tabular text-[12px] text-[#F4F4F4] placeholder-[#525252] focus:border-[rgba(255,255,255,0.24)] focus:outline-none"
+                                          className="w-full rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-panel)] px-3 py-1.5 font-mono-tabular text-[12px] text-[var(--text-primary)] placeholder-[var(--text-muted)] focus:border-[var(--border-strong)] focus:outline-none"
                                         />
                                       )}
 
@@ -1427,13 +1427,13 @@ export function ExtensionsModal({
                                             placeholder={
                                               conn.tokenPlaceholder || 'Paste API token / secret…'
                                             }
-                                            className="w-full rounded-[6px] border border-[rgba(255,255,255,0.1)] bg-[#121212] py-1.5 pr-9 pl-3 font-mono-tabular text-[12px] text-[#F4F4F4] placeholder-[#525252] focus:border-[rgba(255,255,255,0.24)] focus:outline-none"
+                                            className="w-full rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-panel)] py-1.5 pr-9 pl-3 font-mono-tabular text-[12px] text-[var(--text-primary)] placeholder-[var(--text-muted)] focus:border-[var(--border-strong)] focus:outline-none"
                                           />
                                           <button
                                             type="button"
                                             onClick={() => setShowToken((s) => !s)}
                                             title={showToken ? 'Hide token' : 'Show token'}
-                                            className="absolute top-1/2 right-2 -translate-y-1/2 rounded p-1 text-[#666666] hover:text-[#CCCCCC]"
+                                            className="absolute top-1/2 right-2 -translate-y-1/2 rounded p-1 text-[var(--text-muted)] hover:text-[var(--text-secondary)]"
                                           >
                                             {showToken ? (
                                               <EyeOff className="h-3.5 w-3.5" />
@@ -1456,7 +1456,7 @@ export function ExtensionsModal({
                                       </div>
 
                                       {conn.tokenHelpHint && (
-                                        <p className="text-[11.5px] leading-[1.45] text-[#7A7A7A]">
+                                        <p className="text-[11.5px] leading-[1.45] text-[var(--text-muted)]">
                                           {conn.tokenHelpHint}
                                         </p>
                                       )}
@@ -1475,7 +1475,7 @@ export function ExtensionsModal({
                                       {conn.variables.map((v) => (
                                         <div key={v.name} className="space-y-1">
                                           <div className="flex items-center justify-between gap-2">
-                                            <label className="font-mono-tabular text-[11px] text-[#CCCCCC]">
+                                            <label className="font-mono-tabular text-[11px] text-[var(--text-secondary)]">
                                               {v.title || v.name}
                                             </label>
                                             {v.link && (
@@ -1500,10 +1500,10 @@ export function ExtensionsModal({
                                               }))
                                             }
                                             placeholder={v.name}
-                                            className="w-full rounded-[6px] border border-[rgba(255,255,255,0.1)] bg-[#121212] px-3 py-1.5 font-mono-tabular text-[12px] text-[#F4F4F4] placeholder-[#525252] focus:border-[rgba(255,255,255,0.24)] focus:outline-none"
+                                            className="w-full rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-panel)] px-3 py-1.5 font-mono-tabular text-[12px] text-[var(--text-primary)] placeholder-[var(--text-muted)] focus:border-[var(--border-strong)] focus:outline-none"
                                           />
                                           {v.description && (
-                                            <p className="text-[11px] text-[#7A7A7A]">
+                                            <p className="text-[11px] text-[var(--text-muted)]">
                                               {v.description}
                                             </p>
                                           )}
@@ -1547,7 +1547,7 @@ export function ExtensionsModal({
                 return (
                   <section key={category}>
                     <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-                      <span className="font-mono-tabular text-[10.5px] uppercase tracking-[0.08em] text-[#5C5C5C]">
+                      <span className="font-mono-tabular text-[10.5px] uppercase tracking-[0.08em] text-[var(--text-muted)]">
                         {category}
                       </span>
 
@@ -1579,7 +1579,7 @@ export function ExtensionsModal({
                               className={`inline-flex items-center gap-1.5 rounded-[5px] border px-2.5 py-1 font-mono-tabular text-[11px] font-medium transition-colors disabled:opacity-40 ${
                                 gwsNeedsAuthPlugins.length > 0
                                   ? 'border-[rgba(0,153,255,0.45)] bg-[#0099FF] text-white hover:bg-[#19A3FF]'
-                                  : 'border-[rgba(255,255,255,0.12)] bg-[#161616] text-[#CCCCCC] hover:border-[rgba(255,255,255,0.24)] hover:text-[#F4F4F4]'
+                                  : 'border-[var(--border-hairline)] bg-[var(--bg-elevated)] text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]'
                               }`}
                             >
                               {isGwsBusy && busyKey !== 'gws-batch' ? (
@@ -1627,7 +1627,7 @@ export function ExtensionsModal({
                                 setOauthPending(null);
                                 setManualCallbackUrl('');
                               }}
-                              className="font-mono-tabular text-[11px] text-[#8A8A8A] hover:text-[#F4F4F4]"
+                              className="font-mono-tabular text-[11px] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
                             >
                               Cancel
                             </button>
@@ -1659,7 +1659,7 @@ export function ExtensionsModal({
                               value={manualCallbackUrl}
                               onChange={(e) => setManualCallbackUrl(e.target.value)}
                               placeholder="http://127.0.0.1/oauth2callback?state=...&code=..."
-                              className="min-w-0 flex-1 rounded-[6px] border border-[rgba(255,255,255,0.14)] bg-[#0E0E0E] px-2.5 py-1.5 font-mono-tabular text-[11.5px] text-[#F4F4F4] placeholder-[#5C5C5C] focus:border-[#0099FF] focus:outline-none"
+                              className="min-w-0 flex-1 rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-input)] px-2.5 py-1.5 font-mono-tabular text-[11.5px] text-[var(--text-primary)] placeholder-[var(--text-muted)] focus:border-[#0099FF] focus:outline-none"
                             />
                             <button
                               type="submit"
@@ -1685,18 +1685,18 @@ export function ExtensionsModal({
                         return (
                           <div
                             key={item.target}
-                            className="flex items-start justify-between gap-3 rounded-[6px] border border-[rgba(255,255,255,0.08)] bg-[#0E0E0E] p-3"
+                            className="flex items-start justify-between gap-3 rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-input)] p-3"
                           >
                             <div className="min-w-0 flex-1">
                               <div className="flex flex-wrap items-center gap-1.5">
-                                <span className="text-[13px] font-medium text-[#F4F4F4]">
+                                <span className="text-[13px] font-medium text-[var(--text-primary)]">
                                   {item.displayName}
                                 </span>
-                                <span className="font-mono-tabular text-[10.5px] text-[#5C5C5C]">
+                                <span className="font-mono-tabular text-[10.5px] text-[var(--text-muted)]">
                                   {item.name}
                                 </span>
                               </div>
-                              <p className="mt-1 text-[12px] leading-[1.45] text-[#8A8A8A]">
+                              <p className="mt-1 text-[12px] leading-[1.45] text-[var(--text-secondary)]">
                                 {item.description}
                               </p>
                             </div>
@@ -1730,7 +1730,7 @@ export function ExtensionsModal({
                                 onClick={() =>
                                   void handleInstallPlugin(item.target, `install:${item.name}`)
                                 }
-                                className="inline-flex shrink-0 items-center gap-1 rounded-[5px] border border-[rgba(255,255,255,0.14)] bg-[#171717] px-2.5 py-1 font-mono-tabular text-[11px] text-[#E8E8E8] transition-colors hover:border-[#0099FF] hover:bg-[#0099FF] hover:text-white disabled:opacity-40"
+                                className="inline-flex shrink-0 items-center gap-1 rounded-[5px] border border-[var(--border-hairline)] bg-[var(--bg-elevated)] px-2.5 py-1 font-mono-tabular text-[11px] text-[var(--text-primary)] transition-colors hover:border-[#0099FF] hover:bg-[#0099FF] hover:text-white disabled:opacity-40"
                               >
                                 {isInstalling ? (
                                   <Loader2 className="h-3 w-3 animate-spin" />
@@ -1749,8 +1749,8 @@ export function ExtensionsModal({
               })}
 
               {/* 3. Custom Plugin Target */}
-              <section className="rounded-[8px] border border-[rgba(255,255,255,0.08)] bg-[#0D0D0D] p-3.5">
-                <div className="mb-2 font-mono-tabular text-[10.5px] uppercase tracking-[0.08em] text-[#7A7A7A]">
+              <section className="rounded-[8px] border border-[var(--border-hairline)] bg-[var(--bg-input)] p-3.5">
+                <div className="mb-2 font-mono-tabular text-[10.5px] uppercase tracking-[0.08em] text-[var(--text-muted)]">
                   Install Custom agy Plugin Target
                 </div>
                 <form
@@ -1768,7 +1768,7 @@ export function ExtensionsModal({
                     value={customPluginTarget}
                     onChange={(e) => setCustomPluginTarget(e.target.value)}
                     placeholder="plugin@antigravity-plugins-official or /path/to/plugin"
-                    className="flex-1 rounded-[6px] border border-[rgba(255,255,255,0.1)] bg-[#0A0A0A] px-3 py-1.5 font-mono-tabular text-[12px] text-[#F4F4F4] placeholder-[#4E4E4E] focus:border-[rgba(255,255,255,0.24)] focus:outline-none"
+                    className="flex-1 rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-3 py-1.5 font-mono-tabular text-[12px] text-[var(--text-primary)] placeholder-[#4E4E4E] focus:border-[var(--border-strong)] focus:outline-none"
                   />
                   <button
                     type="submit"
@@ -1786,15 +1786,15 @@ export function ExtensionsModal({
 
               {/* 4. Per-Bot Custom MCP Servers (.agents/mcp_config.json) */}
               {targetBot && (
-                <section className="space-y-3 border-t border-[rgba(255,255,255,0.08)] pt-4">
+                <section className="space-y-3 border-t border-[var(--border-hairline)] pt-4">
                   <div className="flex items-center justify-between">
-                    <span className="font-mono-tabular text-[10.5px] uppercase tracking-[0.08em] text-[#5C5C5C]">
+                    <span className="font-mono-tabular text-[10.5px] uppercase tracking-[0.08em] text-[var(--text-muted)]">
                       Workspace MCP Servers for {targetBot.handle} (.agents/mcp_config.json)
                     </span>
                   </div>
 
                   {workspace && workspace.mcpServers.length > 0 && (
-                    <div className="divide-y divide-[rgba(255,255,255,0.06)] rounded-[6px] border border-[rgba(255,255,255,0.08)] bg-[#0D0D0D]">
+                    <div className="divide-y divide-[var(--border-hairline)] rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-input)]">
                       {workspace.mcpServers.map((srv) => (
                         <div
                           key={srv.name}
@@ -1811,14 +1811,14 @@ export function ExtensionsModal({
                                   srv.disabled ? 'bg-[#525252]' : 'bg-[#5FA777]'
                                 }`}
                               />
-                              <span className="font-mono-tabular text-[12.5px] font-medium text-[#F4F4F4]">
+                              <span className="font-mono-tabular text-[12.5px] font-medium text-[var(--text-primary)]">
                                 {srv.name}
                               </span>
-                              <span className="rounded border border-[rgba(255,255,255,0.08)] bg-[#161616] px-1.5 py-0.2 font-mono-tabular text-[10px] text-[#7A7A7A]">
+                              <span className="rounded border border-[var(--border-hairline)] bg-[var(--bg-elevated)] px-1.5 py-0.2 font-mono-tabular text-[10px] text-[var(--text-muted)]">
                                 {srv.transport}
                               </span>
                             </div>
-                            <p className="mt-0.5 truncate font-mono-tabular text-[11px] text-[#7A7A7A]">
+                            <p className="mt-0.5 truncate font-mono-tabular text-[11px] text-[var(--text-muted)]">
                               {srv.transport === 'http'
                                 ? srv.url
                                 : `${srv.command ?? ''} ${(srv.args ?? []).join(' ')}`.trim()}
@@ -1832,7 +1832,7 @@ export function ExtensionsModal({
                               onClick={() => void handleToggleMcp(srv)}
                               className={`rounded border px-2 py-0.5 font-mono-tabular text-[10.5px] transition-colors ${
                                 srv.disabled
-                                  ? 'border-[rgba(255,255,255,0.08)] bg-[#141414] text-[#666666]'
+                                  ? 'border-[var(--border-hairline)] bg-[var(--bg-elevated)] text-[var(--text-muted)]'
                                   : 'border-[rgba(95,167,119,0.35)] bg-[rgba(95,167,119,0.1)] text-[#7CC092]'
                               }`}
                             >
@@ -1843,7 +1843,7 @@ export function ExtensionsModal({
                               disabled={busyKey !== null}
                               onClick={() => void handleDeleteMcp(srv.name)}
                               title="Remove MCP server"
-                              className="rounded p-1 text-[#666666] transition-colors hover:bg-[#1E1E1E] hover:text-[#E68A87]"
+                              className="rounded p-1 text-[var(--text-muted)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[#E68A87]"
                             >
                               <Trash2 className="h-3.5 w-3.5" strokeWidth={1.5} />
                             </button>
@@ -1859,7 +1859,7 @@ export function ExtensionsModal({
                         key={tpl.name}
                         type="button"
                         onClick={() => loadMcpIntoForm(tpl)}
-                        className="inline-flex items-center gap-1 rounded-[5px] border border-[rgba(255,255,255,0.1)] bg-[#161616] px-2.5 py-1 font-mono-tabular text-[11.5px] text-[#CCCCCC] transition-colors hover:border-[rgba(255,255,255,0.22)] hover:text-[#F4F4F4]"
+                        className="inline-flex items-center gap-1 rounded-[5px] border border-[var(--border-hairline)] bg-[var(--bg-elevated)] px-2.5 py-1 font-mono-tabular text-[11.5px] text-[var(--text-secondary)] transition-colors hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]"
                       >
                         <Plus className="h-3 w-3" strokeWidth={1.5} />
                         <span>{tpl.name}</span>
@@ -1869,15 +1869,15 @@ export function ExtensionsModal({
 
                   <form
                     onSubmit={handleSaveMcp}
-                    className="space-y-3 rounded-[8px] border border-[rgba(255,255,255,0.08)] bg-[#0E0E0E] p-3.5"
+                    className="space-y-3 rounded-[8px] border border-[var(--border-hairline)] bg-[var(--bg-input)] p-3.5"
                   >
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="font-mono-tabular text-[11px] uppercase tracking-[0.06em] text-[#8A8A8A]">
+                      <span className="font-mono-tabular text-[11px] uppercase tracking-[0.06em] text-[var(--text-secondary)]">
                         {mcpTransport === 'http' && mcpAuthMode === 'oauth'
                           ? 'Connect Custom Remote MCP (All Bots)'
                           : `Add Custom MCP to ${targetBot.handle}`}
                       </span>
-                      <div className="flex items-center gap-1 rounded-[6px] border border-[rgba(255,255,255,0.08)] bg-[#0A0A0A] p-0.5">
+                      <div className="flex items-center gap-1 rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-canvas)] p-0.5">
                         {(
                           [
                             { id: 'http', label: 'HTTP (Remote)' },
@@ -1890,8 +1890,8 @@ export function ExtensionsModal({
                             onClick={() => setMcpTransport(t.id)}
                             className={`rounded-[4px] px-2 py-0.5 font-mono-tabular text-[11px] transition-colors ${
                               mcpTransport === t.id
-                                ? 'bg-[#222222] text-[#F4F4F4]'
-                                : 'text-[#666666] hover:text-[#BDBDBD]'
+                                ? 'bg-[var(--bg-active)] text-[var(--text-primary)]'
+                                : 'text-[var(--text-muted)] hover:text-[var(--text-secondary)]'
                             }`}
                           >
                             {t.label}
@@ -1902,7 +1902,7 @@ export function ExtensionsModal({
 
                     <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
                       <div className="space-y-1">
-                        <label className="font-mono-tabular text-[10.5px] text-[#7A7A7A]">
+                        <label className="font-mono-tabular text-[10.5px] text-[var(--text-muted)]">
                           Server Name
                         </label>
                         <input
@@ -1910,13 +1910,13 @@ export function ExtensionsModal({
                           value={mcpName}
                           onChange={(e) => setMcpName(e.target.value)}
                           placeholder={mcpTransport === 'http' ? 'e.g. supabase, linear' : 'e.g. github'}
-                          className="w-full rounded-[6px] border border-[rgba(255,255,255,0.1)] bg-[#0A0A0A] px-3 py-1.5 font-mono-tabular text-[12px] text-[#F4F4F4] placeholder-[#4E4E4E] focus:border-[rgba(255,255,255,0.24)] focus:outline-none"
+                          className="w-full rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-3 py-1.5 font-mono-tabular text-[12px] text-[var(--text-primary)] placeholder-[#4E4E4E] focus:border-[var(--border-strong)] focus:outline-none"
                         />
                       </div>
 
                       {mcpTransport === 'stdio' ? (
                         <div className="space-y-1">
-                          <label className="font-mono-tabular text-[10.5px] text-[#7A7A7A]">
+                          <label className="font-mono-tabular text-[10.5px] text-[var(--text-muted)]">
                             Command
                           </label>
                           <input
@@ -1924,12 +1924,12 @@ export function ExtensionsModal({
                             value={mcpCommand}
                             onChange={(e) => setMcpCommand(e.target.value)}
                             placeholder="npx, uvx, node"
-                            className="w-full rounded-[6px] border border-[rgba(255,255,255,0.1)] bg-[#0A0A0A] px-3 py-1.5 font-mono-tabular text-[12px] text-[#F4F4F4] placeholder-[#4E4E4E] focus:border-[rgba(255,255,255,0.24)] focus:outline-none"
+                            className="w-full rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-3 py-1.5 font-mono-tabular text-[12px] text-[var(--text-primary)] placeholder-[#4E4E4E] focus:border-[var(--border-strong)] focus:outline-none"
                           />
                         </div>
                       ) : (
                         <div className="space-y-1">
-                          <label className="font-mono-tabular text-[10.5px] text-[#7A7A7A]">
+                          <label className="font-mono-tabular text-[10.5px] text-[var(--text-muted)]">
                             MCP Server URL
                           </label>
                           <input
@@ -1937,7 +1937,7 @@ export function ExtensionsModal({
                             value={mcpUrl}
                             onChange={(e) => setMcpUrl(e.target.value)}
                             placeholder="https://mcp.supabase.com/mcp"
-                            className="w-full rounded-[6px] border border-[rgba(255,255,255,0.1)] bg-[#0A0A0A] px-3 py-1.5 font-mono-tabular text-[12px] text-[#F4F4F4] placeholder-[#4E4E4E] focus:border-[rgba(255,255,255,0.24)] focus:outline-none"
+                            className="w-full rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-3 py-1.5 font-mono-tabular text-[12px] text-[var(--text-primary)] placeholder-[#4E4E4E] focus:border-[var(--border-strong)] focus:outline-none"
                           />
                         </div>
                       )}
@@ -1946,7 +1946,7 @@ export function ExtensionsModal({
                     {mcpTransport === 'http' ? (
                       <div className="space-y-2.5">
                         <div className="flex flex-wrap items-center gap-1.5">
-                          <span className="font-mono-tabular text-[10.5px] text-[#7A7A7A]">
+                          <span className="font-mono-tabular text-[10.5px] text-[var(--text-muted)]">
                             Auth:
                           </span>
                           {(
@@ -1963,7 +1963,7 @@ export function ExtensionsModal({
                               className={`rounded-[5px] border px-2.5 py-1 font-mono-tabular text-[11px] transition-colors ${
                                 mcpAuthMode === mode.id
                                   ? 'border-[rgba(0,153,255,0.45)] bg-[rgba(0,153,255,0.14)] text-[#8AD0FF]'
-                                  : 'border-[rgba(255,255,255,0.08)] bg-[#141414] text-[#8A8A8A] hover:text-[#E8E8E8]'
+                                  : 'border-[var(--border-hairline)] bg-[var(--bg-elevated)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                               }`}
                             >
                               {mode.label}
@@ -1973,9 +1973,9 @@ export function ExtensionsModal({
 
                         {mcpAuthMode === 'oauth' && (
                           <div className="space-y-2">
-                            <p className="text-[11.5px] leading-[1.45] text-[#8A8A8A]">
+                            <p className="text-[11.5px] leading-[1.45] text-[var(--text-secondary)]">
                               Automatically uses OAuth 2.0 + PKCE + Dynamic Client Registration (ideal for{' '}
-                              <span className="text-[#CCCCCC]">Supabase, Linear, Vercel, Sentry, Notion, Figma</span>
+                              <span className="text-[var(--text-secondary)]">Supabase, Linear, Vercel, Sentry, Notion</span>
                               ). Tokens are synced to all bots with auto-refresh.
                             </p>
 
@@ -2008,7 +2008,7 @@ export function ExtensionsModal({
                                           setOauthPending(null);
                                           setManualCallbackUrl('');
                                         }}
-                                        className="font-mono-tabular text-[11px] text-[#8A8A8A] hover:text-[#F4F4F4]"
+                                        className="font-mono-tabular text-[11px] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
                                       >
                                         Cancel
                                       </button>
@@ -2020,7 +2020,7 @@ export function ExtensionsModal({
                                       value={manualCallbackUrl}
                                       onChange={(e) => setManualCallbackUrl(e.target.value)}
                                       placeholder="If manual completion is needed, paste the redirect URL here…"
-                                      className="min-w-0 flex-1 rounded-[6px] border border-[rgba(255,255,255,0.14)] bg-[#0E0E0E] px-2.5 py-1.5 font-mono-tabular text-[11.5px] text-[#F4F4F4] placeholder-[#5C5C5C] focus:border-[#0099FF] focus:outline-none"
+                                      className="min-w-0 flex-1 rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-input)] px-2.5 py-1.5 font-mono-tabular text-[11.5px] text-[var(--text-primary)] placeholder-[var(--text-muted)] focus:border-[#0099FF] focus:outline-none"
                                     />
                                     <button
                                       type="button"
@@ -2053,13 +2053,13 @@ export function ExtensionsModal({
                               value={mcpBearerToken}
                               onChange={(e) => setMcpBearerToken(e.target.value)}
                               placeholder="Paste Bearer / Personal Access Token (automatically added to the Authorization header)"
-                              className="w-full rounded-[6px] border border-[rgba(255,255,255,0.1)] bg-[#0A0A0A] py-1.5 pr-9 pl-3 font-mono-tabular text-[12px] text-[#F4F4F4] placeholder-[#4E4E4E] focus:border-[rgba(255,255,255,0.24)] focus:outline-none"
+                              className="w-full rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-canvas)] py-1.5 pr-9 pl-3 font-mono-tabular text-[12px] text-[var(--text-primary)] placeholder-[#4E4E4E] focus:border-[var(--border-strong)] focus:outline-none"
                             />
                             <button
                               type="button"
                               onClick={() => setShowMcpToken((s) => !s)}
                               title={showMcpToken ? 'Hide token' : 'Show token'}
-                              className="absolute top-1/2 right-2 -translate-y-1/2 rounded p-1 text-[#666666] hover:text-[#CCCCCC]"
+                              className="absolute top-1/2 right-2 -translate-y-1/2 rounded p-1 text-[var(--text-muted)] hover:text-[var(--text-secondary)]"
                             >
                               {showMcpToken ? (
                                 <EyeOff className="h-3.5 w-3.5" />
@@ -2076,7 +2076,7 @@ export function ExtensionsModal({
                             value={mcpHeadersText}
                             onChange={(e) => setMcpHeadersText(e.target.value)}
                             placeholder="Optional HTTP headers (e.g. x-api-key: YOUR_KEY per line; leave empty if no auth)"
-                            className="w-full resize-none rounded-[6px] border border-[rgba(255,255,255,0.1)] bg-[#0A0A0A] px-3 py-1.5 font-mono-tabular text-[12px] text-[#F4F4F4] placeholder-[#4E4E4E] focus:border-[rgba(255,255,255,0.24)] focus:outline-none"
+                            className="w-full resize-none rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-3 py-1.5 font-mono-tabular text-[12px] text-[var(--text-primary)] placeholder-[#4E4E4E] focus:border-[var(--border-strong)] focus:outline-none"
                           />
                         )}
                       </div>
@@ -2087,14 +2087,14 @@ export function ExtensionsModal({
                           value={mcpArgsText}
                           onChange={(e) => setMcpArgsText(e.target.value)}
                           placeholder="Args (e.g. -y @modelcontextprotocol/server-github)"
-                          className="w-full rounded-[6px] border border-[rgba(255,255,255,0.1)] bg-[#0A0A0A] px-3 py-1.5 font-mono-tabular text-[12px] text-[#F4F4F4] placeholder-[#4E4E4E] focus:border-[rgba(255,255,255,0.24)] focus:outline-none"
+                          className="w-full rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-3 py-1.5 font-mono-tabular text-[12px] text-[var(--text-primary)] placeholder-[#4E4E4E] focus:border-[var(--border-strong)] focus:outline-none"
                         />
                         <textarea
                           rows={2}
                           value={mcpEnvText}
                           onChange={(e) => setMcpEnvText(e.target.value)}
                           placeholder="Optional env vars (KEY=VALUE per line)"
-                          className="w-full resize-none rounded-[6px] border border-[rgba(255,255,255,0.1)] bg-[#0A0A0A] px-3 py-1.5 font-mono-tabular text-[12px] text-[#F4F4F4] placeholder-[#4E4E4E] focus:border-[rgba(255,255,255,0.24)] focus:outline-none"
+                          className="w-full resize-none rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-3 py-1.5 font-mono-tabular text-[12px] text-[var(--text-primary)] placeholder-[#4E4E4E] focus:border-[var(--border-strong)] focus:outline-none"
                         />
                       </>
                     )}
@@ -2133,20 +2133,20 @@ export function ExtensionsModal({
                 {/* Installed Skills on Target Bot */}
                 <section>
                   <div className="mb-2 flex items-center justify-between">
-                    <span className="font-mono-tabular text-[10.5px] uppercase tracking-[0.08em] text-[#5C5C5C]">
+                    <span className="font-mono-tabular text-[10.5px] uppercase tracking-[0.08em] text-[var(--text-muted)]">
                       Installed on {targetBot.handle} (.agents/skills/)
                     </span>
-                    <span className="font-mono-tabular text-[10.5px] text-[#525252]">
+                    <span className="font-mono-tabular text-[10.5px] text-[var(--text-muted)]">
                       Tip: You can also ask @chief to install skills
                     </span>
                   </div>
 
                   {!workspace || workspace.skills.length === 0 ? (
-                    <p className="rounded-[6px] border border-[rgba(255,255,255,0.06)] bg-[#0C0C0C] px-3 py-2.5 font-mono-tabular text-[12px] text-[#666666]">
+                    <p className="rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-input)] px-3 py-2.5 font-mono-tabular text-[12px] text-[var(--text-muted)]">
                       No local skills on {targetBot.handle} yet. Install one from the library or URL below.
                     </p>
                   ) : (
-                    <div className="divide-y divide-[rgba(255,255,255,0.06)] rounded-[6px] border border-[rgba(255,255,255,0.08)] bg-[#0D0D0D]">
+                    <div className="divide-y divide-[var(--border-hairline)] rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-input)]">
                       {workspace.skills.map((skill) => (
                         <div
                           key={skill.slug}
@@ -2162,11 +2162,11 @@ export function ExtensionsModal({
                             }}
                             className="min-w-0 flex-1 text-left transition-opacity hover:opacity-80"
                           >
-                            <div className="font-mono-tabular text-[12.5px] font-medium text-[#F4F4F4]">
+                            <div className="font-mono-tabular text-[12.5px] font-medium text-[var(--text-primary)]">
                               {skill.name}
                             </div>
                             {skill.description && (
-                              <p className="mt-0.5 truncate text-[12px] text-[#8A8A8A]">
+                              <p className="mt-0.5 truncate text-[12px] text-[var(--text-secondary)]">
                                 {skill.description}
                               </p>
                             )}
@@ -2176,7 +2176,7 @@ export function ExtensionsModal({
                             disabled={busyKey !== null}
                             onClick={() => void handleDeleteSkill(skill.slug)}
                             title="Delete skill"
-                            className="shrink-0 rounded p-1 text-[#666666] transition-colors hover:bg-[#1E1E1E] hover:text-[#E68A87]"
+                            className="shrink-0 rounded p-1 text-[var(--text-muted)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[#E68A87]"
                           >
                             <Trash2 className="h-3.5 w-3.5" strokeWidth={1.5} />
                           </button>
@@ -2188,7 +2188,7 @@ export function ExtensionsModal({
 
                 {/* 1-Click Curated Skill Library */}
                 <section>
-                  <div className="mb-2 font-mono-tabular text-[10.5px] uppercase tracking-[0.08em] text-[#5C5C5C]">
+                  <div className="mb-2 font-mono-tabular text-[10.5px] uppercase tracking-[0.08em] text-[var(--text-muted)]">
                     Skill Library (1-Click Install to {targetBot.handle})
                   </div>
                   <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
@@ -2198,13 +2198,13 @@ export function ExtensionsModal({
                       return (
                         <div
                           key={tpl.slug}
-                          className="flex items-start justify-between gap-3 rounded-[6px] border border-[rgba(255,255,255,0.08)] bg-[#0E0E0E] p-3"
+                          className="flex items-start justify-between gap-3 rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-input)] p-3"
                         >
                           <div className="min-w-0 flex-1">
-                            <div className="font-mono-tabular text-[12.5px] font-medium text-[#F4F4F4]">
+                            <div className="font-mono-tabular text-[12.5px] font-medium text-[var(--text-primary)]">
                               {tpl.name}
                             </div>
-                            <p className="mt-1 text-[12px] leading-[1.45] text-[#8A8A8A]">
+                            <p className="mt-1 text-[12px] leading-[1.45] text-[var(--text-secondary)]">
                               {tpl.description}
                             </p>
                           </div>
@@ -2219,7 +2219,7 @@ export function ExtensionsModal({
                               type="button"
                               disabled={busyKey !== null}
                               onClick={() => void handleQuickInstallSkill(tpl)}
-                              className="inline-flex shrink-0 items-center gap-1 rounded-[5px] border border-[rgba(255,255,255,0.14)] bg-[#171717] px-2.5 py-1 font-mono-tabular text-[11px] text-[#E8E8E8] transition-colors hover:border-[#0099FF] hover:bg-[#0099FF] hover:text-white disabled:opacity-40"
+                              className="inline-flex shrink-0 items-center gap-1 rounded-[5px] border border-[var(--border-hairline)] bg-[var(--bg-elevated)] px-2.5 py-1 font-mono-tabular text-[11px] text-[var(--text-primary)] transition-colors hover:border-[#0099FF] hover:bg-[#0099FF] hover:text-white disabled:opacity-40"
                             >
                               {isInstalling ? (
                                 <Loader2 className="h-3 w-3 animate-spin" />
@@ -2236,8 +2236,8 @@ export function ExtensionsModal({
                 </section>
 
                 {/* Install Skill from URL / GitHub */}
-                <section className="rounded-[8px] border border-[rgba(255,255,255,0.08)] bg-[#0D0D0D] p-3.5">
-                  <div className="mb-2 flex items-center gap-1.5 font-mono-tabular text-[10.5px] uppercase tracking-[0.08em] text-[#7A7A7A]">
+                <section className="rounded-[8px] border border-[var(--border-hairline)] bg-[var(--bg-input)] p-3.5">
+                  <div className="mb-2 flex items-center gap-1.5 font-mono-tabular text-[10.5px] uppercase tracking-[0.08em] text-[var(--text-muted)]">
                     <Globe className="h-3 w-3" strokeWidth={1.5} />
                     <span>Import SKILL.md from URL or GitHub</span>
                   </div>
@@ -2247,7 +2247,7 @@ export function ExtensionsModal({
                       value={skillUrl}
                       onChange={(e) => setSkillUrl(e.target.value)}
                       placeholder="https://github.com/org/repo/blob/main/skills/my-skill/SKILL.md"
-                      className="flex-1 rounded-[6px] border border-[rgba(255,255,255,0.1)] bg-[#0A0A0A] px-3 py-1.5 font-mono-tabular text-[12px] text-[#F4F4F4] placeholder-[#4E4E4E] focus:border-[rgba(255,255,255,0.24)] focus:outline-none"
+                      className="flex-1 rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-3 py-1.5 font-mono-tabular text-[12px] text-[var(--text-primary)] placeholder-[#4E4E4E] focus:border-[var(--border-strong)] focus:outline-none"
                     />
                     <button
                       type="submit"
@@ -2265,10 +2265,10 @@ export function ExtensionsModal({
                 {/* Author Custom SKILL.md */}
                 <form
                   onSubmit={handleSaveCustomSkill}
-                  className="space-y-3 rounded-[8px] border border-[rgba(255,255,255,0.08)] bg-[#0E0E0E] p-3.5"
+                  className="space-y-3 rounded-[8px] border border-[var(--border-hairline)] bg-[var(--bg-input)] p-3.5"
                 >
                   <div className="flex items-center justify-between">
-                    <span className="font-mono-tabular text-[11px] uppercase tracking-[0.06em] text-[#8A8A8A]">
+                    <span className="font-mono-tabular text-[11px] uppercase tracking-[0.06em] text-[var(--text-secondary)]">
                       {skillSlug ? `Edit Skill: ${skillSlug}` : `Author Custom Skill for ${targetBot.handle}`}
                     </span>
                     {skillSlug && (
@@ -2280,7 +2280,7 @@ export function ExtensionsModal({
                           setSkillDesc('');
                           setSkillContent('');
                         }}
-                        className="font-mono-tabular text-[11px] text-[#666666] hover:text-[#CCCCCC]"
+                        className="font-mono-tabular text-[11px] text-[var(--text-muted)] hover:text-[var(--text-secondary)]"
                       >
                         Clear
                       </button>
@@ -2293,14 +2293,14 @@ export function ExtensionsModal({
                       value={skillName}
                       onChange={(e) => setSkillName(e.target.value)}
                       placeholder="Skill slug (e.g. sql-optimizer)"
-                      className="w-full rounded-[6px] border border-[rgba(255,255,255,0.1)] bg-[#0A0A0A] px-3 py-1.5 font-mono-tabular text-[12px] text-[#F4F4F4] placeholder-[#4E4E4E] focus:border-[rgba(255,255,255,0.24)] focus:outline-none"
+                      className="w-full rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-3 py-1.5 font-mono-tabular text-[12px] text-[var(--text-primary)] placeholder-[#4E4E4E] focus:border-[var(--border-strong)] focus:outline-none"
                     />
                     <input
                       type="text"
                       value={skillDesc}
                       onChange={(e) => setSkillDesc(e.target.value)}
                       placeholder="Description (when should agy activate this?)"
-                      className="w-full rounded-[6px] border border-[rgba(255,255,255,0.1)] bg-[#0A0A0A] px-3 py-1.5 text-[12px] text-[#F4F4F4] placeholder-[#4E4E4E] focus:border-[rgba(255,255,255,0.24)] focus:outline-none"
+                      className="w-full rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-3 py-1.5 text-[12px] text-[var(--text-primary)] placeholder-[#4E4E4E] focus:border-[var(--border-strong)] focus:outline-none"
                     />
                   </div>
 
@@ -2309,7 +2309,7 @@ export function ExtensionsModal({
                     value={skillContent}
                     onChange={(e) => setSkillContent(e.target.value)}
                     placeholder="# Skill Instructions (Markdown)&#10;Write step-by-step protocols for this bot…"
-                    className="w-full resize-none rounded-[6px] border border-[rgba(255,255,255,0.1)] bg-[#0A0A0A] px-3 py-2 font-mono-tabular text-[12px] leading-[1.55] text-[#F4F4F4] placeholder-[#4E4E4E] focus:border-[rgba(255,255,255,0.24)] focus:outline-none"
+                    className="w-full resize-none rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-3 py-2 font-mono-tabular text-[12px] leading-[1.55] text-[var(--text-primary)] placeholder-[#4E4E4E] focus:border-[var(--border-strong)] focus:outline-none"
                   />
 
                   <div className="flex justify-end">

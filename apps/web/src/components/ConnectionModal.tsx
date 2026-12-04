@@ -128,7 +128,7 @@ export function ConnectionModal({ onClose, onSaved }: ConnectionModalProps) {
       role="dialog"
       aria-modal="true"
       aria-label="agy CLI Connection Settings"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-3 sm:p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-[var(--overlay-backdrop)] p-3 sm:p-4"
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
@@ -138,18 +138,18 @@ export function ConnectionModal({ onClose, onSaved }: ConnectionModalProps) {
         animate={{ opacity: 1, scale: 1, y: 0 }}
         exit={{ opacity: 0, scale: 0.97, y: 8 }}
         transition={{ type: 'spring', stiffness: 450, damping: 36 }}
-        className="flex max-h-[92dvh] w-full max-w-[620px] flex-col overflow-hidden rounded-[12px] border border-[rgba(255,255,255,0.14)] bg-[#121212] shadow-2xl"
+        className="flex max-h-[92dvh] w-full max-w-[620px] flex-col overflow-hidden rounded-[12px] border border-[var(--border-hairline)] bg-[var(--bg-panel)] shadow-2xl"
       >
         {/* Header */}
-        <div className="flex items-center justify-between border-b border-[rgba(255,255,255,0.08)] px-4 py-3.5 sm:px-5">
+        <div className="flex items-center justify-between border-b border-[var(--border-hairline)] px-4 py-3.5 sm:px-5">
           <div className="min-w-0">
             <div className="flex items-center gap-2">
               <PlugZap className="h-4 w-4 text-[#4285F4]" strokeWidth={1.6} />
-              <h2 className="font-display truncate text-[16px] font-semibold text-[#F4F4F4]">
+              <h2 className="font-display truncate text-[16px] font-semibold text-[var(--text-primary)]">
                 agy CLI Connection
               </h2>
             </div>
-            <p className="mt-0.5 truncate font-mono-tabular text-[11px] text-[#666666]">
+            <p className="mt-0.5 truncate font-mono-tabular text-[11px] text-[var(--text-muted)]">
               Choose whether agy CLI runs on this machine or on a remote server (SSH)
             </p>
           </div>
@@ -157,7 +157,7 @@ export function ConnectionModal({ onClose, onSaved }: ConnectionModalProps) {
             type="button"
             onClick={onClose}
             aria-label="Close"
-            className="rounded p-1 text-[#7A7A7A] transition-colors hover:bg-[#1C1C1C] hover:text-[#F4F4F4]"
+            className="rounded p-1 text-[var(--text-muted)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
           >
             <X className="h-4 w-4" strokeWidth={1.5} />
           </button>
@@ -207,7 +207,7 @@ export function ConnectionModal({ onClose, onSaved }: ConnectionModalProps) {
 
             {/* Transport Selector Cards */}
             <div>
-              <label className="mb-2 block font-mono-tabular text-[11px] uppercase tracking-[0.06em] text-[#7A7A7A]">
+              <label className="mb-2 block font-mono-tabular text-[11px] uppercase tracking-[0.06em] text-[var(--text-muted)]">
                 agy CLI Execution Location
               </label>
               <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
@@ -218,24 +218,24 @@ export function ConnectionModal({ onClose, onSaved }: ConnectionModalProps) {
                   className={`flex items-start gap-3 rounded-[10px] border p-3 text-left transition-all ${
                     settings.transport === 'local'
                       ? 'border-[rgba(66,133,244,0.65)] bg-[rgba(66,133,244,0.1)]'
-                      : 'border-[rgba(255,255,255,0.08)] bg-[#161616] hover:border-[rgba(255,255,255,0.18)]'
+                      : 'border-[var(--border-hairline)] bg-[var(--bg-elevated)] hover:border-[var(--border-strong)]'
                   }`}
                 >
                   <div
                     className={`mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-[8px] ${
                       settings.transport === 'local'
                         ? 'bg-[#4285F4]/20 text-[#7CC8FF]'
-                        : 'bg-[#202020] text-[#8E8E8E]'
+                        : 'bg-[var(--bg-active)] text-[var(--text-secondary)]'
                     }`}
                   >
                     <Laptop className="h-4 w-4" strokeWidth={1.6} />
                   </div>
                   <div className="min-w-0">
-                    <div className="text-[13px] font-semibold text-[#F4F4F4]">
+                    <div className="text-[13px] font-semibold text-[var(--text-primary)]">
                       This Machine (Local)
                     </div>
-                    <p className="mt-0.5 text-[11.5px] leading-[1.4] text-[#8A8A8A]">
-                      Run the <code className="text-[#CCCCCC]">agy</code> binary directly on this
+                    <p className="mt-0.5 text-[11.5px] leading-[1.4] text-[var(--text-secondary)]">
+                      Run the <code className="text-[var(--text-secondary)]">agy</code> binary directly on this
                       machine (or fall back to the simulator).
                     </p>
                   </div>
@@ -248,24 +248,24 @@ export function ConnectionModal({ onClose, onSaved }: ConnectionModalProps) {
                   className={`flex items-start gap-3 rounded-[10px] border p-3 text-left transition-all ${
                     settings.transport === 'ssh'
                       ? 'border-[rgba(66,133,244,0.65)] bg-[rgba(66,133,244,0.1)]'
-                      : 'border-[rgba(255,255,255,0.08)] bg-[#161616] hover:border-[rgba(255,255,255,0.18)]'
+                      : 'border-[var(--border-hairline)] bg-[var(--bg-elevated)] hover:border-[var(--border-strong)]'
                   }`}
                 >
                   <div
                     className={`mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-[8px] ${
                       settings.transport === 'ssh'
                         ? 'bg-[#4285F4]/20 text-[#7CC8FF]'
-                        : 'bg-[#202020] text-[#8E8E8E]'
+                        : 'bg-[var(--bg-active)] text-[var(--text-secondary)]'
                     }`}
                   >
                     <Server className="h-4 w-4" strokeWidth={1.6} />
                   </div>
                   <div className="min-w-0">
-                    <div className="text-[13px] font-semibold text-[#F4F4F4]">
+                    <div className="text-[13px] font-semibold text-[var(--text-primary)]">
                       Remote Server (SSH)
                     </div>
-                    <p className="mt-0.5 text-[11.5px] leading-[1.4] text-[#8A8A8A]">
-                      Connect to an <code className="text-[#CCCCCC]">agy</code> CLI already active
+                    <p className="mt-0.5 text-[11.5px] leading-[1.4] text-[var(--text-secondary)]">
+                      Connect to an <code className="text-[var(--text-secondary)]">agy</code> CLI already active
                       &amp; signed in on a remote VPS/server via SSH.
                     </p>
                   </div>
@@ -275,7 +275,7 @@ export function ConnectionModal({ onClose, onSaved }: ConnectionModalProps) {
 
             {/* Execution Mode */}
             <div>
-              <label className="mb-1.5 block font-mono-tabular text-[11px] uppercase tracking-[0.06em] text-[#7A7A7A]">
+              <label className="mb-1.5 block font-mono-tabular text-[11px] uppercase tracking-[0.06em] text-[var(--text-muted)]">
                 Execution Mode
               </label>
               <div className="grid grid-cols-3 gap-2">
@@ -292,12 +292,12 @@ export function ConnectionModal({ onClose, onSaved }: ConnectionModalProps) {
                     onClick={() => setSettings((prev) => ({ ...prev, requestedMode: opt.id }))}
                     className={`rounded-[8px] border px-2.5 py-2 text-left transition-colors ${
                       settings.requestedMode === opt.id
-                        ? 'border-[rgba(66,133,244,0.55)] bg-[rgba(66,133,244,0.12)] text-[#F4F4F4]'
-                        : 'border-[rgba(255,255,255,0.08)] bg-[#0E0E0E] text-[#A0A0A0] hover:border-[rgba(255,255,255,0.18)]'
+                        ? 'border-[rgba(66,133,244,0.55)] bg-[rgba(66,133,244,0.12)] text-[var(--text-primary)]'
+                        : 'border-[var(--border-hairline)] bg-[var(--bg-input)] text-[var(--text-secondary)] hover:border-[var(--border-strong)]'
                     }`}
                   >
                     <div className="font-mono-tabular text-[12px] font-medium">{opt.label}</div>
-                    <div className="mt-0.5 text-[10.5px] text-[#7A7A7A]">{opt.desc}</div>
+                    <div className="mt-0.5 text-[10.5px] text-[var(--text-muted)]">{opt.desc}</div>
                   </button>
                 ))}
               </div>
@@ -305,13 +305,13 @@ export function ConnectionModal({ onClose, onSaved }: ConnectionModalProps) {
 
             {/* Local Options */}
             {settings.transport === 'local' ? (
-              <div className="space-y-3 rounded-[10px] border border-[rgba(255,255,255,0.08)] bg-[#0E0E0E] p-3.5">
-                <div className="flex items-center gap-1.5 font-mono-tabular text-[11px] uppercase tracking-[0.06em] text-[#8E8E8E]">
+              <div className="space-y-3 rounded-[10px] border border-[var(--border-hairline)] bg-[var(--bg-input)] p-3.5">
+                <div className="flex items-center gap-1.5 font-mono-tabular text-[11px] uppercase tracking-[0.06em] text-[var(--text-secondary)]">
                   <Terminal className="h-3.5 w-3.5" strokeWidth={1.6} />
                   <span>Local Configuration</span>
                 </div>
                 <div>
-                  <label className="mb-1 block font-mono-tabular text-[11px] text-[#7A7A7A]">
+                  <label className="mb-1 block font-mono-tabular text-[11px] text-[var(--text-muted)]">
                     agy Binary Path
                   </label>
                   <input
@@ -321,9 +321,9 @@ export function ConnectionModal({ onClose, onSaved }: ConnectionModalProps) {
                       setSettings((prev) => ({ ...prev, localAgyBin: e.target.value }))
                     }
                     placeholder="agy"
-                    className="w-full rounded-[8px] border border-[rgba(255,255,255,0.1)] bg-[#141414] px-3 py-2 font-mono-tabular text-[12.5px] text-[#F4F4F4] placeholder-[#525252] focus:border-[rgba(255,255,255,0.28)] focus:outline-none"
+                    className="w-full rounded-[8px] border border-[var(--border-hairline)] bg-[var(--bg-elevated)] px-3 py-2 font-mono-tabular text-[12.5px] text-[var(--text-primary)] placeholder-[var(--text-muted)] focus:border-[var(--border-strong)] focus:outline-none"
                   />
-                  <p className="mt-1 text-[11px] text-[#6E6E6E]">
+                  <p className="mt-1 text-[11px] text-[var(--text-muted)]">
                     Leave as <code className="text-[#A8A8A8]">agy</code> to auto-detect in PATH
                     or <code className="text-[#A8A8A8]">%LOCALAPPDATA%\agy\bin\agy.exe</code>.
                   </p>
@@ -334,21 +334,21 @@ export function ConnectionModal({ onClose, onSaved }: ConnectionModalProps) {
                     <div className="font-medium text-[#FDE69E]">
                       Haven&apos;t installed or signed in to agy CLI on this machine yet?
                     </div>
-                    <div className="mt-1.5 space-y-1 font-mono-tabular text-[11px] text-[#E6E6E6]">
+                    <div className="mt-1.5 space-y-1 font-mono-tabular text-[11px] text-[var(--text-primary)]">
                       <div>
-                        <span className="text-[#8E8E8E]">Windows (PowerShell): </span>
+                        <span className="text-[var(--text-secondary)]">Windows (PowerShell): </span>
                         <code className="select-all rounded bg-black/40 px-1.5 py-0.5">
                           irm https://antigravity.google/cli/install.ps1 | iex
                         </code>
                       </div>
                       <div>
-                        <span className="text-[#8E8E8E]">Linux VPS / macOS: </span>
+                        <span className="text-[var(--text-secondary)]">Linux VPS / macOS: </span>
                         <code className="select-all rounded bg-black/40 px-1.5 py-0.5">
                           curl -fsSL https://antigravity.google/cli/install.sh | bash
                         </code>
                       </div>
                       <div>
-                        <span className="text-[#8E8E8E]">Then sign in once: </span>
+                        <span className="text-[var(--text-secondary)]">Then sign in once: </span>
                         <code className="select-all rounded bg-black/40 px-1.5 py-0.5">agy</code>
                       </div>
                     </div>
@@ -357,20 +357,20 @@ export function ConnectionModal({ onClose, onSaved }: ConnectionModalProps) {
               </div>
             ) : (
               /* Remote SSH Options */
-              <div className="space-y-3 rounded-[10px] border border-[rgba(255,255,255,0.08)] bg-[#0E0E0E] p-3.5">
+              <div className="space-y-3 rounded-[10px] border border-[var(--border-hairline)] bg-[var(--bg-input)] p-3.5">
                 <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-1.5 font-mono-tabular text-[11px] uppercase tracking-[0.06em] text-[#8E8E8E]">
+                  <div className="flex items-center gap-1.5 font-mono-tabular text-[11px] uppercase tracking-[0.06em] text-[var(--text-secondary)]">
                     <Server className="h-3.5 w-3.5" strokeWidth={1.6} />
                     <span>Remote Server Details (SSH)</span>
                   </div>
-                  <span className="font-mono-tabular text-[10.5px] text-[#666666]">
+                  <span className="font-mono-tabular text-[10.5px] text-[var(--text-muted)]">
                     BatchMode · Key / SSH Agent
                   </span>
                 </div>
 
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                   <div className="sm:col-span-2">
-                    <label className="mb-1 block font-mono-tabular text-[11px] text-[#7A7A7A]">
+                    <label className="mb-1 block font-mono-tabular text-[11px] text-[var(--text-muted)]">
                       Host / IP / SSH Alias *
                     </label>
                     <input
@@ -383,11 +383,11 @@ export function ConnectionModal({ onClose, onSaved }: ConnectionModalProps) {
                         }))
                       }
                       placeholder="e.g. 192.168.1.50 or vps-agy"
-                      className="w-full rounded-[8px] border border-[rgba(255,255,255,0.1)] bg-[#141414] px-3 py-2 font-mono-tabular text-[12.5px] text-[#F4F4F4] placeholder-[#525252] focus:border-[rgba(255,255,255,0.28)] focus:outline-none"
+                      className="w-full rounded-[8px] border border-[var(--border-hairline)] bg-[var(--bg-elevated)] px-3 py-2 font-mono-tabular text-[12.5px] text-[var(--text-primary)] placeholder-[var(--text-muted)] focus:border-[var(--border-strong)] focus:outline-none"
                     />
                   </div>
                   <div>
-                    <label className="mb-1 block font-mono-tabular text-[11px] text-[#7A7A7A]">
+                    <label className="mb-1 block font-mono-tabular text-[11px] text-[var(--text-muted)]">
                       SSH Port
                     </label>
                     <input
@@ -401,14 +401,14 @@ export function ConnectionModal({ onClose, onSaved }: ConnectionModalProps) {
                           ssh: { ...prev.ssh, port: Number(e.target.value) || 22 },
                         }))
                       }
-                      className="w-full rounded-[8px] border border-[rgba(255,255,255,0.1)] bg-[#141414] px-3 py-2 font-mono-tabular text-[12.5px] text-[#F4F4F4] focus:border-[rgba(255,255,255,0.28)] focus:outline-none"
+                      className="w-full rounded-[8px] border border-[var(--border-hairline)] bg-[var(--bg-elevated)] px-3 py-2 font-mono-tabular text-[12.5px] text-[var(--text-primary)] focus:border-[var(--border-strong)] focus:outline-none"
                     />
                   </div>
                 </div>
 
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                   <div>
-                    <label className="mb-1 block font-mono-tabular text-[11px] text-[#7A7A7A]">
+                    <label className="mb-1 block font-mono-tabular text-[11px] text-[var(--text-muted)]">
                       SSH Username (optional)
                     </label>
                     <input
@@ -421,11 +421,11 @@ export function ConnectionModal({ onClose, onSaved }: ConnectionModalProps) {
                         }))
                       }
                       placeholder="e.g. ubuntu or root"
-                      className="w-full rounded-[8px] border border-[rgba(255,255,255,0.1)] bg-[#141414] px-3 py-2 font-mono-tabular text-[12.5px] text-[#F4F4F4] placeholder-[#525252] focus:border-[rgba(255,255,255,0.28)] focus:outline-none"
+                      className="w-full rounded-[8px] border border-[var(--border-hairline)] bg-[var(--bg-elevated)] px-3 py-2 font-mono-tabular text-[12.5px] text-[var(--text-primary)] placeholder-[var(--text-muted)] focus:border-[var(--border-strong)] focus:outline-none"
                     />
                   </div>
                   <div>
-                    <label className="mb-1 block font-mono-tabular text-[11px] text-[#7A7A7A]">
+                    <label className="mb-1 block font-mono-tabular text-[11px] text-[var(--text-muted)]">
                       Private Key Path (optional)
                     </label>
                     <input
@@ -438,14 +438,14 @@ export function ConnectionModal({ onClose, onSaved }: ConnectionModalProps) {
                         }))
                       }
                       placeholder="e.g. ~/.ssh/id_ed25519"
-                      className="w-full rounded-[8px] border border-[rgba(255,255,255,0.1)] bg-[#141414] px-3 py-2 font-mono-tabular text-[12.5px] text-[#F4F4F4] placeholder-[#525252] focus:border-[rgba(255,255,255,0.28)] focus:outline-none"
+                      className="w-full rounded-[8px] border border-[var(--border-hairline)] bg-[var(--bg-elevated)] px-3 py-2 font-mono-tabular text-[12.5px] text-[var(--text-primary)] placeholder-[var(--text-muted)] focus:border-[var(--border-strong)] focus:outline-none"
                     />
                   </div>
                 </div>
 
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                   <div>
-                    <label className="mb-1 block font-mono-tabular text-[11px] text-[#7A7A7A]">
+                    <label className="mb-1 block font-mono-tabular text-[11px] text-[var(--text-muted)]">
                       Remote agy Binary
                     </label>
                     <input
@@ -458,11 +458,11 @@ export function ConnectionModal({ onClose, onSaved }: ConnectionModalProps) {
                         }))
                       }
                       placeholder="agy or ~/.local/bin/agy"
-                      className="w-full rounded-[8px] border border-[rgba(255,255,255,0.1)] bg-[#141414] px-3 py-2 font-mono-tabular text-[12.5px] text-[#F4F4F4] placeholder-[#525252] focus:border-[rgba(255,255,255,0.28)] focus:outline-none"
+                      className="w-full rounded-[8px] border border-[var(--border-hairline)] bg-[var(--bg-elevated)] px-3 py-2 font-mono-tabular text-[12.5px] text-[var(--text-primary)] placeholder-[var(--text-muted)] focus:border-[var(--border-strong)] focus:outline-none"
                     />
                   </div>
                   <div>
-                    <label className="mb-1 block font-mono-tabular text-[11px] text-[#7A7A7A]">
+                    <label className="mb-1 block font-mono-tabular text-[11px] text-[var(--text-muted)]">
                       Remote Bot Workspace Directory
                     </label>
                     <input
@@ -475,12 +475,12 @@ export function ConnectionModal({ onClose, onSaved }: ConnectionModalProps) {
                         }))
                       }
                       placeholder="~/takt-bots"
-                      className="w-full rounded-[8px] border border-[rgba(255,255,255,0.1)] bg-[#141414] px-3 py-2 font-mono-tabular text-[12.5px] text-[#F4F4F4] placeholder-[#525252] focus:border-[rgba(255,255,255,0.28)] focus:outline-none"
+                      className="w-full rounded-[8px] border border-[var(--border-hairline)] bg-[var(--bg-elevated)] px-3 py-2 font-mono-tabular text-[12.5px] text-[var(--text-primary)] placeholder-[var(--text-muted)] focus:border-[var(--border-strong)] focus:outline-none"
                     />
                   </div>
                 </div>
 
-                <p className="text-[11px] leading-[1.45] text-[#6E6E6E]">
+                <p className="text-[11px] leading-[1.45] text-[var(--text-muted)]">
                   Make sure SSH can log in without a password prompt (using an SSH key /{' '}
                   <code className="text-[#A8A8A8]">~/.ssh/config</code>) and{' '}
                   <code className="text-[#A8A8A8]">agy</code> is already signed in on that server.
@@ -502,12 +502,12 @@ export function ConnectionModal({ onClose, onSaved }: ConnectionModalProps) {
           </div>
 
           {/* Footer */}
-          <div className="flex items-center justify-between gap-2 border-t border-[rgba(255,255,255,0.08)] px-4 py-3 sm:px-5">
+          <div className="flex items-center justify-between gap-2 border-t border-[var(--border-hairline)] px-4 py-3 sm:px-5">
             <button
               type="button"
               disabled={loading || testing || saving}
               onClick={() => void handleTest()}
-              className="inline-flex items-center gap-1.5 rounded-[8px] border border-[rgba(255,255,255,0.12)] bg-[#181818] px-3.5 py-2 text-[12.5px] font-medium text-[#E4E4E4] transition-colors hover:border-[rgba(255,255,255,0.24)] hover:bg-[#222222] disabled:opacity-40"
+              className="inline-flex items-center gap-1.5 rounded-[8px] border border-[var(--border-hairline)] bg-[var(--bg-elevated)] px-3.5 py-2 text-[12.5px] font-medium text-[#E4E4E4] transition-colors hover:border-[var(--border-strong)] hover:bg-[var(--bg-active)] disabled:opacity-40"
             >
               <RefreshCw className={`h-3.5 w-3.5 ${testing ? 'animate-spin' : ''}`} strokeWidth={1.6} />
               <span>{testing ? 'Testing…' : 'Test Connection'}</span>
@@ -517,7 +517,7 @@ export function ConnectionModal({ onClose, onSaved }: ConnectionModalProps) {
               <button
                 type="button"
                 onClick={onClose}
-                className="rounded-[8px] px-3.5 py-2 text-[12.5px] text-[#9A9A9A] transition-colors hover:bg-[#1C1C1C] hover:text-[#F4F4F4]"
+                className="rounded-[8px] px-3.5 py-2 text-[12.5px] text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
               >
                 Cancel
               </button>

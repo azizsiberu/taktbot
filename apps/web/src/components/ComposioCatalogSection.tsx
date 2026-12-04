@@ -46,7 +46,7 @@ function ToolkitIcon({ toolkit }: { toolkit: ComposioToolkitItem }) {
 
   if (toolkit.logo && !imgFailed) {
     return (
-      <div className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-[10px] border border-white/10 bg-[#1B1B1B] p-1.5">
+      <div className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-[10px] border border-[var(--border-hairline)] bg-[var(--bg-hover)] p-1.5">
         <img
           src={toolkit.logo}
           alt={toolkit.name}
@@ -93,7 +93,7 @@ function ToolkitRow({
       <div className="flex min-w-0 flex-1 items-center gap-3">
         <ToolkitIcon toolkit={toolkit} />
         <div className="min-w-0 flex-1">
-          <div className="truncate text-[13.5px] font-medium text-[#F4F4F4]">{toolkit.name}</div>
+          <div className="truncate text-[13.5px] font-medium text-[var(--text-primary)]">{toolkit.name}</div>
           <div className="truncate text-[12px] text-[#7D7D7D]">
             {toolkit.connected ? 'Connected via Composio' : toolkit.description}
           </div>
@@ -112,7 +112,7 @@ function ToolkitRow({
               disabled={disabled}
               onClick={() => onDisconnect(toolkit)}
               title={`Disconnect ${toolkit.name}`}
-              className="rounded-full p-1.5 text-[#666666] opacity-0 transition-all hover:bg-white/8 hover:text-[#E68A87] group-hover:opacity-100 disabled:opacity-40"
+              className="rounded-full p-1.5 text-[var(--text-muted)] opacity-0 transition-all hover:bg-white/8 hover:text-[#E68A87] group-hover:opacity-100 disabled:opacity-40"
             >
               {isBusy ? (
                 <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -127,7 +127,7 @@ function ToolkitRow({
           type="button"
           disabled={disabled}
           onClick={() => onConnect(toolkit)}
-          className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-full border border-white/[0.08] bg-[#222222] px-4 py-1.5 text-[12px] font-medium text-[#ECECEC] transition-colors hover:border-white/[0.18] hover:bg-[#2E2E2E] hover:text-white disabled:opacity-40"
+          className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-full border border-[var(--border-hairline)] bg-[var(--bg-active)] px-4 py-1.5 text-[12px] font-medium text-[#ECECEC] transition-colors hover:border-white/[0.18] hover:bg-[var(--bg-active)] hover:text-white disabled:opacity-40"
         >
           {isBusy && <Loader2 className="h-3 w-3 animate-spin" />}
           <span>Connect</span>
@@ -330,10 +330,10 @@ export function ComposioCatalogSection({ searchQuery }: ComposioCatalogSectionPr
     selectedCategory === 'connected' || overflowPills.includes(selectedCategory);
 
   return (
-    <section className="space-y-4 border-t border-[rgba(255,255,255,0.08)] pt-5">
+    <section className="space-y-4 border-t border-[var(--border-hairline)] pt-5">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
-          <span className="font-mono-tabular text-[10.5px] uppercase tracking-[0.08em] text-[#5C5C5C]">
+          <span className="font-mono-tabular text-[10.5px] uppercase tracking-[0.08em] text-[var(--text-muted)]">
             Composio App Catalog
           </span>
           {status?.configured && (
@@ -352,7 +352,7 @@ export function ComposioCatalogSection({ searchQuery }: ComposioCatalogSectionPr
               type="button"
               disabled={loading || busySlug !== null}
               onClick={() => void loadCatalog(searchQuery)}
-              className="inline-flex items-center gap-1 rounded-full border border-[rgba(255,255,255,0.1)] bg-[#161616] px-2.5 py-1 text-[11px] text-[#BDBDBD] transition-colors hover:bg-[#222222] hover:text-white disabled:opacity-40"
+              className="inline-flex items-center gap-1 rounded-full border border-[var(--border-hairline)] bg-[var(--bg-elevated)] px-2.5 py-1 text-[11px] text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-active)] hover:text-white disabled:opacity-40"
             >
               <RefreshCw className={`h-3 w-3 ${loading ? 'animate-spin' : ''}`} strokeWidth={1.7} />
               <span>Refresh</span>
@@ -383,9 +383,9 @@ export function ComposioCatalogSection({ searchQuery }: ComposioCatalogSectionPr
       )}
 
       {!status?.configured ? (
-        <div className="rounded-[12px] border border-[rgba(255,255,255,0.08)] bg-[#111111] p-4">
+        <div className="rounded-[12px] border border-[var(--border-hairline)] bg-[var(--bg-panel)] p-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-2 text-[13.5px] font-medium text-[#F4F4F4]">
+            <div className="flex items-center gap-2 text-[13.5px] font-medium text-[var(--text-primary)]">
               <PlugZap className="h-4 w-4 text-[#7CC8FF]" strokeWidth={1.7} />
               <span>Enable 1-Click OAuth App Catalog via Composio</span>
             </div>
@@ -399,21 +399,21 @@ export function ComposioCatalogSection({ searchQuery }: ComposioCatalogSectionPr
               <ExternalLink className="h-3 w-3" strokeWidth={1.6} />
             </a>
           </div>
-          <p className="mt-1.5 text-[12px] leading-[1.5] text-[#8A8A8A]">
+          <p className="mt-1.5 text-[12px] leading-[1.5] text-[var(--text-secondary)]">
             Add your Composio API key to unlock 1-click OAuth apps (Figma, Instagram, TikTok,
             GitHub, Slack, Linear, HubSpot, and more). Native <code>agy</code> plugins (Google
             Workspace, Notion, Cloudflare, ClickUp) are excluded automatically.
           </p>
           <form onSubmit={(e) => void handleConnectKey(e)} className="mt-3 flex flex-col gap-2 sm:flex-row">
             <div className="relative flex-1">
-              <KeyRound className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#5C5C5C]" />
+              <KeyRound className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--text-muted)]" />
               <input
                 type="password"
                 value={apiKeyInput}
                 onChange={(e) => setApiKeyInput(e.target.value)}
                 placeholder="ak_xxxxxxxxxxxxxxxxxxxx"
                 autoComplete="off"
-                className="w-full rounded-[8px] border border-[rgba(255,255,255,0.1)] bg-[#080808] py-1.5 pl-9 pr-3 font-mono-tabular text-[12px] text-[#F4F4F4] placeholder-[#4E4E4E] focus:border-[#0099FF] focus:outline-none"
+                className="w-full rounded-[8px] border border-[var(--border-hairline)] bg-[#080808] py-1.5 pl-9 pr-3 font-mono-tabular text-[12px] text-[var(--text-primary)] placeholder-[#4E4E4E] focus:border-[#0099FF] focus:outline-none"
               />
             </div>
             <button
@@ -437,7 +437,7 @@ export function ComposioCatalogSection({ searchQuery }: ComposioCatalogSectionPr
                 className={`rounded-full px-3.5 py-1.5 text-[12.5px] font-medium transition-colors ${
                   selectedCategory === 'all'
                     ? 'bg-[#F4F4F4] text-[#0E0E0E]'
-                    : 'bg-[#191919] text-[#A8A8A8] hover:bg-[#242424] hover:text-[#F4F4F4]'
+                    : 'bg-[#191919] text-[#A8A8A8] hover:bg-[var(--bg-active)] hover:text-[var(--text-primary)]'
                 }`}
               >
                 All
@@ -451,7 +451,7 @@ export function ComposioCatalogSection({ searchQuery }: ComposioCatalogSectionPr
                   className={`rounded-full px-3.5 py-1.5 text-[12.5px] font-medium transition-colors ${
                     selectedCategory === cat
                       ? 'bg-[#F4F4F4] text-[#0E0E0E]'
-                      : 'bg-[#191919] text-[#A8A8A8] hover:bg-[#242424] hover:text-[#F4F4F4]'
+                      : 'bg-[#191919] text-[#A8A8A8] hover:bg-[var(--bg-active)] hover:text-[var(--text-primary)]'
                   }`}
                 >
                   {cat}
@@ -466,7 +466,7 @@ export function ComposioCatalogSection({ searchQuery }: ComposioCatalogSectionPr
                     className={`inline-flex items-center gap-1 rounded-full px-3.5 py-1.5 text-[12.5px] font-medium transition-colors ${
                       isOverflowSelected
                         ? 'bg-[#F4F4F4] text-[#0E0E0E]'
-                        : 'bg-[#191919] text-[#A8A8A8] hover:bg-[#242424] hover:text-[#F4F4F4]'
+                        : 'bg-[#191919] text-[#A8A8A8] hover:bg-[var(--bg-active)] hover:text-[var(--text-primary)]'
                     }`}
                   >
                     <span>
@@ -480,7 +480,7 @@ export function ComposioCatalogSection({ searchQuery }: ComposioCatalogSectionPr
                   </button>
 
                   {moreOpen && (
-                    <div className="absolute left-0 top-full z-30 mt-1.5 min-w-[170px] rounded-[12px] border border-white/10 bg-[#181818] p-1 shadow-2xl">
+                    <div className="absolute left-0 top-full z-30 mt-1.5 min-w-[170px] rounded-[12px] border border-[var(--border-hairline)] bg-[var(--bg-elevated)] p-1 shadow-2xl">
                       {status.connectedCount > 0 && (
                         <button
                           type="button"
@@ -491,7 +491,7 @@ export function ComposioCatalogSection({ searchQuery }: ComposioCatalogSectionPr
                           className={`flex w-full items-center justify-between rounded-[8px] px-3 py-1.5 text-left text-[12.5px] transition-colors ${
                             selectedCategory === 'connected'
                               ? 'bg-white/10 text-white'
-                              : 'text-[#C8C8C8] hover:bg-white/[0.06] hover:text-white'
+                              : 'text-[var(--text-secondary)] hover:bg-white/[0.06] hover:text-white'
                           }`}
                         >
                           <span>Connected</span>
@@ -511,7 +511,7 @@ export function ComposioCatalogSection({ searchQuery }: ComposioCatalogSectionPr
                           className={`flex w-full items-center rounded-[8px] px-3 py-1.5 text-left text-[12.5px] transition-colors ${
                             selectedCategory === cat
                               ? 'bg-white/10 text-white'
-                              : 'text-[#C8C8C8] hover:bg-white/[0.06] hover:text-white'
+                              : 'text-[var(--text-secondary)] hover:bg-white/[0.06] hover:text-white'
                           }`}
                         >
                           {cat}
@@ -525,12 +525,12 @@ export function ComposioCatalogSection({ searchQuery }: ComposioCatalogSectionPr
           )}
 
           {loading && toolkits.length === 0 ? (
-            <div className="flex items-center gap-2 py-4 text-[12.5px] text-[#8A8A8A]">
+            <div className="flex items-center gap-2 py-4 text-[12.5px] text-[var(--text-secondary)]">
               <Loader2 className="h-4 w-4 animate-spin text-[#7CC8FF]" />
               <span>Loading app catalog…</span>
             </div>
           ) : groupedToolkits.length === 0 ? (
-            <div className="rounded-[10px] border border-white/[0.06] bg-[#101010] px-4 py-3 text-[12.5px] text-[#7A7A7A]">
+            <div className="rounded-[10px] border border-[var(--border-hairline)] bg-[var(--bg-panel)] px-4 py-3 text-[12.5px] text-[var(--text-muted)]">
               No apps match your current filter.
             </div>
           ) : (
@@ -539,7 +539,7 @@ export function ComposioCatalogSection({ searchQuery }: ComposioCatalogSectionPr
               {selectedCategory === 'all' && !isSearching && recommendedToolkits.length > 0 && (
                 <div className="space-y-2.5">
                   <div className="flex items-center justify-between">
-                    <h3 className="text-[14px] font-semibold text-[#F4F4F4]">
+                    <h3 className="text-[14px] font-semibold text-[var(--text-primary)]">
                       Recommended for you
                     </h3>
                   </div>
@@ -567,14 +567,14 @@ export function ComposioCatalogSection({ searchQuery }: ComposioCatalogSectionPr
                 return (
                   <div key={categoryName} className="space-y-2.5">
                     <div className="flex items-center justify-between">
-                      <h3 className="text-[14px] font-semibold text-[#F4F4F4]">
+                      <h3 className="text-[14px] font-semibold text-[var(--text-primary)]">
                         {categoryName}
                       </h3>
                       {isOverview && (
                         <button
                           type="button"
                           onClick={() => setSelectedCategory(categoryName)}
-                          className="text-[12px] font-medium text-[#8E8E8E] transition-colors hover:text-[#F4F4F4]"
+                          className="text-[12px] font-medium text-[var(--text-secondary)] transition-colors hover:text-[var(--text-primary)]"
                         >
                           {hasMore ? `View all (${items.length})` : 'View all'}
                         </button>

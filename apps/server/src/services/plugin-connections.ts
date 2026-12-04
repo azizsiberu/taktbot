@@ -135,15 +135,6 @@ const KNOWN_PLUGIN_PROFILES: Record<string, KnownPluginProfile> = {
       envVar: 'NOTION_TOKEN',
     },
   },
-  figma: {
-    defaultServerUrl: 'https://mcp.figma.com/mcp',
-    supportedMethods: ['oauth', 'bearer'],
-    tokenLabel: 'Figma Access Token (Bearer)',
-    tokenPlaceholder: 'figd_xxxxxxxxxxxxxxxxxxxxxxxx',
-    tokenHelpUrl: 'https://www.figma.com/developers/api#access-tokens',
-    tokenHelpHint:
-      'Disarankan pakai Sign in with Figma (OAuth) untuk koneksi resmi ke Figma MCP server.',
-  },
   clickup: {
     supportedMethods: ['oauth', 'bearer'],
     tokenLabel: 'ClickUp API Token',
@@ -1315,7 +1306,7 @@ export async function completePluginOAuth(opts: {
     };
   }
 
-  // Case B: Remote MCP OAuth plugin (Notion, Figma, etc.)
+  // Case B: Remote MCP OAuth plugin (Notion, ClickUp, etc.)
   const probe = await probeRemoteHttpMcp(session.serverUrl, tokenRes.access_token);
   const mcpKey = sanitizeMcpKey(session.pluginName);
 

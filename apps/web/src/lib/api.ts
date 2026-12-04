@@ -322,10 +322,24 @@ export const api = {
       }
     ),
 
-  getRoomMessages: (roomId: string) =>
-    request<{ room: Room; messages: Message[] }>(
-      `/api/rooms/${encodeURIComponent(roomId)}/messages`
-    ),
+  getRoomMessages: (
+    roomId: string,
+    opts?: { limit?: number; before?: string | null; signal?: AbortSignal }
+  ) => {
+    const qs = new URLSearchParams();
+    if (opts?.limit) qs.set('limit', String(opts.limit));
+    if (opts?.before) qs.set('before', opts.before);
+    const query = qs.toString();
+    return request<{
+      room: Room;
+      messages: Message[];
+      hasMore?: boolean;
+      nextCursor?: string | null;
+    }>(
+      `/api/rooms/${encodeURIComponent(roomId)}/messages${query ? `?${query}` : ''}`,
+      opts?.signal ? { signal: opts.signal } : undefined
+    );
+  },
 
   sendMessage: (roomId: string, input: SendMessageInput) =>
     request<SendMessageResponse>(`/api/rooms/${encodeURIComponent(roomId)}/messages`, {

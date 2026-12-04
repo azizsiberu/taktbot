@@ -79,7 +79,7 @@ function AttachmentGallery({
               type="button"
               onClick={() => onOpenImage(img)}
               title={`${img.name} — click to enlarge`}
-              className="group relative overflow-hidden rounded-[14px] border border-[rgba(255,255,255,0.12)] bg-[#141414] transition-colors hover:border-[rgba(255,255,255,0.28)]"
+              className="group relative overflow-hidden rounded-[14px] border border-[var(--border-hairline)] bg-[var(--bg-elevated)] transition-colors hover:border-[var(--border-strong)]"
             >
               <img
                 src={img.url}
@@ -99,7 +99,7 @@ function AttachmentGallery({
           return (
             <div
               key={att.id}
-              className="w-full max-w-[460px] overflow-hidden rounded-[14px] border border-[rgba(255,255,255,0.12)] bg-[#121212]"
+              className="w-full max-w-[460px] overflow-hidden rounded-[14px] border border-[var(--border-hairline)] bg-[var(--bg-panel)]"
             >
               <video
                 src={att.url}
@@ -108,12 +108,12 @@ function AttachmentGallery({
                 preload="metadata"
                 className="block max-h-[320px] w-full bg-black"
               />
-              <div className="flex items-center justify-between gap-2 px-3 py-1.5 text-[11.5px] text-[#BDBDBD]">
+              <div className="flex items-center justify-between gap-2 px-3 py-1.5 text-[11.5px] text-[var(--text-secondary)]">
                 <span className="truncate font-mono-tabular">{att.name}</span>
                 <a
                   href={`${att.url}?download=1`}
                   download={att.name}
-                  className="inline-flex shrink-0 items-center gap-1 text-[#7CC8FF] hover:underline"
+                  className="inline-flex shrink-0 items-center gap-1 text-[var(--accent-primary)] hover:underline"
                 >
                   <Download className="h-3 w-3" strokeWidth={1.6} />
                   <span>{formatAttachmentBytes(att.sizeBytes)}</span>
@@ -127,14 +127,14 @@ function AttachmentGallery({
           return (
             <div
               key={att.id}
-              className="w-full max-w-[360px] rounded-[14px] border border-[rgba(255,255,255,0.12)] bg-[#181818] p-2.5"
+              className="w-full max-w-[360px] rounded-[14px] border border-[var(--border-hairline)] bg-[var(--bg-panel)] p-2.5"
             >
-              <div className="mb-1.5 flex items-center justify-between gap-2 text-[11.5px] text-[#D4D4D4]">
+              <div className="mb-1.5 flex items-center justify-between gap-2 text-[11.5px] text-[var(--text-primary)]">
                 <span className="flex min-w-0 items-center gap-1.5">
-                  <Music className="h-3.5 w-3.5 shrink-0 text-[#8BE0A4]" strokeWidth={1.6} />
+                  <Music className="h-3.5 w-3.5 shrink-0 text-[var(--accent-success)]" strokeWidth={1.6} />
                   <span className="truncate font-mono-tabular">{att.name}</span>
                 </span>
-                <span className="shrink-0 font-mono-tabular text-[10.5px] text-[#7A7A7A]">
+                <span className="shrink-0 font-mono-tabular text-[10.5px] text-[var(--text-muted)]">
                   {formatAttachmentBytes(att.sizeBytes)}
                 </span>
               </div>
@@ -146,18 +146,18 @@ function AttachmentGallery({
         return (
           <div
             key={att.id}
-            className="flex w-full min-w-0 max-w-full items-center gap-2.5 overflow-hidden rounded-[14px] border border-[rgba(255,255,255,0.12)] bg-[#1B1B1B] px-3 py-2 sm:max-w-[360px]"
+            className="flex w-full min-w-0 max-w-full items-center gap-2.5 overflow-hidden rounded-[14px] border border-[var(--border-hairline)] bg-[var(--bg-panel)] px-3 py-2 sm:max-w-[360px]"
           >
-            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[9px] bg-[#262626] text-[#8AC4FF]">
+            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[9px] bg-[var(--bg-elevated)] text-[var(--accent-primary)]">
               {att.kind === 'pdf' ? (
-                <FileText className="h-4 w-4 text-[#E68A87]" strokeWidth={1.7} />
+                <FileText className="h-4 w-4 text-[var(--accent-danger)]" strokeWidth={1.7} />
               ) : (
                 <FileIcon className="h-4 w-4" strokeWidth={1.7} />
               )}
             </span>
             <div className="min-w-0 flex-1">
-              <div className="truncate text-[12.5px] font-medium text-[#F0F0F0]">{att.name}</div>
-              <div className="font-mono-tabular text-[10.5px] text-[#8A8A8A]">
+              <div className="truncate text-[12.5px] font-medium text-[var(--text-primary)]">{att.name}</div>
+              <div className="font-mono-tabular text-[10.5px] text-[var(--text-muted)]">
                 {formatAttachmentBytes(att.sizeBytes)}
               </div>
             </div>
@@ -167,7 +167,7 @@ function AttachmentGallery({
                 target="_blank"
                 rel="noopener noreferrer"
                 title="Open file"
-                className="flex h-7 w-7 items-center justify-center rounded-full text-[#A6A6A6] transition-colors hover:bg-[#2A2A2A] hover:text-white"
+                className="flex h-7 w-7 items-center justify-center rounded-full text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
               >
                 <ExternalLink className="h-3.5 w-3.5" strokeWidth={1.6} />
               </a>
@@ -175,7 +175,7 @@ function AttachmentGallery({
                 href={`${att.url}?download=1`}
                 download={att.name}
                 title="Download file"
-                className="flex h-7 w-7 items-center justify-center rounded-full text-[#A6A6A6] transition-colors hover:bg-[#2A2A2A] hover:text-white"
+                className="flex h-7 w-7 items-center justify-center rounded-full text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
               >
                 <Download className="h-3.5 w-3.5" strokeWidth={1.6} />
               </a>
@@ -252,9 +252,9 @@ function DelegationBadge({
           onClick={onToggleExpand}
           aria-expanded={expanded}
           title={expanded ? 'Hide message content' : 'Click to view message content'}
-          className="inline-flex max-w-full items-center gap-1.5 rounded-full border border-[rgba(255,255,255,0.08)] bg-[#141414] px-2.5 py-1 text-[12px] text-[#B8B8B8] transition-colors hover:border-[rgba(255,255,255,0.2)] hover:bg-[#1B1B1B] hover:text-[#F4F4F4]"
+          className="inline-flex max-w-full items-center gap-1.5 rounded-full border border-[var(--border-hairline)] bg-[var(--bg-panel)] px-2.5 py-1 text-[12px] text-[var(--text-secondary)] transition-colors hover:border-[var(--border-strong)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
         >
-          <span className="font-medium text-[#9A9A9A]">{verb}</span>
+          <span className="font-medium text-[var(--text-muted)]">{verb}</span>
           {peerBot && (
             <BotAvatar
               id={peerBot.id}
@@ -264,17 +264,17 @@ function DelegationBadge({
               size={16}
             />
           )}
-          <span className="max-w-[180px] truncate font-semibold text-[#EAEAEA]">{peerName}</span>
+          <span className="max-w-[180px] truncate font-semibold text-[var(--text-primary)]">{peerName}</span>
           {statusLabel && statusDot && (
-            <span className="inline-flex items-center gap-1 font-mono-tabular text-[10.5px] text-[#8E8E8E]">
+            <span className="inline-flex items-center gap-1 font-mono-tabular text-[10.5px] text-[var(--text-muted)]">
               <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${statusDot}`} />
               <span>{statusLabel}</span>
             </span>
           )}
           {expanded ? (
-            <ChevronDown className="h-3.5 w-3.5 shrink-0 text-[#7A7A7A]" strokeWidth={1.8} />
+            <ChevronDown className="h-3.5 w-3.5 shrink-0 text-[var(--text-muted)]" strokeWidth={1.8} />
           ) : (
-            <ChevronRight className="h-3.5 w-3.5 shrink-0 text-[#7A7A7A]" strokeWidth={1.8} />
+            <ChevronRight className="h-3.5 w-3.5 shrink-0 text-[var(--text-muted)]" strokeWidth={1.8} />
           )}
         </button>
 
@@ -282,7 +282,7 @@ function DelegationBadge({
           <a
             href={`/?room=${encodeURIComponent(delegation.taskRoomId)}`}
             title="Open personal task thread"
-            className="inline-flex items-center gap-1 rounded-full border border-[rgba(255,255,255,0.08)] bg-[#121212] px-2 py-1 font-mono-tabular text-[10.5px] text-[#8A8A8A] transition-colors hover:border-[rgba(0,153,255,0.35)] hover:text-[#7CC8FF]"
+            className="inline-flex items-center gap-1 rounded-full border border-[var(--border-hairline)] bg-[var(--bg-panel)] px-2 py-1 font-mono-tabular text-[10.5px] text-[var(--text-secondary)] transition-colors hover:border-[var(--accent-primary-border)] hover:text-[var(--accent-primary)]"
           >
             <span>Open task</span>
             <ExternalLink className="h-2.5 w-2.5" strokeWidth={1.7} />
@@ -295,14 +295,14 @@ function DelegationBadge({
   return (
     <div className={`mb-1.5 flex ${align === 'end' ? 'justify-end' : 'justify-start'}`}>
       <span
-        className="inline-flex max-w-full items-center gap-1 rounded-full border border-[rgba(0,153,255,0.35)] bg-[rgba(0,153,255,0.14)] px-2.5 py-0.5 text-[11px] font-semibold tracking-tight text-[#D6ECFF]"
+        className="inline-flex max-w-full items-center gap-1 rounded-full border border-[var(--accent-primary-border)] bg-[var(--accent-primary-soft)] px-2.5 py-0.5 text-[11px] font-semibold tracking-tight text-[var(--accent-primary)]"
         title={`${parts.primary} (${parts.secondary})`}
       >
-        <CornerDownRight className="h-3 w-3 shrink-0 text-[#7CC8FF]" strokeWidth={1.8} />
+        <CornerDownRight className="h-3 w-3 shrink-0" strokeWidth={1.8} />
         <span>{parts.primary}</span>
-        <span className="font-medium text-[#8FCFFF]">· {parts.secondary}</span>
+        <span className="font-medium opacity-85">· {parts.secondary}</span>
         {delegation.taskStatus && (
-          <span className="font-medium text-[#8FCFFF]">· {TASK_STATUS_LABEL[delegation.taskStatus]}</span>
+          <span className="font-medium opacity-85">· {TASK_STATUS_LABEL[delegation.taskStatus]}</span>
         )}
         {delegation.taskRoomId && (
           <a href={`/?room=${encodeURIComponent(delegation.taskRoomId)}`} className="underline" title="Continue in personal chat">Open task</a>
@@ -357,11 +357,11 @@ function MemoryMutationChips({
           return (
             <span
               key={`${m.entryId}-${m.action}`}
-              className="inline-flex max-w-full items-center gap-1.5 rounded-full border border-white/10 bg-[#151515] px-2.5 py-1 text-[11.5px] text-[#9A9A9A]"
+              className="inline-flex max-w-full items-center gap-1.5 rounded-full border border-[var(--border-hairline)] bg-[var(--bg-panel)] px-2.5 py-1 text-[11.5px] text-[var(--text-secondary)]"
             >
-              <BookOpen className="h-3 w-3 shrink-0 text-[#7A7A7A]" strokeWidth={1.7} />
+              <BookOpen className="h-3 w-3 shrink-0 text-[var(--text-muted)]" strokeWidth={1.7} />
               <span className="truncate">
-                {verb} {scopeLabel}: <strong className="font-medium text-[#D4D4D4]">{m.title}</strong>
+                {verb} {scopeLabel}: <strong className="font-medium text-[var(--text-primary)]">{m.title}</strong>
               </span>
             </span>
           );
@@ -373,15 +373,15 @@ function MemoryMutationChips({
             type="button"
             onClick={() => onOpenEntry(m.entryId)}
             title="Click to inspect, edit, or delete in Memory & Knowledge Base"
-            className="inline-flex max-w-full items-center gap-1.5 rounded-full border border-[rgba(0,153,255,0.28)] bg-[rgba(0,153,255,0.09)] px-2.5 py-1 text-[11.5px] text-[#B8DFFF] transition-colors hover:border-[rgba(0,153,255,0.5)] hover:bg-[rgba(0,153,255,0.18)]"
+            className="inline-flex max-w-full items-center gap-1.5 rounded-full border border-[var(--accent-primary-border)] bg-[var(--accent-primary-soft)] px-2.5 py-1 text-[11.5px] text-[var(--accent-primary)] transition-opacity hover:opacity-85"
           >
             {m.pinned ? (
-              <Pin className="h-3 w-3 shrink-0 fill-current text-[#7CC8FF]" strokeWidth={1.7} />
+              <Pin className="h-3 w-3 shrink-0 fill-current" strokeWidth={1.7} />
             ) : (
-              <BookOpen className="h-3 w-3 shrink-0 text-[#7CC8FF]" strokeWidth={1.7} />
+              <BookOpen className="h-3 w-3 shrink-0" strokeWidth={1.7} />
             )}
             <span className="truncate">
-              {verb} {scopeLabel}: <strong className="font-semibold text-[#F0F7FF]">{m.title}</strong>
+              {verb} {scopeLabel}: <strong className="font-semibold">{m.title}</strong>
             </span>
           </button>
         );
@@ -493,15 +493,15 @@ function ReplyQuoteBanner({
       type="button"
       onClick={onJump}
       title="Click to jump to replied message"
-      className={`mb-1.5 flex max-w-[85%] items-start gap-2 rounded-[10px] border border-[rgba(255,255,255,0.08)] bg-[#141414] px-2.5 py-1.5 text-left transition-colors hover:border-[rgba(255,255,255,0.18)] hover:bg-[#1B1B1B] sm:max-w-[70%] ${
+      className={`mb-1.5 flex max-w-[85%] items-start gap-2 rounded-[10px] border border-[var(--border-hairline)] bg-[var(--bg-panel)] px-2.5 py-1.5 text-left transition-colors hover:border-[var(--border-strong)] hover:bg-[var(--bg-hover)] sm:max-w-[70%] ${
         alignRight ? 'self-end' : 'self-start'
       }`}
       style={{ borderLeftWidth: '3px', borderLeftColor: accentColor }}
     >
-      <Reply className="mt-0.5 h-3 w-3 shrink-0 text-[#7A7A7A]" strokeWidth={1.7} />
+      <Reply className="mt-0.5 h-3 w-3 shrink-0 text-[var(--text-muted)]" strokeWidth={1.7} />
       <div className="min-w-0">
-        <div className="truncate text-[11px] font-semibold text-[#C8C8C8]">{senderLabel}</div>
-        <div className="truncate text-[11.5px] text-[#8A8A8A]">
+        <div className="truncate text-[11px] font-semibold text-[var(--text-primary)]">{senderLabel}</div>
+        <div className="truncate text-[11.5px] text-[var(--text-secondary)]">
           {summarizeReplyText(replyToMessage.contentMd)}
         </div>
       </div>
@@ -611,7 +611,7 @@ export const MessageBlock = memo(function MessageBlock({
                   onClick={() => onSaveToMemory(message)}
                   title="Save message to Memory & Knowledge Base"
                   aria-label="Save to memory"
-                  className="flex h-7 w-7 items-center justify-center rounded-full text-[#6B6B6B] transition-colors hover:bg-[#1E1E1E] hover:text-[#7CC8FF]"
+                  className="flex h-7 w-7 items-center justify-center rounded-full text-[var(--text-muted)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--accent-primary)]"
                 >
                   <BookmarkPlus className="h-3.5 w-3.5" strokeWidth={1.7} />
                 </button>
@@ -622,7 +622,7 @@ export const MessageBlock = memo(function MessageBlock({
                   onClick={() => onReply(message)}
                   title="Reply to this message"
                   aria-label="Reply to message"
-                  className="flex h-7 w-7 items-center justify-center rounded-full text-[#6B6B6B] transition-colors hover:bg-[#1E1E1E] hover:text-[#F4F4F4]"
+                  className="flex h-7 w-7 items-center justify-center rounded-full text-[var(--text-muted)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
                 >
                   <Reply className="h-3.5 w-3.5" strokeWidth={1.7} />
                 </button>
@@ -639,7 +639,13 @@ export const MessageBlock = memo(function MessageBlock({
             )}
 
             {message.contentMd.trim().length > 0 && (
-              <div className="min-w-0 max-w-full overflow-hidden rounded-[22px] rounded-br-[6px] bg-[#262626] px-4 py-2.5 text-[14.5px] leading-[1.55] text-[#F4F4F4]">
+              <div
+                className={`min-w-0 max-w-full overflow-hidden rounded-[20px] rounded-br-[6px] px-4 py-2.5 text-[14.5px] leading-[1.55] ${
+                  isIncomingReceipt
+                    ? 'border border-[var(--border-hairline)] bg-[var(--bg-panel)] text-[var(--text-primary)]'
+                    : 'bg-[var(--bubble-user-bg)] text-[var(--bubble-user-text)]'
+                }`}
+              >
                 {message.delegation && ['task', 'report', 'sent'].includes(message.delegation.kind)
                   ? <MarkdownRenderer content={message.contentMd}
                       botId={delegationSourceBotId}
@@ -649,14 +655,14 @@ export const MessageBlock = memo(function MessageBlock({
             )}
 
             {userEmbed && (
-              <div className="w-full max-w-full overflow-hidden rounded-[12px] border border-[rgba(255,255,255,0.1)] bg-[#101010] sm:min-w-[280px] sm:max-w-[460px]">
-                <div className="flex items-center justify-between gap-2 border-b border-[rgba(255,255,255,0.07)] bg-[#151515] px-3 py-1 text-[11px] text-[#BDBDBD]">
+              <div className="w-full max-w-full overflow-hidden rounded-[12px] border border-[var(--border-hairline)] bg-[var(--bg-panel)] sm:min-w-[280px] sm:max-w-[460px]">
+                <div className="flex items-center justify-between gap-2 border-b border-[var(--border-hairline)] bg-[var(--bg-elevated)] px-3 py-1 text-[11px] text-[var(--text-secondary)]">
                   <span>{userEmbed.spec.provider}</span>
                   <a
                     href={userEmbed.url}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1 text-[#7CC8FF] hover:underline"
+                    className="inline-flex items-center gap-1 text-[var(--accent-primary)] hover:underline"
                   >
                     <span>Open</span>
                     <ExternalLink className="h-3 w-3" strokeWidth={1.6} />
@@ -678,7 +684,7 @@ export const MessageBlock = memo(function MessageBlock({
         )}
 
         {showReceiptBody && (
-        <span className="mt-1 pr-1 font-mono-tabular text-[10.5px] text-[#555555] opacity-0 transition-opacity group-hover:opacity-100">
+        <span className="mt-1 pr-1 font-mono-tabular text-[10.5px] text-[var(--text-muted)]">
           {formatClock(message.createdAt)}
         </span>
         )}
@@ -717,26 +723,32 @@ export const MessageBlock = memo(function MessageBlock({
         <DelegationBadge delegation={message.delegation} botsById={botsById} align="start" />
       )}
 
-      {/* Show sender label on group rooms or bot-to-bot handoffs */}
-      {(isGroupRoom || triggeredByBot) && bot && (
-        <div className="mb-1.5 flex flex-wrap items-center gap-1.5 pl-1">
+      {/* Bot sender header (clean Page 4 identity + model badge + handoff pill) */}
+      {bot && (
+        <div className="mb-1.5 flex flex-wrap items-center gap-2 pl-0.5">
           <button
             type="button"
             onClick={() => onSelectBot?.(bot.id)}
-            className="inline-flex items-center gap-1.5 text-left transition-opacity hover:opacity-80"
+            className="inline-flex items-center gap-2 text-left transition-opacity hover:opacity-80"
           >
             <BotAvatar
               id={bot.id}
               name={bot.name}
               color={bot.color}
               isChief={bot.id === 'bot_chief'}
-              size={18}
+              size={22}
             />
-            <span className="text-[12.5px] font-semibold text-[#E8E8E8]">{bot.name}</span>
+            <span className="text-[13px] font-semibold text-[var(--text-primary)]">{bot.name}</span>
           </button>
 
+          {bot.model && (
+            <span className="rounded-full bg-[var(--accent-primary-soft)] px-2 py-0.5 font-mono-tabular text-[10.5px] font-medium text-[var(--accent-primary)]">
+              {bot.model}
+            </span>
+          )}
+
           {triggeredByBot && !message.delegation && (
-            <span className="inline-flex items-center gap-1 rounded-full bg-[rgba(0,153,255,0.1)] px-2 py-0.5 font-mono-tabular text-[10.5px] text-[#7CC8FF]">
+            <span className="inline-flex items-center gap-1 rounded-full bg-[var(--accent-primary-soft)] px-2 py-0.5 font-mono-tabular text-[10.5px] text-[var(--accent-primary)]">
               <CornerDownRight className="h-2.5 w-2.5" strokeWidth={1.6} />
               <span>from {triggeredByBot.handle}</span>
             </span>
@@ -752,10 +764,10 @@ export const MessageBlock = memo(function MessageBlock({
         />
       )}
 
-      {/* Chronological Multi-Bubble Stack (Grok Bot style: opening reply -> tool pill -> final summary) */}
-      <div className="flex w-full min-w-0 max-w-[94%] flex-col items-start gap-2 sm:max-w-[80%]">
+      {/* Chronological Multi-Bubble Stack (opening reply -> tool pill -> final summary) */}
+      <div className="flex w-full min-w-0 max-w-[96%] flex-col items-start gap-2 sm:max-w-[86%]">
         {message.thoughts && !hasAnyTools && (
-          <div className="w-full max-w-[520px]">
+          <div className="w-full max-w-[640px]">
             <ExecutionTrace traces={[]} thoughts={message.thoughts} isStreaming={isLive} />
           </div>
         )}
@@ -763,7 +775,7 @@ export const MessageBlock = memo(function MessageBlock({
         {renderGroups.map((item, idx) => {
           if (item.kind === 'tools') {
             return (
-              <div key={item.id} className="w-full max-w-[540px]">
+              <div key={item.id} className="w-full max-w-[640px]">
                 <ExecutionTrace
                   traces={item.traces}
                   thoughts={idx === 0 ? message.thoughts : null}
@@ -776,7 +788,7 @@ export const MessageBlock = memo(function MessageBlock({
           return (
             <div
               key={item.id}
-              className="w-fit min-w-0 max-w-full overflow-hidden rounded-[20px] rounded-bl-[6px] border border-[rgba(255,255,255,0.06)] bg-[#171717] px-4 py-3"
+              className="w-fit min-w-0 max-w-full overflow-hidden rounded-[18px] rounded-bl-[6px] border border-[var(--border-hairline)] bg-[var(--bg-panel)] px-4 py-3"
             >
               <MarkdownRenderer
                 content={item.contentMd}
@@ -794,7 +806,7 @@ export const MessageBlock = memo(function MessageBlock({
           />
         )}
 
-        {/* Takt live animated eyes + real-time process status */}
+        {/* Takt live animated rhythm mark + real-time process status */}
         {isLive && (
           <LiveActivityIndicator
             label={liveActivityLabel}
@@ -804,7 +816,7 @@ export const MessageBlock = memo(function MessageBlock({
         )}
 
         {message.status === 'error' && message.errorMessage && (
-          <div className="flex w-fit max-w-full flex-col gap-2 rounded-[14px] border border-[rgba(217,83,79,0.28)] bg-[rgba(217,83,79,0.08)] px-3.5 py-2.5 text-[12px] text-[#E68A87]">
+          <div className="flex w-fit max-w-full flex-col gap-2 rounded-[14px] border border-[var(--accent-danger)]/30 bg-[var(--accent-danger-soft)] px-3.5 py-2.5 text-[12px] text-[var(--accent-danger)]">
             <div className="font-mono-tabular whitespace-pre-wrap break-words">
               {message.errorMessage}
             </div>
@@ -818,7 +830,7 @@ export const MessageBlock = memo(function MessageBlock({
                       `${mention}Resume the last task from existing progress in the workspace (do not restart from scratch if output already exists). For heavy or long-running work, run it as a background job.`
                     );
                   }}
-                  className="inline-flex items-center gap-1 rounded-[8px] border border-[rgba(0,153,255,0.38)] bg-[rgba(0,153,255,0.14)] px-2.5 py-1 text-[11.5px] font-medium text-[#9FD4FF] transition-colors hover:bg-[rgba(0,153,255,0.24)]"
+                  className="inline-flex items-center gap-1 rounded-[8px] border border-[var(--accent-primary-border)] bg-[var(--accent-primary-soft)] px-2.5 py-1 text-[11.5px] font-medium text-[var(--accent-primary)] transition-opacity hover:opacity-85"
                 >
                   <Play className="h-3 w-3 fill-current" strokeWidth={1.7} />
                   <span>Resume</span>
@@ -829,7 +841,7 @@ export const MessageBlock = memo(function MessageBlock({
                     const mention = isGroupRoom && bot?.handle ? `${bot.handle} ` : '';
                     onQuickPrompt(`${mention}Please retry the last request.`);
                   }}
-                  className="inline-flex items-center gap-1 rounded-[8px] border border-white/12 bg-white/5 px-2.5 py-1 text-[11.5px] font-medium text-[#D4D4D4] transition-colors hover:bg-white/10"
+                  className="inline-flex items-center gap-1 rounded-[8px] border border-[var(--border-strong)] bg-[var(--bg-panel)] px-2.5 py-1 text-[11.5px] font-medium text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-hover)]"
                 >
                   <RotateCcw className="h-3 w-3" strokeWidth={1.7} />
                   <span>Retry</span>
@@ -842,13 +854,13 @@ export const MessageBlock = memo(function MessageBlock({
 
       {/* Footer metadata + Reply action */}
       {!isLive && (
-        <div className="mt-1 flex items-center gap-2 pl-1 font-mono-tabular text-[10.5px] text-[#5C5C5C] opacity-70 transition-opacity group-hover:opacity-100">
+        <div className="mt-1 flex items-center gap-2 pl-1 font-mono-tabular text-[10.5px] text-[var(--text-muted)] opacity-80 transition-opacity group-hover:opacity-100">
           {onReply && message.contentMd.trim() && (
             <button
               type="button"
               onClick={() => onReply(message)}
               title={bot ? `Reply to ${bot.name}` : 'Reply to this message'}
-              className="inline-flex items-center gap-1 rounded-full px-1.5 py-0.5 text-[#8A8A8A] transition-colors hover:bg-[#1E1E1E] hover:text-[#F4F4F4]"
+              className="inline-flex items-center gap-1 rounded-full px-1.5 py-0.5 text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
             >
               <Reply className="h-3 w-3" strokeWidth={1.7} />
               <span>Reply</span>
@@ -859,7 +871,7 @@ export const MessageBlock = memo(function MessageBlock({
               type="button"
               onClick={() => onSaveToMemory(message)}
               title="Save message to Memory & Knowledge Base"
-              className="inline-flex items-center gap-1 rounded-full px-1.5 py-0.5 text-[#8A8A8A] transition-colors hover:bg-[#1E1E1E] hover:text-[#7CC8FF]"
+              className="inline-flex items-center gap-1 rounded-full px-1.5 py-0.5 text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--accent-primary)]"
             >
               <BookmarkPlus className="h-3 w-3" strokeWidth={1.7} />
               <span>Remember</span>

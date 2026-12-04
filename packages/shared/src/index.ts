@@ -1107,14 +1107,6 @@ export const PLUGIN_CATALOG: PluginCatalogItem[] = [
     marketplace: 'antigravity-plugins-partners',
   },
   {
-    name: 'figma',
-    target: 'figma@antigravity-plugins-partners',
-    displayName: 'Figma',
-    category: 'Design & Productivity',
-    description: 'Inspect Figma designs, Code Connect, and edit Figma files.',
-    marketplace: 'antigravity-plugins-partners',
-  },
-  {
     name: 'clickup',
     target: 'clickup@antigravity-plugins-partners',
     displayName: 'ClickUp',
