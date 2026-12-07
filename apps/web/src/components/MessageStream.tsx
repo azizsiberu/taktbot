@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Loader2 } from 'lucide-react';
 import type { Bot, Message, Room, SecretRequest, SecretScope } from '@takt/shared';
 import { distanceFromBottom, isNearBottom } from '../lib/scroll-follow';
@@ -38,7 +38,7 @@ interface MessageStreamProps {
   onSkipSecretRequest?: (requestId: string) => Promise<void>;
 }
 
-export function MessageStream({
+export const MessageStream = memo(function MessageStream({
   room,
   messages,
   loadingHistory = false,
@@ -224,13 +224,13 @@ export function MessageStream({
         ];
 
   return (
-    <div className="relative flex min-h-0 flex-1 flex-col">
+    <div className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-x-hidden">
     <div
       ref={scrollerRef}
       onScroll={handleScroll}
-      className="flex-1 overflow-y-auto px-3.5 py-4 sm:px-6 sm:py-6"
+      className="flex-1 overflow-x-hidden overflow-y-auto px-3.5 py-4 sm:px-6 sm:py-6"
     >
-      <div className="mx-auto flex w-full max-w-[780px] flex-col gap-4">
+      <div className="mx-auto flex w-full min-w-0 max-w-[780px] flex-col gap-4">
         {loadingHistory && roomMessages.length === 0 ? (
           <div className="flex flex-col gap-4 py-6" aria-label="Loading conversation">
             <div className="h-12 w-2/3 animate-pulse rounded-[18px] bg-[var(--bg-elevated)]" />
@@ -294,28 +294,37 @@ export function MessageStream({
                 ? messagesById.get(msg.replyToMessageId)
                 : undefined;
               const replyBot = replyTarget?.botId ? botsById.get(replyTarget.botId) : undefined;
+              const isLiveMsg = msg.status === 'queued' || msg.status === 'streaming';
               return (
-                <MessageBlock
+                <div
                   key={msg.id}
-                  message={msg}
-                  bot={msg.botId ? botsById.get(msg.botId) : undefined}
-                  botsById={botsById}
-                  triggeredByBot={
-                    msg.triggeredByBotId ? botsById.get(msg.triggeredByBotId) : undefined
+                  className={
+                    isLiveMsg
+                      ? 'w-full min-w-0'
+                      : 'w-full min-w-0 [content-visibility:auto] [contain-intrinsic-size:auto_120px]'
                   }
-                  replyToMessage={replyTarget}
-                  replyToBot={replyBot}
-                  highlighted={highlightedId === msg.id}
-                  isGroupRoom={isGroup}
-                  onSelectBot={onSelectBot}
-                  onCancelRun={onCancelRun}
-                  onQuickPrompt={onQuickPrompt}
-                  onOpenFile={onOpenFile}
-                  onReply={onReplyMessage}
-                  onSaveToMemory={onSaveMessageToMemory}
-                  onOpenMemoryEntry={onOpenMemoryEntry}
-                  onJumpToMessage={handleJumpToMessage}
-                />
+                >
+                  <MessageBlock
+                    message={msg}
+                    bot={msg.botId ? botsById.get(msg.botId) : undefined}
+                    botsById={botsById}
+                    triggeredByBot={
+                      msg.triggeredByBotId ? botsById.get(msg.triggeredByBotId) : undefined
+                    }
+                    replyToMessage={replyTarget}
+                    replyToBot={replyBot}
+                    highlighted={highlightedId === msg.id}
+                    isGroupRoom={isGroup}
+                    onSelectBot={onSelectBot}
+                    onCancelRun={onCancelRun}
+                    onQuickPrompt={onQuickPrompt}
+                    onOpenFile={onOpenFile}
+                    onReply={onReplyMessage}
+                    onSaveToMemory={onSaveMessageToMemory}
+                    onOpenMemoryEntry={onOpenMemoryEntry}
+                    onJumpToMessage={handleJumpToMessage}
+                  />
+                </div>
               );
             })}
           </>
@@ -368,4 +377,4 @@ export function MessageStream({
     )}
     </div>
   );
-}
+});

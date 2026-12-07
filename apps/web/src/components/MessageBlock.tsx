@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useState } from 'react';
+import { memo, useCallback, useEffect, useMemo, useState } from 'react';
 import {
   BookmarkPlus,
   BookOpen,
@@ -341,7 +341,7 @@ function MemoryMutationChips({
   if (!mutations || mutations.length === 0) return null;
 
   return (
-    <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+    <div className="flex w-full min-w-0 max-w-full flex-wrap items-center gap-1.5 pt-0.5">
       {mutations.map((m) => {
         const scopeLabel =
           m.scope === 'global' ? 'Global Memory' : m.scope === 'room' ? 'Room Memory' : 'Bot Memory';
@@ -357,10 +357,10 @@ function MemoryMutationChips({
           return (
             <span
               key={`${m.entryId}-${m.action}`}
-              className="inline-flex max-w-full items-center gap-1.5 rounded-full border border-[var(--border-hairline)] bg-[var(--bg-panel)] px-2.5 py-1 text-[11.5px] text-[var(--text-secondary)]"
+              className="inline-flex min-w-0 max-w-full items-center gap-1.5 overflow-hidden rounded-full border border-[var(--border-hairline)] bg-[var(--bg-panel)] px-2.5 py-1 text-[11.5px] text-[var(--text-secondary)]"
             >
               <BookOpen className="h-3 w-3 shrink-0 text-[var(--text-muted)]" strokeWidth={1.7} />
-              <span className="truncate">
+              <span className="min-w-0 truncate">
                 {verb} {scopeLabel}: <strong className="font-medium text-[var(--text-primary)]">{m.title}</strong>
               </span>
             </span>
@@ -373,14 +373,14 @@ function MemoryMutationChips({
             type="button"
             onClick={() => onOpenEntry(m.entryId)}
             title="Click to inspect, edit, or delete in Memory & Knowledge Base"
-            className="inline-flex max-w-full items-center gap-1.5 rounded-full border border-[var(--accent-primary-border)] bg-[var(--accent-primary-soft)] px-2.5 py-1 text-[11.5px] text-[var(--accent-primary)] transition-opacity hover:opacity-85"
+            className="inline-flex min-w-0 max-w-full items-center gap-1.5 overflow-hidden rounded-full border border-[var(--accent-primary-border)] bg-[var(--accent-primary-soft)] px-2.5 py-1 text-[11.5px] text-[var(--accent-primary)] transition-opacity hover:opacity-85"
           >
             {m.pinned ? (
               <Pin className="h-3 w-3 shrink-0 fill-current" strokeWidth={1.7} />
             ) : (
               <BookOpen className="h-3 w-3 shrink-0" strokeWidth={1.7} />
             )}
-            <span className="truncate">
+            <span className="min-w-0 truncate">
               {verb} {scopeLabel}: <strong className="font-semibold">{m.title}</strong>
             </span>
           </button>
@@ -577,7 +577,7 @@ export const MessageBlock = memo(function MessageBlock({
     return (
       <div
         data-message-id={message.id}
-        className={`group flex flex-col ${isIncomingReceipt ? 'items-start' : 'items-end'} rounded-[16px] transition-all duration-300 ${
+        className={`group flex w-full min-w-0 max-w-full flex-col ${isIncomingReceipt ? 'items-start' : 'items-end'} rounded-[16px] transition-all duration-300 ${
           highlighted ? 'bg-[rgba(66,133,244,0.12)] p-1.5 ring-1 ring-[rgba(66,133,244,0.45)]' : ''
         }`}
       >
@@ -602,7 +602,7 @@ export const MessageBlock = memo(function MessageBlock({
         )}
 
         {showReceiptBody && (
-        <div className="flex max-w-[85%] items-start gap-1 sm:max-w-[74%]">
+        <div className="flex min-w-0 max-w-[92%] items-start gap-1 sm:max-w-[74%]">
           {(onReply || (onSaveToMemory && !message.delegation && message.contentMd.trim())) && (
             <div className="mt-1 flex shrink-0 items-center gap-0.5 opacity-0 transition-all group-hover:opacity-100 focus-within:opacity-100">
               {onSaveToMemory && !message.delegation && message.contentMd.trim() && (
@@ -701,7 +701,10 @@ export const MessageBlock = memo(function MessageBlock({
     );
   }
 
-  const renderGroups = withVisibleText(message, buildRenderGroups(message));
+  const renderGroups = useMemo(
+    () => withVisibleText(message, buildRenderGroups(message)),
+    [message]
+  );
   const hasAnyRenderedText = renderGroups.some((g) => g.kind === 'text');
   const hasAnyTools = renderGroups.some((g) => g.kind === 'tools');
   const liveActivityLabel = isLive
@@ -715,7 +718,7 @@ export const MessageBlock = memo(function MessageBlock({
   return (
     <div
       data-message-id={message.id}
-      className={`group flex flex-col items-start rounded-[16px] transition-all duration-300 ${
+      className={`group flex w-full min-w-0 max-w-full flex-col items-start rounded-[16px] transition-all duration-300 ${
         highlighted ? 'bg-[rgba(66,133,244,0.12)] p-1.5 ring-1 ring-[rgba(66,133,244,0.45)]' : ''
       }`}
     >
@@ -765,9 +768,9 @@ export const MessageBlock = memo(function MessageBlock({
       )}
 
       {/* Chronological Multi-Bubble Stack (opening reply -> tool pill -> final summary) */}
-      <div className="flex w-full min-w-0 max-w-[96%] flex-col items-start gap-2 sm:max-w-[86%]">
+      <div className="flex w-full min-w-0 max-w-full flex-col items-start gap-2 sm:max-w-[86%]">
         {message.thoughts && !hasAnyTools && (
-          <div className="w-full max-w-[640px]">
+          <div className="w-full min-w-0 max-w-[640px]">
             <ExecutionTrace traces={[]} thoughts={message.thoughts} isStreaming={isLive} />
           </div>
         )}
@@ -775,7 +778,7 @@ export const MessageBlock = memo(function MessageBlock({
         {renderGroups.map((item, idx) => {
           if (item.kind === 'tools') {
             return (
-              <div key={item.id} className="w-full max-w-[640px]">
+              <div key={item.id} className="w-full min-w-0 max-w-[640px]">
                 <ExecutionTrace
                   traces={item.traces}
                   thoughts={idx === 0 ? message.thoughts : null}
@@ -788,7 +791,7 @@ export const MessageBlock = memo(function MessageBlock({
           return (
             <div
               key={item.id}
-              className="w-fit min-w-0 max-w-full overflow-hidden rounded-[18px] rounded-bl-[6px] border border-[var(--border-hairline)] bg-[var(--bg-panel)] px-4 py-3"
+              className="w-fit min-w-0 max-w-full overflow-hidden rounded-[18px] rounded-bl-[6px] border border-[var(--border-hairline)] bg-[var(--bg-panel)] px-3.5 py-2.5 sm:px-4 sm:py-3"
             >
               <MarkdownRenderer
                 content={item.contentMd}

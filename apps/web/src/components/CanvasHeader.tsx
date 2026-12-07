@@ -6,6 +6,7 @@ import {
   Eraser,
   Menu,
   MessageSquarePlus,
+  PanelLeftOpen,
   PanelRight,
   Pencil,
   Pin,
@@ -23,6 +24,8 @@ interface CanvasHeaderProps {
   botsById: Map<string, Bot>;
   selectedBot: Bot | null;
   inspectorOpen: boolean;
+  sidebarCollapsed?: boolean;
+  onToggleSidebar?: () => void;
   onOpenMobileMenu: () => void;
   onToggleInspector: () => void;
   onToggleAutoRelay: (room: Room) => void;
@@ -41,6 +44,8 @@ export function CanvasHeader({
   botsById,
   selectedBot,
   inspectorOpen,
+  sidebarCollapsed = false,
+  onToggleSidebar,
   onOpenMobileMenu,
   onToggleInspector,
   onToggleAutoRelay,
@@ -56,11 +61,14 @@ export function CanvasHeader({
   const [draftTitle, setDraftTitle] = useState('');
   const [confirmClearId, setConfirmClearId] = useState<string | null>(null);
   const [clearing, setClearing] = useState(false);
+  const [confirmDeleteThread, setConfirmDeleteThread] = useState<Room | null>(null);
+  const [deleting, setDeleting] = useState(false);
 
   useEffect(() => {
     setHistoryOpen(false);
     setEditingId(null);
     setConfirmClearId(null);
+    setConfirmDeleteThread(null);
   }, [room?.id]);
 
   const defaultBot = room?.defaultBotId ? botsById.get(room.defaultBotId) ?? selectedBot : selectedBot;
@@ -83,12 +91,23 @@ export function CanvasHeader({
     0
   );
 
-  const threadLabel = room?.parentRoomId ? room.title : 'Main';
+  const isCurrentMain = Boolean(room && (room.isMainThread ?? !room.parentRoomId));
+  const threadLabel = !room
+    ? 'Main'
+    : isCurrentMain && !room.parentRoomId
+      ? 'Main'
+      : room.title || 'Original';
   const threadCountLabel = `${threadRooms.length} ${threadRooms.length === 1 ? 'thread' : 'threads'}`;
+
+  const isDeletableThread = (target: Room) => {
+    if (target.id === 'room_hq') return false;
+    const isMain = target.isMainThread ?? !target.parentRoomId;
+    return !isMain && threadRooms.length > 1;
+  };
 
   const startRename = (target: Room) => {
     setEditingId(target.id);
-    setDraftTitle(target.parentRoomId ? target.title : 'Main');
+    setDraftTitle(target.title || (target.parentRoomId ? '' : 'Original'));
   };
 
   const commitRename = async (roomId: string) => {
@@ -110,6 +129,18 @@ export function CanvasHeader({
         >
           <Menu className="h-4 w-4" strokeWidth={1.7} />
         </button>
+
+        {sidebarCollapsed && onToggleSidebar && (
+          <button
+            type="button"
+            onClick={onToggleSidebar}
+            title="Expand sidebar (Cmd/Ctrl + B)"
+            aria-label="Expand sidebar"
+            className="hidden h-9 w-9 shrink-0 items-center justify-center rounded-full border border-[var(--border-hairline)] bg-[var(--bg-elevated)] text-[var(--text-secondary)] transition-colors hover:border-[var(--border-strong)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] md:flex"
+          >
+            <PanelLeftOpen className="h-4 w-4" strokeWidth={1.7} />
+          </button>
+        )}
 
         {room && (
           <div className="flex min-w-0 items-center gap-3">
@@ -194,11 +225,12 @@ export function CanvasHeader({
                 <div className="flex items-center gap-1.5">
                   <button
                     type="button"
-                    onClick={() =>
-                      setConfirmClearId((prev) => (prev === room.id ? null : room.id))
-                    }
+                    onClick={() => {
+                      setConfirmDeleteThread(null);
+                      setConfirmClearId((prev) => (prev === room.id ? null : room.id));
+                    }}
                     title="Clear messages and reset session memory in this thread"
-                    className={`inline-flex items-center gap-1 whitespace-nowrap rounded-full px-2.5 py-1 text-[11.5px] font-medium transition-colors ${
+                    className={`inline-flex min-h-[34px] items-center gap-1 whitespace-nowrap rounded-full px-2.5 py-1 text-[11.5px] font-medium transition-colors ${
                       confirmClearId === room.id
                         ? 'bg-[var(--accent-danger-soft)] text-[var(--accent-danger)]'
                         : 'bg-[var(--bg-elevated)] text-[var(--text-secondary)] hover:bg-[var(--accent-danger-soft)] hover:text-[var(--accent-danger)]'
@@ -207,6 +239,26 @@ export function CanvasHeader({
                     <Eraser className="h-3 w-3" strokeWidth={1.7} />
                     <span>Clear</span>
                   </button>
+
+                  {isDeletableThread(room) && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setConfirmClearId(null);
+                        setConfirmDeleteThread((prev) => (prev?.id === room.id ? null : room));
+                      }}
+                      title="Delete current thread"
+                      aria-label="Delete current thread"
+                      className={`inline-flex min-h-[34px] items-center gap-1 whitespace-nowrap rounded-full px-2.5 py-1 text-[11.5px] font-medium transition-colors ${
+                        confirmDeleteThread?.id === room.id
+                          ? 'bg-[var(--accent-danger-soft)] text-[var(--accent-danger)]'
+                          : 'bg-[var(--bg-elevated)] text-[var(--text-secondary)] hover:bg-[var(--accent-danger-soft)] hover:text-[var(--accent-danger)]'
+                      }`}
+                    >
+                      <Trash2 className="h-3 w-3" strokeWidth={1.7} />
+                      <span>Delete</span>
+                    </button>
+                  )}
 
                   <button
                     type="button"
@@ -257,13 +309,56 @@ export function CanvasHeader({
                 </div>
               )}
 
+              {confirmDeleteThread && (
+                <div className="mx-1.5 mb-2 rounded-[10px] border border-[var(--accent-danger)]/35 bg-[var(--accent-danger-soft)] p-2.5">
+                  <p className="text-[12px] leading-[1.4] text-[var(--text-primary)]">
+                    Delete thread{' '}
+                    <strong className="font-semibold">
+                      &ldquo;{confirmDeleteThread.title}&rdquo;
+                    </strong>{' '}
+                    and all its messages? This cannot be undone.
+                  </p>
+                  <div className="mt-2.5 flex items-center justify-end gap-2">
+                    <button
+                      type="button"
+                      disabled={deleting}
+                      onClick={() => setConfirmDeleteThread(null)}
+                      className="min-h-[44px] rounded-[8px] border border-[var(--border-strong)] bg-[var(--bg-panel)] px-3.5 py-1.5 text-[12px] font-medium text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-hover)] disabled:opacity-50 md:min-h-0"
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      type="button"
+                      disabled={deleting}
+                      onClick={async () => {
+                        setDeleting(true);
+                        try {
+                          await onDeleteConversation(confirmDeleteThread.id);
+                          setConfirmDeleteThread(null);
+                          if (confirmDeleteThread.id === room.id) {
+                            setHistoryOpen(false);
+                          }
+                        } finally {
+                          setDeleting(false);
+                        }
+                      }}
+                      className="min-h-[44px] rounded-[8px] bg-[var(--accent-danger)] px-3.5 py-1.5 text-[12px] font-semibold text-white transition-opacity hover:opacity-90 disabled:opacity-50 md:min-h-0"
+                    >
+                      {deleting ? 'Deleting…' : 'Delete Thread'}
+                    </button>
+                  </div>
+                </div>
+              )}
+
               <div className="max-h-[280px] space-y-0.5 overflow-y-auto">
                 {threadRooms.map((t) => {
                   const isActive = t.id === room.id;
                   const isRunning = runningRoomIds.has(t.id);
                   const unread = isActive ? 0 : t.unreadCount ?? 0;
                   const isMain = t.isMainThread ?? !t.parentRoomId;
-                  const label = t.parentRoomId ? t.title : 'Original';
+                  const canDelete = isDeletableThread(t);
+                  const canRename = t.id !== 'room_hq' && (Boolean(t.parentRoomId) || !isMain);
+                  const label = t.parentRoomId ? t.title : isMain ? 'Original' : t.title || 'Original';
 
                   if (editingId === t.id) {
                     return (
@@ -350,36 +445,42 @@ export function CanvasHeader({
                         )}
                       </button>
 
-                      <div className="flex shrink-0 items-center gap-0.5 opacity-0 transition-opacity group-hover:opacity-100">
+                      <div className="flex shrink-0 items-center gap-0.5 opacity-100 transition-opacity md:opacity-0 md:group-hover:opacity-100 md:group-focus-within:opacity-100">
                         {!isMain && (
                           <button
                             type="button"
                             onClick={() => void onSetMainConversation(t.id)}
                             title="Set as Main thread"
-                            className="rounded p-1 text-[var(--text-muted)] hover:bg-[var(--bg-elevated)] hover:text-[var(--accent-primary)]"
+                            aria-label={`Set ${label} as Main thread`}
+                            className="flex h-11 w-11 items-center justify-center rounded-lg text-[var(--text-muted)] hover:bg-[var(--bg-elevated)] hover:text-[var(--accent-primary)] md:h-7 md:w-7 md:rounded"
                           >
-                            <Pin className="h-3 w-3" strokeWidth={1.7} />
+                            <Pin className="h-3.5 w-3.5 md:h-3 md:w-3" strokeWidth={1.7} />
                           </button>
                         )}
-                        {t.parentRoomId && (
-                          <>
-                            <button
-                              type="button"
-                              onClick={() => startRename(t)}
-                              title="Rename"
-                              className="rounded p-1 text-[var(--text-muted)] hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)]"
-                            >
-                              <Pencil className="h-3 w-3" strokeWidth={1.6} />
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => void onDeleteConversation(t.id)}
-                              title="Delete conversation"
-                              className="rounded p-1 text-[var(--text-muted)] hover:bg-[var(--bg-elevated)] hover:text-[var(--accent-danger)]"
-                            >
-                              <Trash2 className="h-3 w-3" strokeWidth={1.6} />
-                            </button>
-                          </>
+                        {canRename && (
+                          <button
+                            type="button"
+                            onClick={() => startRename(t)}
+                            title="Rename thread"
+                            aria-label={`Rename ${label}`}
+                            className="flex h-11 w-11 items-center justify-center rounded-lg text-[var(--text-muted)] hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)] md:h-7 md:w-7 md:rounded"
+                          >
+                            <Pencil className="h-3.5 w-3.5 md:h-3 md:w-3" strokeWidth={1.6} />
+                          </button>
+                        )}
+                        {canDelete && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setConfirmClearId(null);
+                              setConfirmDeleteThread(t);
+                            }}
+                            title="Delete thread"
+                            aria-label={`Delete ${label}`}
+                            className="flex h-11 w-11 items-center justify-center rounded-lg text-[var(--text-muted)] hover:bg-[var(--bg-elevated)] hover:text-[var(--accent-danger)] md:h-7 md:w-7 md:rounded"
+                          >
+                            <Trash2 className="h-3.5 w-3.5 md:h-3 md:w-3" strokeWidth={1.6} />
+                          </button>
                         )}
                       </div>
                     </div>

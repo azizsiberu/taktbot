@@ -7,6 +7,7 @@ import {
   LogOut,
   Monitor,
   Moon,
+  PanelLeftClose,
   Plus,
   Search,
   Settings,
@@ -101,6 +102,8 @@ interface LeftRailProps {
   usage: UsageResponse | null;
   currentUser: AuthUser | null;
   installedPluginsCount: number;
+  collapsed?: boolean;
+  onToggleCollapse?: () => void;
   mobileOpen?: boolean;
   onCloseMobile?: () => void;
   onSelectRoom: (roomId: string) => void;
@@ -136,6 +139,7 @@ function RailInner({
   usage,
   currentUser,
   installedPluginsCount,
+  onToggleCollapse,
   onCloseMobile,
   onSelectRoom,
   onOpenBotDm,
@@ -311,6 +315,18 @@ function RailInner({
             <Plus className="h-3.5 w-3.5" strokeWidth={2.2} />
             <span>New bot</span>
           </button>
+
+          {onToggleCollapse && !onCloseMobile && (
+            <button
+              type="button"
+              onClick={onToggleCollapse}
+              title="Collapse sidebar (Cmd/Ctrl + B)"
+              aria-label="Collapse sidebar"
+              className="hidden h-8 w-8 items-center justify-center rounded-full text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] md:flex"
+            >
+              <PanelLeftClose className="h-4 w-4" strokeWidth={1.7} />
+            </button>
+          )}
 
           {onCloseMobile && (
             <button
@@ -860,14 +876,16 @@ function RailInner({
 }
 
 export function LeftRail(props: LeftRailProps) {
-  const { mobileOpen, onCloseMobile, ...rest } = props;
+  const { collapsed = false, onToggleCollapse, mobileOpen, onCloseMobile, ...rest } = props;
 
   return (
     <>
-      {/* Desktop Static Left Rail (280px) */}
-      <aside className="hidden h-full w-[280px] shrink-0 border-r border-[var(--border-hairline)] md:flex">
-        <RailInner {...rest} />
-      </aside>
+      {/* Desktop Static Left Rail (280px, collapsible) */}
+      {!collapsed && (
+        <aside className="hidden h-full w-[280px] shrink-0 border-r border-[var(--border-hairline)] md:flex">
+          <RailInner {...rest} onToggleCollapse={onToggleCollapse} />
+        </aside>
+      )}
 
       {/* Mobile Slide-Over Drawer */}
       {mobileOpen && (

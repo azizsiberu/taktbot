@@ -54,6 +54,8 @@ import { BrandingModal } from './components/BrandingModal';
 import { KnowledgeModal, type KnowledgeDraftInit } from './components/KnowledgeModal';
 
 const ROOM_PAGE_LIMIT = 50;
+const SIDEBAR_COLLAPSED_STORAGE_KEY = 'takt.sidebarCollapsed';
+const ACTIVE_ROOM_STORAGE_KEY = 'takt.activeRoomId';
 
 interface RoomMessagesBucket {
   items: Message[];
@@ -84,6 +86,13 @@ export function App() {
   const [sending, setSending] = useState(false);
 
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(() => {
+    try {
+      return window.localStorage.getItem(SIDEBAR_COLLAPSED_STORAGE_KEY) === '1';
+    } catch {
+      return false;
+    }
+  });
   // Hidden by default for a clean, approachable chat experience (toggle via header pill or Cmd+I)
   const [inspectorOpen, setInspectorOpen] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
@@ -152,8 +161,11 @@ export function App() {
   const roomsRef = useRef(rooms);
   roomsRef.current = rooms;
   const historyReadyRef = useRef(false);
+  const applyingPopRef = useRef(false);
+  const pendingOverlayBackRef = useRef(0);
   const overlayStackRef = useRef<string[]>([]);
   const lastHistoryPlanRef = useRef('');
+  const roomFetchSeqRef = useRef<Map<string, number>>(new Map());
   const activeBucket = activeRoomId ? messagesByRoom[activeRoomId] : undefined;
   const messages = activeBucket?.items ?? EMPTY_MESSAGES;
   const roomHistoryLoading = Boolean(activeRoomId && !activeBucket?.loaded);
@@ -236,6 +248,20 @@ export function App() {
     const onPop = (event: PopStateEvent) => {
       const nav = readTaktNav(event.state);
       if (!nav?.roomId) return;
+      if (pendingOverlayBackRef.current > 0) {
+        pendingOverlayBackRef.current -= 1;
+        // Programmatic overlay-close back: never let it hijack activeRoomId if the user switched threads
+        const currentRoomId = activeRoomIdRef.current;
+        if (currentRoomId && nav.roomId !== currentRoomId) {
+          window.history.replaceState(
+            { takt: { roomId: currentRoomId, overlays: overlayStackRef.current } },
+            '',
+            roomHref(window.location.href, currentRoomId)
+          );
+        }
+        return;
+      }
+      applyingPopRef.current = true;
       overlayStackRef.current = nav.overlays;
       setActiveRoomId(nav.roomId);
       applyNavOverlays(nav.overlays);
@@ -245,7 +271,27 @@ export function App() {
   }, []);
 
   useEffect(() => {
+    try {
+      window.localStorage.setItem(SIDEBAR_COLLAPSED_STORAGE_KEY, sidebarCollapsed ? '1' : '0');
+    } catch {
+      // ignore storage errors
+    }
+  }, [sidebarCollapsed]);
+
+  useEffect(() => {
+    if (!activeRoomId) return;
+    try {
+      window.localStorage.setItem(ACTIVE_ROOM_STORAGE_KEY, activeRoomId);
+    } catch {
+      // ignore storage errors
+    }
+  }, [activeRoomId]);
+
+  useEffect(() => {
     if (authState !== 'ready' || !activeRoomId) return;
+
+    const isApplyingPop = applyingPopRef.current;
+    applyingPopRef.current = false;
 
     const existing = readTaktNav(window.history.state);
     if (!historyReadyRef.current && existing?.roomId === activeRoomId) {
@@ -268,7 +314,7 @@ export function App() {
       history: readTaktNav(window.history.state),
       desired: { roomId: activeRoomId, overlays: ordered },
       parentRoomId,
-      applyingPop: false,
+      applyingPop: isApplyingPop,
     });
     const planKey = JSON.stringify(plan);
     if (planKey === lastHistoryPlanRef.current) return;
@@ -279,6 +325,7 @@ export function App() {
       return;
     }
     if (plan.type === 'back') {
+      pendingOverlayBackRef.current += 1;
       window.history.go(-plan.steps);
       return;
     }
@@ -515,9 +562,16 @@ export function App() {
         .catch(() => {});
 
       setActiveRoomId((prev) => {
-        if (prev && roomsRes.rooms.some((r) => r.id === prev)) return prev;
+        // Never kick the user out of an already-selected thread during background workspace refreshes
+        if (prev) return prev;
         const linkedRoom = parseRoomFromUrl(window.location.href);
         if (linkedRoom && roomsRes.rooms.some((r) => r.id === linkedRoom)) return linkedRoom;
+        try {
+          const savedRoom = window.localStorage.getItem(ACTIVE_ROOM_STORAGE_KEY);
+          if (savedRoom && roomsRes.rooms.some((r) => r.id === savedRoom)) return savedRoom;
+        } catch {
+          // ignore storage errors
+        }
         const hq = roomsRes.rooms.find((r) => r.id === 'room_hq');
         return hq?.id ?? roomsRes.rooms[0]?.id ?? null;
       });
@@ -747,12 +801,15 @@ export function App() {
 
   const refreshRoomMessages = useCallback(
     async (roomId: string, opts?: { signal?: AbortSignal }) => {
+      const nextSeq = (roomFetchSeqRef.current.get(roomId) ?? 0) + 1;
+      roomFetchSeqRef.current.set(roomId, nextSeq);
       try {
         const res = await api.getRoomMessages(roomId, {
           limit: ROOM_PAGE_LIMIT,
           signal: opts?.signal,
         });
         if (opts?.signal?.aborted) return;
+        if (roomFetchSeqRef.current.get(roomId) !== nextSeq) return;
         applyLatestRoomPage(roomId, res);
         setRooms((prev) => prev.map((r) => (r.id === roomId ? { ...r, ...res.room } : r)));
         if (activeRoomIdRef.current === roomId && res.room.defaultBotId) {
@@ -1303,7 +1360,7 @@ export function App() {
     };
   }, [authState, activeRoomId, refreshRoomMessages, applySseEvent]);
 
-  // Global keyboard shortcuts (Cmd/Ctrl + K, Cmd/Ctrl + I)
+  // Global keyboard shortcuts (Cmd/Ctrl + K, Cmd/Ctrl + I, Cmd/Ctrl + B, Cmd/Ctrl + Shift + O)
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       const mod = e.metaKey || e.ctrlKey;
@@ -1313,6 +1370,9 @@ export function App() {
       } else if (mod && e.key.toLowerCase() === 'i') {
         e.preventDefault();
         setInspectorOpen((v) => !v);
+      } else if (mod && !e.shiftKey && e.key.toLowerCase() === 'b') {
+        e.preventDefault();
+        setSidebarCollapsed((v) => !v);
       } else if (mod && e.shiftKey && e.key.toLowerCase() === 'o') {
         e.preventDefault();
         if (activeRoom) void handleNewConversation(activeRoom);
@@ -1383,13 +1443,81 @@ export function App() {
     }
   };
 
-  const handleCancelRun = async (runId: string) => {
-    await api.cancelRun(runId);
-    const roomId = activeRoomIdRef.current;
-    if (roomId) {
-      void refreshRoomMessages(roomId);
-    }
-  };
+  const handleCancelRun = useCallback(
+    async (runId: string) => {
+      await api.cancelRun(runId);
+      const roomId = activeRoomIdRef.current;
+      if (roomId) {
+        void refreshRoomMessages(roomId);
+      }
+    },
+    [refreshRoomMessages]
+  );
+
+  const handleSelectRoomFromStream = useCallback((id: string) => {
+    setActiveRoomId(id);
+    setReplyToMessage(null);
+  }, []);
+
+  const handleLoadMoreTrigger = useCallback(() => {
+    void handleLoadMoreMessages();
+  }, [handleLoadMoreMessages]);
+
+  const handleSaveMessageToMemory = useCallback(
+    (msg: Message) => {
+      const h1 = /^#\s+(.+)$/m.exec(msg.contentMd);
+      const firstLine = msg.contentMd
+        .replace(/```[\s\S]*?```/g, '')
+        .replace(/^\s*[-*+#>]+\s*/gm, '')
+        .trim()
+        .split(/\r?\n/)[0]
+        ?.slice(0, 64);
+      const suggestedTitle = (h1 ? h1[1].trim() : firstLine) || 'Saved Chat Note';
+      setKnowledgeModal({
+        open: true,
+        draft: {
+          title: suggestedTitle,
+          contentMd: msg.contentMd.trim(),
+          scope: activeRoom?.type === 'group' ? 'room' : 'bot',
+          roomId: activeRoom?.id ?? null,
+          botId: msg.botId ?? selectedBot?.id ?? null,
+          pinned: msg.contentMd.trim().length <= 450,
+          sourceMessageId: msg.id,
+        },
+      });
+    },
+    [activeRoom?.id, activeRoom?.type, selectedBot?.id]
+  );
+
+  const handleOpenMemoryEntry = useCallback((entryId: string) => {
+    setKnowledgeModal({ open: true, entryId });
+  }, []);
+
+  const activeDelegations = useMemo(
+    () =>
+      messages
+        .filter(
+          (m) =>
+            m.delegation?.kind === 'sent' &&
+            Boolean(m.delegation.taskId && m.delegation.taskRoomId) &&
+            (m.delegation.taskStatus === 'queued' || m.delegation.taskStatus === 'in_progress')
+        )
+        .map((m) => {
+          const del = m.delegation!;
+          const targetBot = botsById.get(del.targetBotId);
+          const remoteRun = activeRuns.find((r) => r.roomId === del.taskRoomId);
+          const liveStep = remoteRoomSteps[del.taskRoomId!];
+          return {
+            taskId: del.taskId!,
+            taskRoomId: del.taskRoomId!,
+            botHandle: targetBot?.handle ?? '@bot',
+            label: liveStep || 'Working on delegated task in background…',
+            startedAt: remoteRun?.startedAt ?? m.createdAt,
+            runId: remoteRun?.runId ?? null,
+          };
+        }),
+    [messages, botsById, activeRuns, remoteRoomSteps]
+  );
 
   const handleToggleAutoRelay = async (room: Room) => {
     const res = await api.updateRoom(room.id, { autoRelay: !room.autoRelay });
@@ -1609,6 +1737,8 @@ export function App() {
         usage={usage}
         currentUser={currentUser}
         installedPluginsCount={globalPlugins.filter((p) => p.enabled).length}
+        collapsed={sidebarCollapsed}
+        onToggleCollapse={() => setSidebarCollapsed((v) => !v)}
         mobileOpen={mobileMenuOpen}
         onCloseMobile={() => setMobileMenuOpen(false)}
         onSelectRoom={(id) => {
@@ -1689,6 +1819,8 @@ export function App() {
           botsById={botsById}
           selectedBot={selectedBot}
           inspectorOpen={inspectorOpen}
+          sidebarCollapsed={sidebarCollapsed}
+          onToggleSidebar={() => setSidebarCollapsed((v) => !v)}
           onOpenMobileMenu={() => setMobileMenuOpen(true)}
           onToggleInspector={() => setInspectorOpen((v) => !v)}
           onToggleAutoRelay={(room) => void handleToggleAutoRelay(room)}
@@ -1718,62 +1850,18 @@ export function App() {
           loadingHistory={roomHistoryLoading}
           hasMore={roomHasMore}
           loadingMore={roomLoadingMore}
-          onLoadMore={() => void handleLoadMoreMessages()}
+          onLoadMore={handleLoadMoreTrigger}
           secretRequests={roomSecretRequests}
-          activeDelegations={messages
-            .filter(
-              (m) =>
-                m.delegation?.kind === 'sent' &&
-                Boolean(m.delegation.taskId && m.delegation.taskRoomId) &&
-                (m.delegation.taskStatus === 'queued' || m.delegation.taskStatus === 'in_progress')
-            )
-            .map((m) => {
-              const del = m.delegation!;
-              const targetBot = botsById.get(del.targetBotId);
-              const remoteRun = activeRuns.find((r) => r.roomId === del.taskRoomId);
-              const liveStep = remoteRoomSteps[del.taskRoomId!];
-              return {
-                taskId: del.taskId!,
-                taskRoomId: del.taskRoomId!,
-                botHandle: targetBot?.handle ?? '@bot',
-                label: liveStep || 'Working on delegated task in background…',
-                startedAt: remoteRun?.startedAt ?? m.createdAt,
-                runId: remoteRun?.runId ?? null,
-              };
-            })}
+          activeDelegations={activeDelegations}
           botsById={botsById}
           onSelectBot={handleSelectBotFromStream}
-          onSelectRoom={(id) => {
-            setActiveRoomId(id);
-            setReplyToMessage(null);
-          }}
+          onSelectRoom={handleSelectRoomFromStream}
           onCancelRun={handleCancelRun}
           onQuickPrompt={handleQuickPrompt}
           onOpenFile={handleOpenFileViewer}
           onReplyMessage={handleReplyFromStream}
-          onSaveMessageToMemory={(msg) => {
-            const h1 = /^#\s+(.+)$/m.exec(msg.contentMd);
-            const firstLine = msg.contentMd
-              .replace(/```[\s\S]*?```/g, '')
-              .replace(/^\s*[-*+#>]+\s*/gm, '')
-              .trim()
-              .split(/\r?\n/)[0]
-              ?.slice(0, 64);
-            const suggestedTitle = (h1 ? h1[1].trim() : firstLine) || 'Saved Chat Note';
-            setKnowledgeModal({
-              open: true,
-              draft: {
-                title: suggestedTitle,
-                contentMd: msg.contentMd.trim(),
-                scope: activeRoom?.type === 'group' ? 'room' : 'bot',
-                roomId: activeRoom?.id ?? null,
-                botId: msg.botId ?? selectedBot?.id ?? null,
-                pinned: msg.contentMd.trim().length <= 450,
-                sourceMessageId: msg.id,
-              },
-            });
-          }}
-          onOpenMemoryEntry={(entryId) => setKnowledgeModal({ open: true, entryId })}
+          onSaveMessageToMemory={handleSaveMessageToMemory}
+          onOpenMemoryEntry={handleOpenMemoryEntry}
           onSubmitSecretRequest={handleSubmitSecretRequest}
           onSkipSecretRequest={handleSkipSecretRequest}
         />

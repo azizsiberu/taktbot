@@ -190,6 +190,8 @@ body,
   color: var(--accent-primary);
   text-decoration: underline;
   text-underline-offset: 3px;
+  overflow-wrap: anywhere;
+  word-break: break-word;
 }
 
 .takt-prose blockquote {

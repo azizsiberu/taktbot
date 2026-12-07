@@ -67,14 +67,30 @@ export function createRoomsRoutes(deps: {
       }
     }
 
-    // Fallback root room per family if no override is set
-    const fallbackRootByFamily = new Map<string, string>();
+    // Deterministic fallback root room per family if no override is set:
+    // always pick the earliest-created root room (or earliest-created thread if no root exists),
+    // never based on updatedAt so Main never flips when new messages arrive.
+    const fallbackRootByFamily = new Map<
+      string,
+      { id: string; isRoot: boolean; createdAt: string }
+    >();
     for (const r of roomRows) {
       const fk = getRoomFamilyKey(r);
-      if (!r.parentRoomId) {
-        fallbackRootByFamily.set(fk, r.id);
-      } else if (!fallbackRootByFamily.has(fk)) {
-        fallbackRootByFamily.set(fk, r.id);
+      const isRoot = !r.parentRoomId;
+      const current = fallbackRootByFamily.get(fk);
+      if (!current) {
+        fallbackRootByFamily.set(fk, { id: r.id, isRoot, createdAt: r.createdAt });
+        continue;
+      }
+      if (isRoot && !current.isRoot) {
+        fallbackRootByFamily.set(fk, { id: r.id, isRoot, createdAt: r.createdAt });
+      } else if (isRoot === current.isRoot) {
+        if (
+          r.createdAt < current.createdAt ||
+          (r.createdAt === current.createdAt && r.id < current.id)
+        ) {
+          fallbackRootByFamily.set(fk, { id: r.id, isRoot, createdAt: r.createdAt });
+        }
       }
     }
 
@@ -128,7 +144,8 @@ export function createRoomsRoutes(deps: {
       }
 
       const fk = getRoomFamilyKey(row);
-      const effectiveMainId = mainThreadOverrides.get(fk) ?? fallbackRootByFamily.get(fk) ?? row.id;
+      const effectiveMainId =
+        mainThreadOverrides.get(fk) ?? fallbackRootByFamily.get(fk)?.id ?? row.id;
 
       return {
         ...mapped,

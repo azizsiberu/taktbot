@@ -361,9 +361,9 @@ function CodeBlock({
           className="h-[440px] w-full resize-y border-0 bg-white"
         />
       ) : html ? (
-        <div className="takt-shiki" dangerouslySetInnerHTML={{ __html: html }} />
+        <div className="takt-shiki max-w-full overflow-x-auto" dangerouslySetInnerHTML={{ __html: html }} />
       ) : (
-        <pre className="m-0 overflow-x-auto bg-[#0E0E0E] px-4 py-3.5 font-mono-tabular text-[12.5px] leading-[1.55] text-[#DCDCDC]">
+        <pre className="m-0 max-w-full overflow-x-auto bg-[#0E0E0E] px-4 py-3.5 font-mono-tabular text-[12.5px] leading-[1.55] text-[#DCDCDC]">
           <code>{code}</code>
         </pre>
       )}
@@ -507,7 +507,7 @@ const MarkdownLink: Components['a'] = ({ href, children }) => {
           className="mx-0.5 inline-flex max-w-full items-center gap-1.5 overflow-hidden rounded-[7px] border border-[rgba(66,133,244,0.35)] bg-[rgba(66,133,244,0.12)] px-2 py-0.5 align-baseline font-mono-tabular text-[12.5px] font-medium text-[#8AC4FF] no-underline transition-colors hover:border-[rgba(66,133,244,0.65)] hover:bg-[rgba(66,133,244,0.22)] hover:text-white"
         >
           <FileText className="h-3.5 w-3.5 shrink-0" strokeWidth={1.7} />
-          <span className="min-w-0 max-w-[320px] truncate">{children}</span>
+          <span className="min-w-0 max-w-full truncate">{children}</span>
         </button>
       );
     }
