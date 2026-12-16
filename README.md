@@ -8,6 +8,10 @@
   Self-hosted, mobile-friendly multi-bot workspace where every AI specialist has its own isolated directory, persona rules, skills, MCP servers, model selection, and persistent <code>agy</code> conversation memory — led by a built-in <strong>Chief of Staff</strong> bot.
 </p>
 
+> [!NOTE]
+> **Looking for the BYOK / Pi Agent edition?**
+> If you want to run Takt with your own model provider API keys or OAuth (in-process Pi Agent SDK, no `agy` CLI required), check out **[taktbot-pi](https://github.com/azizsiberu/taktbot-pi)**.
+
 <p align="center">
   <img src="docs/screenshots/workspace-hq.png" alt="Takt Multi-Bot Workspace (#hq)" width="100%" />
 </p>
