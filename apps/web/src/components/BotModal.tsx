@@ -9,6 +9,7 @@ import {
   type PermissionMode,
   type UpdateBotInput,
 } from '@takt/shared';
+import { BotAvatar } from './BotAvatar';
 
 interface BotModalProps {
   bot?: Bot | null;
@@ -108,12 +109,12 @@ export function BotModal({ bot, models, onClose, onCreate, onUpdate, onDelete }:
         animate={{ opacity: 1, scale: 1, y: 0 }}
         exit={{ opacity: 0, scale: 0.97, y: 6 }}
         transition={{ type: 'spring', stiffness: 450, damping: 36 }}
-        className="max-h-[90dvh] w-full max-w-[520px] overflow-y-auto rounded-[10px] border border-[var(--border-hairline)] bg-[var(--bg-panel)] shadow-2xl"
+        className="max-h-[90dvh] w-full max-w-[520px] overflow-y-auto rounded-[22px] border border-[var(--border-hairline)] bg-[var(--bg-panel)] shadow-2xl"
       >
         <div className="flex items-center justify-between border-b border-[var(--border-hairline)] px-5 py-3.5">
           <div>
             <h2 className="font-display text-[16px] font-semibold text-[var(--text-primary)]">
-              {isEdit ? `Edit ${bot?.handle}` : 'New Bot Workspace'}
+              {isEdit ? `Edit ${bot?.handle}` : 'Create New Bot'}
             </h2>
             <p className="mt-0.5 text-[12px] text-[var(--text-muted)]">
               {isEdit
@@ -124,13 +125,27 @@ export function BotModal({ bot, models, onClose, onCreate, onUpdate, onDelete }:
           <button
             type="button"
             onClick={onClose}
-            className="rounded p-1 text-[var(--text-muted)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
+            className="flex h-8 w-8 items-center justify-center rounded-full bg-[var(--bg-elevated)] text-[var(--text-muted)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
           >
-            <X className="h-4 w-4" strokeWidth={1.5} />
+            <X className="h-4 w-4" strokeWidth={1.7} />
           </button>
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-4 p-5">
+          {/* Centered Live Avatar Preview (L06) */}
+          <div className="flex flex-col items-center gap-2 py-1">
+            <BotAvatar
+              id={bot?.id ?? (handle.replace(/^@+/, '') || 'new-bot')}
+              name={name.trim() || 'New Bot'}
+              color={color}
+              isChief={bot?.id === 'bot_chief'}
+              size={64}
+            />
+            <span className="font-mono-tabular text-[11.5px] text-[var(--text-muted)]">
+              {name.trim() || 'New Bot'} · {handle.startsWith('@') ? handle : `@${handle}`}
+            </span>
+          </div>
+
           <div className="grid grid-cols-2 gap-3">
             <div>
               <label className="mb-1 block font-mono-tabular text-[11px] uppercase tracking-[0.06em] text-[var(--text-muted)]">
@@ -291,16 +306,16 @@ export function BotModal({ bot, models, onClose, onCreate, onUpdate, onDelete }:
               <button
                 type="button"
                 onClick={onClose}
-                className="rounded-[6px] border border-[var(--border-hairline)] px-3.5 py-1.5 text-[13px] text-[#A8A8A8] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
+                className="rounded-full border border-[var(--border-hairline)] px-4 py-2 text-[13px] text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
               >
                 Cancel
               </button>
               <button
                 type="submit"
                 disabled={saving}
-                className="rounded-[6px] bg-[#0099FF] px-4 py-1.5 text-[13px] font-medium text-white transition-colors hover:bg-[#19A3FF] disabled:opacity-50"
+                className="rounded-full bg-[var(--accent-primary)] px-5 py-2 text-[13px] font-semibold text-white transition-colors hover:bg-[var(--accent-primary-hover)] disabled:opacity-50"
               >
-                {saving ? 'Saving…' : isEdit ? 'Save Changes' : 'Create Bot'}
+                {saving ? 'Saving…' : isEdit ? 'Save Changes' : 'Create'}
               </button>
             </div>
           </div>

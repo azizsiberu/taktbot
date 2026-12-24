@@ -826,6 +826,17 @@ export type TaktSseEvent =
       roomId: string;
       job: BackgroundJob;
       timestamp: string;
+    }
+  | {
+      type: 'room.cleared';
+      roomId: string;
+      preserveMessageId?: string | null;
+      timestamp: string;
+    }
+  | {
+      type: 'room.deleted';
+      roomId: string;
+      timestamp: string;
     };
 
 export const EDITORIAL_BOT_COLORS = [

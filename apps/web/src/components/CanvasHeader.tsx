@@ -4,8 +4,10 @@ import {
   Check,
   ChevronDown,
   Eraser,
+  Info,
   Menu,
   MessageSquarePlus,
+  MoreHorizontal,
   PanelLeftOpen,
   PanelRight,
   Pencil,
@@ -57,6 +59,7 @@ export function CanvasHeader({
   onClearConversation,
 }: CanvasHeaderProps) {
   const [historyOpen, setHistoryOpen] = useState(false);
+  const [optionsOpen, setOptionsOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [draftTitle, setDraftTitle] = useState('');
   const [confirmClearId, setConfirmClearId] = useState<string | null>(null);
@@ -66,6 +69,7 @@ export function CanvasHeader({
 
   useEffect(() => {
     setHistoryOpen(false);
+    setOptionsOpen(false);
     setEditingId(null);
     setConfirmClearId(null);
     setConfirmDeleteThread(null);
@@ -118,9 +122,9 @@ export function CanvasHeader({
   };
 
   return (
-    <header className="relative flex h-[60px] shrink-0 items-center justify-between gap-2 border-b border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-3 sm:px-5">
-      {/* Left: Mobile Menu + Active Bot / Room Identity + Thread Switcher */}
-      <div className="relative flex min-w-0 flex-1 items-center gap-2.5">
+    <header className="relative flex h-[62px] shrink-0 items-center justify-between gap-2 bg-[var(--bg-canvas)]/90 px-3 backdrop-blur-md sm:px-5">
+      {/* Left: Mobile Menu + Floating Identity Pill & Thread Switcher */}
+      <div className="relative flex min-w-0 flex-1 items-center gap-2">
         <button
           type="button"
           onClick={onOpenMobileMenu}
@@ -143,7 +147,7 @@ export function CanvasHeader({
         )}
 
         {room && (
-          <div className="flex min-w-0 items-center gap-3">
+          <div className="flex min-w-0 items-center gap-2.5 rounded-full border border-[var(--border-hairline)] bg-[var(--bg-panel)] py-1 pr-3 pl-1.5 shadow-xs">
             <button
               type="button"
               onClick={onToggleInspector}
@@ -156,22 +160,19 @@ export function CanvasHeader({
                 color={defaultBot?.color ?? '#0099FF'}
                 isChief={isChiefChat}
                 isGroup={isGroup}
-                size={34}
+                size={30}
               />
             </button>
 
             <div className="min-w-0">
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-1.5">
                 <button
                   type="button"
                   onClick={onToggleInspector}
-                  className="truncate font-display text-[16px] font-bold tracking-[-0.02em] text-[var(--text-primary)] hover:underline"
+                  className="truncate font-display text-[14.5px] font-bold tracking-[-0.02em] text-[var(--text-primary)] hover:underline"
                 >
                   {isGroup && !displayTitle.startsWith('#') ? `# ${displayTitle}` : displayTitle}
                 </button>
-              </div>
-
-              <div className="flex items-center gap-1.5 text-[11.5px] text-[var(--text-secondary)]">
                 <span
                   className={`h-1.5 w-1.5 shrink-0 rounded-full ${
                     isCurrentRunning
@@ -179,21 +180,15 @@ export function CanvasHeader({
                       : 'bg-[var(--accent-success)]'
                   }`}
                 />
-                <span className={isCurrentRunning ? 'text-[var(--accent-primary)] font-medium' : ''}>
-                  {isCurrentRunning
-                    ? 'Running…'
-                    : isGroup
-                      ? `${room.participantBotIds.length} bots`
-                      : defaultBot?.handle || 'Ready'}
-                </span>
-                <span className="text-[var(--text-muted)]">·</span>
+              </div>
 
+              <div className="flex items-center gap-1 text-[11px] text-[var(--text-secondary)]">
                 <button
                   type="button"
                   onClick={() => setHistoryOpen((v) => !v)}
                   title={`Switch conversation thread (${threadCountLabel})`}
                   aria-label="Conversation history"
-                  className="relative inline-flex max-w-[180px] items-center gap-1 rounded-md px-1 py-0.5 text-[11.5px] font-medium text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
+                  className="relative inline-flex max-w-[180px] items-center gap-1 rounded-md text-[11px] font-medium text-[var(--text-secondary)] transition-colors hover:text-[var(--text-primary)]"
                 >
                   <span className="truncate">{threadLabel}</span>
                   <span className="hidden text-[var(--text-muted)] sm:inline">· {threadCountLabel}</span>
@@ -202,7 +197,7 @@ export function CanvasHeader({
                     strokeWidth={1.8}
                   />
                   {totalOtherUnread > 0 && (
-                    <span className="h-2 w-2 shrink-0 rounded-full bg-[var(--accent-primary)]" />
+                    <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-[var(--accent-primary)]" />
                   )}
                 </button>
               </div>
@@ -492,43 +487,18 @@ export function CanvasHeader({
         )}
       </div>
 
-      {/* Right: Auto-Relay (groups) + New Thread Pill + Inspector Toggle */}
-      <div className="flex shrink-0 items-center gap-2">
-        {room && room.type === 'group' && (
-          <button
-            type="button"
-            onClick={() => onToggleAutoRelay(room)}
-            title={
-              room.autoRelay
-                ? 'Bot auto-relay enabled (click to disable)'
-                : 'Bot auto-relay disabled (click to enable)'
-            }
-            className={`inline-flex h-[34px] items-center gap-1.5 rounded-full border px-3 font-mono-tabular text-[11.5px] font-medium transition-colors ${
-              room.autoRelay
-                ? 'border-[var(--accent-primary-border)] bg-[var(--accent-primary-soft)] text-[var(--accent-primary)]'
-                : 'border-[var(--border-hairline)] bg-[var(--bg-elevated)] text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]'
-            }`}
-          >
-            <ArrowRightLeft className="h-3.5 w-3.5" strokeWidth={1.7} />
-            <span className="hidden sm:inline">
-              {room.autoRelay ? 'Auto-Relay · ON' : 'Auto-Relay · OFF'}
-            </span>
-          </button>
-        )}
-
+      {/* Right: New Thread Pill + ... Options Menu (D05) + Desktop Inspector Toggle */}
+      <div className="relative flex shrink-0 items-center gap-1.5">
         {room && (
           <button
             type="button"
             onClick={() => onNewConversation(room)}
             title="New thread (Cmd/Ctrl + Shift + O)"
             aria-label="New thread"
-            className="inline-flex h-[34px] items-center gap-1.5 rounded-full border border-[var(--border-hairline)] bg-[var(--bg-elevated)] px-3 text-[12.5px] font-medium text-[var(--text-primary)] transition-colors hover:border-[var(--border-strong)] hover:bg-[var(--bg-hover)]"
+            className="inline-flex h-9 items-center gap-1.5 rounded-full border border-[var(--border-hairline)] bg-[var(--bg-elevated)] px-3 text-[12.5px] font-medium text-[var(--text-primary)] transition-colors hover:border-[var(--border-strong)] hover:bg-[var(--bg-hover)]"
           >
             <Plus className="h-3.5 w-3.5 text-[var(--text-secondary)]" strokeWidth={2} />
             <span className="hidden sm:inline">New Thread</span>
-            <kbd className="hidden rounded bg-[var(--bg-panel)] px-1.5 py-0.5 font-mono-tabular text-[10px] text-[var(--text-muted)] lg:inline">
-              ⌘N
-            </kbd>
           </button>
         )}
 
@@ -537,15 +507,103 @@ export function CanvasHeader({
           onClick={onToggleInspector}
           title="Bot & Session Info (Cmd/Ctrl + I)"
           aria-label="Toggle Inspector"
-          className={`inline-flex h-[34px] items-center gap-1.5 rounded-full border px-3 text-[12px] font-medium transition-colors ${
+          className={`hidden h-9 items-center gap-1.5 rounded-full border px-3 text-[12px] font-medium transition-colors md:inline-flex ${
             inspectorOpen
               ? 'border-[var(--accent-primary-border)] bg-[var(--accent-primary-soft)] text-[var(--accent-primary)]'
               : 'border-[var(--border-hairline)] bg-[var(--bg-elevated)] text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]'
           }`}
         >
           <PanelRight className="h-3.5 w-3.5" strokeWidth={1.7} />
-          <kbd className="hidden font-mono-tabular text-[10px] opacity-80 lg:inline">⌘I</kbd>
         </button>
+
+        {room && (
+          <div className="relative">
+            <button
+              type="button"
+              onClick={() => setOptionsOpen((v) => !v)}
+              title="Chat options"
+              aria-label="Chat options"
+              className="flex h-9 w-9 items-center justify-center rounded-full border border-[var(--border-hairline)] bg-[var(--bg-elevated)] text-[var(--text-secondary)] transition-colors hover:border-[var(--border-strong)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
+            >
+              <MoreHorizontal className="h-4 w-4" strokeWidth={1.8} />
+            </button>
+
+            {optionsOpen && (
+              <>
+                <div className="fixed inset-0 z-20" onClick={() => setOptionsOpen(false)} />
+                <div
+                  className="absolute top-full right-0 z-30 mt-2 w-56 overflow-hidden rounded-2xl border border-[var(--border-strong)] bg-[var(--bg-panel)] p-1.5"
+                  style={{ boxShadow: 'var(--shadow-modal)' }}
+                >
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setOptionsOpen(false);
+                      onToggleInspector();
+                    }}
+                    className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-[13px] font-medium text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-hover)]"
+                  >
+                    <Info className="h-4 w-4 text-[var(--text-secondary)]" strokeWidth={1.7} />
+                    <span>View profile</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setOptionsOpen(false);
+                      setHistoryOpen(true);
+                    }}
+                    className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-[13px] font-medium text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-hover)]"
+                  >
+                    <MessageSquarePlus className="h-4 w-4 text-[var(--text-secondary)]" strokeWidth={1.7} />
+                    <span className="flex-1">Switch thread</span>
+                    <span className="font-mono-tabular text-[11px] text-[var(--text-muted)]">
+                      {threadRooms.length}
+                    </span>
+                  </button>
+
+                  {room.type === 'group' && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setOptionsOpen(false);
+                        onToggleAutoRelay(room);
+                      }}
+                      className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-[13px] font-medium text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-hover)]"
+                    >
+                      <ArrowRightLeft className="h-4 w-4 text-[var(--text-secondary)]" strokeWidth={1.7} />
+                      <span className="flex-1">Auto-Relay</span>
+                      <span
+                        className={`rounded-full px-1.5 py-0.5 font-mono-tabular text-[10px] font-semibold ${
+                          room.autoRelay
+                            ? 'bg-[var(--accent-primary-soft)] text-[var(--accent-primary)]'
+                            : 'bg-[var(--bg-elevated)] text-[var(--text-muted)]'
+                        }`}
+                      >
+                        {room.autoRelay ? 'ON' : 'OFF'}
+                      </span>
+                    </button>
+                  )}
+
+                  <div className="my-1 border-t border-[var(--border-hairline)]" />
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setOptionsOpen(false);
+                      setConfirmClearId(room.id);
+                      setHistoryOpen(true);
+                    }}
+                    className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-[13px] font-medium text-[var(--accent-danger)] transition-colors hover:bg-[var(--accent-danger-soft)]"
+                  >
+                    <Eraser className="h-4 w-4" strokeWidth={1.7} />
+                    <span>Clear chat history</span>
+                  </button>
+                </div>
+              </>
+            )}
+          </div>
+        )}
       </div>
     </header>
   );

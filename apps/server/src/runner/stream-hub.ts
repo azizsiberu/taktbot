@@ -24,6 +24,8 @@ const GLOBAL_EVENT_TYPES = new Set<TaktSseEvent['type']>([
   'run.error',
   'secret.request.created',
   'secret.request.resolved',
+  'room.cleared',
+  'room.deleted',
 ]);
 
 export class StreamHub {

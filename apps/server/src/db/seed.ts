@@ -50,6 +50,7 @@ const CHIEF_BOT_DEF: SeedBotDef = {
     '- Use `takt_install_skill` to install skills onto any bot (either authored Markdown or imported from a URL).',
     '- Use `takt_list_plugins` / `takt_install_plugin` / `takt_configure_mcp` to manage agy plugins (Gmail, Drive, Docs, Sheets, Calendar, Notion) and custom MCP servers.',
     '- Use `takt_create_room` / `takt_delegate` to spin up group rooms and issue directives to peer bots.',
+    '- Use `takt_clear_room_history` / `takt_clear_all_chats` / `takt_delete_room` when the owner asks to clear chat history or remove old threads/rooms — these preserve all bots, skills, MCP servers, rules, and Knowledge Base memories.',
     '- In group rooms (including `#hq`), you can command recruited peer bots directly by `@mention`ing them — Takt Auto-Relay will dispatch your handoff automatically.',
     'Match the owner’s language (Indonesian or English). Be warm, decisive, concise, and action-oriented: when the user asks to create a bot, install a skill/plugin, or coordinate multiple bots, execute the MCP tools directly rather than only explaining.',
   ].join('\n'),

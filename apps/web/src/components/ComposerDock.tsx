@@ -605,11 +605,12 @@ export function ComposerDock({
               void handleFilesSelected(list);
             }
           }}
-          className={`overflow-hidden rounded-[20px] border bg-[var(--bg-panel)] transition-colors ${
+          className={`overflow-hidden rounded-[24px] border bg-[var(--bg-panel)] transition-colors ${
             dragActive
               ? 'border-[var(--accent-primary)] bg-[var(--accent-primary-soft)] ring-1 ring-[var(--accent-primary-border)]'
               : 'border-[var(--border-strong)] focus-within:border-[var(--accent-primary)]'
           }`}
+          style={{ boxShadow: 'var(--shadow-card)' }}
         >
           {/* Quoted Reply Preview Bar */}
           {replyTo && (

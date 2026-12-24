@@ -108,3 +108,54 @@ export function useTheme(): {
 
   return { mode, resolved, setMode };
 }
+
+export type ChatAccentMode = 'takt' | 'bot';
+
+const ACCENT_STORAGE_KEY = 'takt.chatAccent';
+const ACCENT_CHANGE_EVENT = 'takt:chat-accent-change';
+
+export function getStoredChatAccent(): ChatAccentMode {
+  if (typeof window === 'undefined') return 'takt';
+  try {
+    const raw = window.localStorage.getItem(ACCENT_STORAGE_KEY);
+    if (raw === 'bot' || raw === 'takt') return raw;
+  } catch {
+    // Ignore storage errors
+  }
+  return 'takt';
+}
+
+export function setChatAccentMode(mode: ChatAccentMode): ChatAccentMode {
+  if (typeof window !== 'undefined') {
+    try {
+      window.localStorage.setItem(ACCENT_STORAGE_KEY, mode);
+    } catch {
+      // Ignore storage errors
+    }
+    window.dispatchEvent(new CustomEvent(ACCENT_CHANGE_EVENT, { detail: { mode } }));
+  }
+  return mode;
+}
+
+export function useChatAccent(): {
+  chatAccent: ChatAccentMode;
+  setChatAccent: (next: ChatAccentMode) => void;
+} {
+  const [chatAccent, setState] = useState<ChatAccentMode>(() => getStoredChatAccent());
+
+  useEffect(() => {
+    const sync = () => setState(getStoredChatAccent());
+    window.addEventListener(ACCENT_CHANGE_EVENT, sync);
+    window.addEventListener('storage', sync);
+    return () => {
+      window.removeEventListener(ACCENT_CHANGE_EVENT, sync);
+      window.removeEventListener('storage', sync);
+    };
+  }, []);
+
+  const setChatAccent = (next: ChatAccentMode) => {
+    setState(setChatAccentMode(next));
+  };
+
+  return { chatAccent, setChatAccent };
+}

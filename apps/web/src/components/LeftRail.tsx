@@ -1,19 +1,19 @@
 import {
   Activity,
   BookOpen,
+  Check,
   Clock,
   KeyRound,
   LayoutGrid,
+  ListFilter,
   LogOut,
-  Monitor,
-  Moon,
   PanelLeftClose,
   Plus,
   Search,
   Settings,
-  Sun,
   X,
 } from 'lucide-react';
+import { useState } from 'react';
 import { motion } from 'motion/react';
 import type {
   ActiveRunInfo,
@@ -24,7 +24,6 @@ import type {
   Room,
   UsageResponse,
 } from '@takt/shared';
-import { useTheme, type ThemeMode } from '../lib/theme';
 import { BotAvatar } from './BotAvatar';
 import { TaktLogo } from './TaktLogo';
 
@@ -92,6 +91,14 @@ function UnreadBadge({ count }: { count: number }) {
   );
 }
 
+type RailFilterMode = 'all' | 'unreads' | 'attention';
+
+const FILTER_OPTIONS: { id: RailFilterMode; label: string }[] = [
+  { id: 'all', label: 'All bots' },
+  { id: 'unreads', label: 'Unreads' },
+  { id: 'attention', label: 'Needs attention' },
+];
+
 interface LeftRailProps {
   bots: Bot[];
   rooms: Room[];
@@ -117,17 +124,12 @@ interface LeftRailProps {
   failedRoutineCount?: number;
   onOpenUsage: () => void;
   onOpenConnection: () => void;
+  onOpenSettings: () => void;
   branding: AppBranding;
   onOpenBranding: () => void;
   onLogout?: () => void;
   onOpenCommandPalette: () => void;
 }
-
-const APPEARANCE_OPTIONS: { id: ThemeMode; label: string; icon: typeof Monitor }[] = [
-  { id: 'system', label: 'System', icon: Monitor },
-  { id: 'light', label: 'Light', icon: Sun },
-  { id: 'dark', label: 'Dark', icon: Moon },
-];
 
 function RailInner({
   bots,
@@ -151,13 +153,14 @@ function RailInner({
   onOpenRoutines,
   failedRoutineCount = 0,
   onOpenUsage,
-  onOpenConnection,
+  onOpenSettings,
   branding,
   onOpenBranding,
   onLogout,
   onOpenCommandPalette,
 }: Omit<LeftRailProps, 'mobileOpen'>) {
-  const { mode: themeMode, setMode: setThemeMode } = useTheme();
+  const [filterMode, setFilterMode] = useState<RailFilterMode>('all');
+  const [filterOpen, setFilterOpen] = useState(false);
 
   const botsById = new Map(bots.map((b) => [b.id, b]));
   const runningRoomIds = new Set(activeRuns.map((r) => r.roomId));
@@ -266,6 +269,24 @@ function RailInner({
       return a.createdAt.localeCompare(b.createdAt);
     });
 
+  const showHero =
+    filterMode === 'all' ||
+    (filterMode === 'unreads' && hqUnread > 0) ||
+    (filterMode === 'attention' && (hqNeedsSecret || hqRunning || hqUnread > 0));
+
+  const filteredDirectBotItems = directBotItems.filter((item) => {
+    if (filterMode === 'all') return true;
+    const isRunning = item.anyRunning || runningBotIds.has(item.bot.id);
+    if (filterMode === 'unreads') return item.totalUnread > 0;
+    return item.needsSecret || isRunning || item.totalUnread > 0;
+  });
+
+  const filteredGroupRoomItems = groupRoomItems.filter((item) => {
+    if (filterMode === 'all') return true;
+    if (filterMode === 'unreads') return item.totalUnread > 0;
+    return item.needsSecret || item.anyRunning || item.totalUnread > 0;
+  });
+
   const isHeroActive =
     hqThreads.some((r) => r.id === activeRoomId) ||
     (chiefBot &&
@@ -284,8 +305,8 @@ function RailInner({
 
   return (
     <div className="flex h-full w-full flex-col bg-[var(--bg-panel)] select-none">
-      {/* Top Bar: Custom Brand + New Bot Pill */}
-      <div className="flex shrink-0 items-center justify-between gap-2 px-3 pt-3.5 pb-2">
+      {/* Compact Header (L04 / L05 / D02): Brand + Search, Filter, New Bot */}
+      <div className="relative flex shrink-0 items-center justify-between gap-2 px-3 pt-3.5 pb-2.5">
         <button
           type="button"
           onClick={() => {
@@ -297,23 +318,86 @@ function RailInner({
           className="flex min-w-0 items-center rounded-[10px] px-1.5 py-1 transition-colors hover:bg-[var(--bg-hover)]"
         >
           <TaktLogo
-            size={28}
+            size={26}
             appName={branding.appName}
             faviconUrl={branding.faviconUrl}
           />
         </button>
 
-        <div className="flex shrink-0 items-center gap-1.5">
+        <div className="flex shrink-0 items-center gap-1">
+          <button
+            type="button"
+            onClick={() => {
+              onCloseMobile?.();
+              onOpenCommandPalette();
+            }}
+            title="Search or jump to… (Cmd/Ctrl + K)"
+            aria-label="Search bots and rooms"
+            className="flex h-8 w-8 items-center justify-center rounded-full bg-[var(--bg-elevated)] text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
+          >
+            <Search className="h-3.5 w-3.5" strokeWidth={1.8} />
+          </button>
+
+          <div className="relative">
+            <button
+              type="button"
+              onClick={() => setFilterOpen((v) => !v)}
+              title="Filter bots"
+              aria-label="Filter bots"
+              className={`relative flex h-8 w-8 items-center justify-center rounded-full transition-colors ${
+                filterMode !== 'all'
+                  ? 'bg-[var(--accent-primary-soft)] text-[var(--accent-primary)]'
+                  : 'bg-[var(--bg-elevated)] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]'
+              }`}
+            >
+              <ListFilter className="h-3.5 w-3.5" strokeWidth={1.8} />
+              {filterMode !== 'all' && (
+                <span className="absolute top-1.5 right-1.5 h-1.5 w-1.5 rounded-full bg-[var(--accent-primary)]" />
+              )}
+            </button>
+
+            {filterOpen && (
+              <>
+                <div className="fixed inset-0 z-20" onClick={() => setFilterOpen(false)} />
+                <div
+                  className="absolute top-full right-0 z-30 mt-1.5 w-44 overflow-hidden rounded-2xl border border-[var(--border-strong)] bg-[var(--bg-elevated)] p-1"
+                  style={{ boxShadow: 'var(--shadow-modal)' }}
+                >
+                  {FILTER_OPTIONS.map((opt) => {
+                    const active = filterMode === opt.id;
+                    return (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => {
+                          setFilterMode(opt.id);
+                          setFilterOpen(false);
+                        }}
+                        className="flex w-full items-center justify-between gap-2 rounded-xl px-3 py-2 text-left text-[12.5px] font-medium text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-hover)]"
+                      >
+                        <span>{opt.label}</span>
+                        {active && (
+                          <Check className="h-3.5 w-3.5 text-[var(--accent-primary)]" strokeWidth={2.2} />
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+              </>
+            )}
+          </div>
+
           <button
             type="button"
             onClick={() => {
               onCloseMobile?.();
               onOpenNewBot();
             }}
-            className="inline-flex h-[30px] items-center gap-1 rounded-full bg-[var(--accent-primary)] px-3 text-[12.5px] font-semibold text-white transition-colors hover:bg-[var(--accent-primary-hover)]"
+            title="New bot"
+            aria-label="New bot"
+            className="flex h-8 w-8 items-center justify-center rounded-full bg-[var(--accent-primary)] text-white transition-colors hover:bg-[var(--accent-primary-hover)]"
           >
-            <Plus className="h-3.5 w-3.5" strokeWidth={2.2} />
-            <span>New bot</span>
+            <Plus className="h-4 w-4" strokeWidth={2.2} />
           </button>
 
           {onToggleCollapse && !onCloseMobile && (
@@ -341,30 +425,10 @@ function RailInner({
         </div>
       </div>
 
-      {/* Search / Command Palette Trigger */}
-      <div className="shrink-0 px-3 pb-2.5">
-        <button
-          type="button"
-          onClick={() => {
-            onCloseMobile?.();
-            onOpenCommandPalette();
-          }}
-          className="flex h-[38px] w-full items-center gap-2.5 rounded-[11px] border border-[var(--border-hairline)] bg-[var(--bg-elevated)] px-3 text-left transition-colors hover:border-[var(--border-strong)] hover:bg-[var(--bg-hover)]"
-        >
-          <Search className="h-4 w-4 shrink-0 text-[var(--text-muted)]" strokeWidth={1.75} />
-          <span className="min-w-0 flex-1 truncate text-[13px] text-[var(--text-muted)]">
-            Search or jump to…
-          </span>
-          <kbd className="rounded-[5px] border border-[var(--border-hairline)] bg-[var(--bg-panel)] px-1.5 py-0.5 font-mono-tabular text-[10px] font-medium text-[var(--text-secondary)]">
-            ⌘K
-          </kbd>
-        </button>
-      </div>
-
       {/* Categorized Roster: PINNED / DIRECT BOTS / GROUP ROOMS */}
       <div className="flex-1 overflow-y-auto px-3 pb-3">
         {/* PINNED */}
-        {chiefBot && (
+        {chiefBot && showHero && (
           <div className="mb-2">
             <div className="flex items-center justify-between px-2.5 py-1.5">
               <span className="font-mono-tabular text-[10.5px] font-medium tracking-[0.06em] text-[var(--text-muted)] uppercase">
@@ -435,30 +499,40 @@ function RailInner({
               Direct Bots
             </span>
             <span className="font-mono-tabular text-[10.5px] text-[var(--text-muted)]">
-              {directBotItems.length}
+              {filteredDirectBotItems.length}
             </span>
           </div>
 
-          {directBotItems.length === 0 ? (
+          {filteredDirectBotItems.length === 0 ? (
             <div className="mt-1 rounded-[12px] border border-dashed border-[var(--border-hairline)] bg-[var(--bg-elevated)] px-3 py-3.5 text-center">
               <p className="text-[12px] font-medium text-[var(--text-secondary)]">
-                No specialist bots yet
+                {filterMode !== 'all' ? 'No matching bots' : 'No specialist bots yet'}
               </p>
               <button
                 type="button"
                 onClick={() => {
-                  onCloseMobile?.();
-                  onOpenNewBot();
+                  if (filterMode !== 'all') {
+                    setFilterMode('all');
+                  } else {
+                    onCloseMobile?.();
+                    onOpenNewBot();
+                  }
                 }}
                 className="mt-2 inline-flex items-center gap-1 rounded-full border border-[var(--border-strong)] bg-[var(--bg-panel)] px-2.5 py-1 text-[11.5px] font-medium text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-hover)]"
               >
-                <Plus className="h-3 w-3" strokeWidth={2} />
-                <span>Recruit Bot</span>
+                {filterMode !== 'all' ? (
+                  <span>Show all</span>
+                ) : (
+                  <>
+                    <Plus className="h-3 w-3" strokeWidth={2} />
+                    <span>Recruit Bot</span>
+                  </>
+                )}
               </button>
             </div>
           ) : (
             <div className="flex flex-col gap-0.5">
-              {directBotItems.map((item) => {
+              {filteredDirectBotItems.map((item) => {
                 const { bot, room: dmRoom, threads, totalUnread, anyRunning, needsSecret } = item;
                 const active = threads.some((r) => r.id === activeRoomId);
                 const isRunning = anyRunning || runningBotIds.has(bot.id);
@@ -769,40 +843,7 @@ function RailInner({
           </button>
         </div>
 
-        {/* Appearance Segmented Control */}
-        <div>
-          <div className="mb-1 flex items-center justify-between px-0.5">
-            <span className="font-mono-tabular text-[9.5px] font-medium tracking-[0.06em] text-[var(--text-muted)] uppercase">
-              Appearance
-            </span>
-            <span className="text-[10.5px] text-[var(--text-muted)]">
-              {themeMode === 'system' ? 'System (default)' : themeMode === 'light' ? 'Light' : 'Dark'}
-            </span>
-          </div>
-          <div className="grid grid-cols-3 gap-1 rounded-[10px] border border-[var(--border-hairline)] bg-[var(--bg-elevated)] p-0.5">
-            {APPEARANCE_OPTIONS.map((opt) => {
-              const Icon = opt.icon;
-              const active = themeMode === opt.id;
-              return (
-                <button
-                  key={opt.id}
-                  type="button"
-                  onClick={() => setThemeMode(opt.id)}
-                  className={`flex items-center justify-center gap-1 rounded-[7px] py-1.5 text-[11.5px] font-medium transition-colors ${
-                    active
-                      ? 'bg-[var(--bg-panel)] text-[var(--text-primary)] shadow-xs ring-1 ring-[var(--border-hairline)]'
-                      : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
-                  }`}
-                >
-                  <Icon className="h-3 w-3" strokeWidth={1.8} />
-                  <span>{opt.label}</span>
-                </button>
-              );
-            })}
-          </div>
-        </div>
-
-        {/* User Profile & Connection Row */}
+        {/* User Profile & Settings Row */}
         <div className="flex items-center gap-1.5 rounded-[12px] border border-[var(--border-hairline)] bg-[var(--bg-elevated)] px-2 py-1.5">
           <button
             type="button"
@@ -845,14 +886,10 @@ function RailInner({
             type="button"
             onClick={() => {
               onCloseMobile?.();
-              onOpenConnection();
+              onOpenSettings();
             }}
-            title={
-              health
-                ? `agy CLI Connection: ${health.agyTargetLabel} (${health.agyMode})`
-                : 'agy CLI Connection Settings (Local / Remote SSH)'
-            }
-            aria-label="Connection settings"
+            title="Settings & Appearance"
+            aria-label="Open settings"
             className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[8px] text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
           >
             <Settings className="h-3.5 w-3.5" strokeWidth={1.7} />

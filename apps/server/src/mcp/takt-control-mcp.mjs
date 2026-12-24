@@ -234,6 +234,46 @@ const TOOLS = [
     },
   },
   {
+    name: 'takt_clear_room_history',
+    description:
+      'Clear chat history (messages, attachments, and conversation session) in a room or thread while preserving all bots, skills, MCP servers, rules, and Knowledge Base memories. Defaults to the current room when room is omitted.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        room: {
+          type: 'string',
+          description: 'Optional room ID, room title (e.g. #hq, ops-chat), or "current" (defaults to the current room)',
+        },
+      },
+    },
+  },
+  {
+    name: 'takt_clear_all_chats',
+    description:
+      'Clear chat history (messages, attachments, and conversation sessions) across all rooms and threads in Takt. Preserves all bots, skills, MCP servers, rules, Knowledge Base memories, routines, secrets, #hq, and root personal DM rooms.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        deleteThreads: {
+          type: 'boolean',
+          description: 'If true, also delete secondary child threads while keeping #hq and root DM rooms (default false)',
+        },
+      },
+    },
+  },
+  {
+    name: 'takt_delete_room',
+    description:
+      'Delete a secondary group room or child thread by ID or title. Core rooms (#hq and root personal DM rooms) cannot be deleted — use takt_clear_room_history for those instead. Skills, bots, and global memories are never deleted.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        room: { type: 'string', description: 'Room or thread ID or title to delete' },
+      },
+      required: ['room'],
+    },
+  },
+  {
     name: 'takt_delegate',
     description:
       'Send a directive to one or more bots inside a group room. The room shows "Message to <bot>" on the handoff and "Message from <bot>" on the result. For specialist tasks or continuing in personal chat, use takt_delegate_task instead. Prefer an @mention when you are already in the group room.',
@@ -433,6 +473,48 @@ async function executeTool(name, args = {}) {
           defaultBotId: ids[0] || null,
           autoRelay: args.autoRelay !== undefined ? args.autoRelay : true,
         }),
+      });
+    }
+
+    case 'takt_clear_room_history': {
+      const ref = typeof args.room === 'string' ? args.room.trim() : '';
+      let targetRoomId = '';
+      if (!ref || ref.toLowerCase() === 'current') {
+        targetRoomId = process.env.TAKT_ROOM_ID || '';
+        if (!targetRoomId) {
+          throw new Error('Missing current room context; specify a room ID or title.');
+        }
+      } else {
+        const targetRoom = await resolveRoomId(ref);
+        targetRoomId = targetRoom.id;
+      }
+      return await apiFetch(`/api/rooms/${encodeURIComponent(targetRoomId)}/clear`, {
+        method: 'POST',
+        body: JSON.stringify({
+          ...(process.env.TAKT_RUN_ID ? { preserveRunId: process.env.TAKT_RUN_ID } : {}),
+        }),
+      });
+    }
+
+    case 'takt_clear_all_chats': {
+      return await apiFetch('/api/rooms/clear-all', {
+        method: 'POST',
+        body: JSON.stringify({
+          deleteThreads: args.deleteThreads === true,
+          ...(process.env.TAKT_RUN_ID ? { preserveRunId: process.env.TAKT_RUN_ID } : {}),
+        }),
+      });
+    }
+
+    case 'takt_delete_room': {
+      const targetRoom = await resolveRoomId(args.room);
+      if (targetRoom.id === 'room_hq' || (targetRoom.type === 'direct' && !targetRoom.parentRoomId)) {
+        throw new Error(
+          `Cannot delete core room "${targetRoom.title}" (${targetRoom.id}). Use takt_clear_room_history to clear its chat history while preserving the room, bots, and skills.`
+        );
+      }
+      return await apiFetch(`/api/rooms/${encodeURIComponent(targetRoom.id)}`, {
+        method: 'DELETE',
       });
     }
 

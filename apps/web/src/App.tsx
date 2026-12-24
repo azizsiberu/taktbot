@@ -51,6 +51,8 @@ import { FileViewerModal } from './components/FileViewerModal';
 import { SecretsModal } from './components/SecretsModal';
 import { RoutinesModal } from './components/RoutinesModal';
 import { BrandingModal } from './components/BrandingModal';
+import { SettingsModal } from './components/SettingsModal';
+import { useChatAccent } from './lib/theme';
 import { KnowledgeModal, type KnowledgeDraftInit } from './components/KnowledgeModal';
 
 const ROOM_PAGE_LIMIT = 50;
@@ -111,7 +113,9 @@ export function App() {
   const [usage, setUsage] = useState<UsageResponse | null>(null);
   const [usageModalOpen, setUsageModalOpen] = useState(false);
   const [connectionModalOpen, setConnectionModalOpen] = useState(false);
+  const [settingsModalOpen, setSettingsModalOpen] = useState(false);
   const [brandingModalOpen, setBrandingModalOpen] = useState(false);
+  const { chatAccent } = useChatAccent();
   const [branding, setBranding] = useState<AppBranding>({
     appName: DEFAULT_APP_NAME,
     iconType: 'default',
@@ -1173,6 +1177,61 @@ export function App() {
         }
         break;
       }
+
+      case 'room.cleared': {
+        setMessagesByRoom((prev) => {
+          const existing = prev[event.roomId];
+          const kept = event.preserveMessageId && existing
+            ? existing.items.filter((m) => m.id === event.preserveMessageId)
+            : [];
+          return {
+            ...prev,
+            [event.roomId]: {
+              items: kept,
+              hasMore: false,
+              nextCursor: null,
+              loaded: true,
+              loadingMore: false,
+            },
+          };
+        });
+        setRooms((prev) =>
+          prev.map((room) =>
+            room.id === event.roomId
+              ? {
+                  ...room,
+                  lastMessagePreview: null,
+                  lastMessageAt: null,
+                  unreadCount: 0,
+                  sessions: [],
+                  updatedAt: event.timestamp,
+                }
+              : room
+          )
+        );
+        if (event.roomId === activeRoomIdRef.current) {
+          setReplyToMessage(null);
+        }
+        break;
+      }
+
+      case 'room.deleted': {
+        setMessagesByRoom((prev) => {
+          if (!(event.roomId in prev)) return prev;
+          const next = { ...prev };
+          delete next[event.roomId];
+          return next;
+        });
+        setRooms((prev) => {
+          const remaining = prev.filter((r) => r.id !== event.roomId);
+          if (activeRoomIdRef.current === event.roomId) {
+            const fallback = remaining.find((r) => r.id === 'room_hq') ?? remaining[0] ?? null;
+            setActiveRoomId(fallback?.id ?? null);
+          }
+          return remaining;
+        });
+        break;
+      }
     }
   }, [loadWorkspace, upsertSecretRequest, updateRoomMessages]);
 
@@ -1319,6 +1378,49 @@ export function App() {
               };
             })
           );
+          break;
+        }
+        case 'room.cleared': {
+          setMessagesByRoom((prev) => {
+            const existing = prev[event.roomId];
+            const kept = event.preserveMessageId && existing
+              ? existing.items.filter((m) => m.id === event.preserveMessageId)
+              : [];
+            return {
+              ...prev,
+              [event.roomId]: {
+                items: kept,
+                hasMore: false,
+                nextCursor: null,
+                loaded: true,
+                loadingMore: false,
+              },
+            };
+          });
+          setRooms((prev) =>
+            prev.map((room) =>
+              room.id === event.roomId
+                ? {
+                    ...room,
+                    lastMessagePreview: null,
+                    lastMessageAt: null,
+                    unreadCount: 0,
+                    sessions: [],
+                    updatedAt: event.timestamp,
+                  }
+                : room
+            )
+          );
+          break;
+        }
+        case 'room.deleted': {
+          setMessagesByRoom((prev) => {
+            if (!(event.roomId in prev)) return prev;
+            const next = { ...prev };
+            delete next[event.roomId];
+            return next;
+          });
+          setRooms((prev) => prev.filter((r) => r.id !== event.roomId));
           break;
         }
       }
@@ -1776,6 +1878,7 @@ export function App() {
         failedRoutineCount={failedRoutineCount}
         onOpenUsage={() => setUsageModalOpen(true)}
         onOpenConnection={() => setConnectionModalOpen(true)}
+        onOpenSettings={() => setSettingsModalOpen(true)}
         branding={branding}
         onOpenBranding={() => setBrandingModalOpen(true)}
         onLogout={() => void handleLogout()}
@@ -1783,6 +1886,11 @@ export function App() {
       />
 
       <main
+        style={
+          chatAccent === 'bot' && selectedBot?.color
+            ? ({ '--bubble-user-bg': selectedBot.color } as React.CSSProperties)
+            : undefined
+        }
         onDragOver={(e) => {
           if (activeRoomId && e.dataTransfer?.types?.includes('Files')) {
             e.preventDefault();
@@ -2026,6 +2134,26 @@ export function App() {
             branding={branding}
             onClose={() => setBrandingModalOpen(false)}
             onUpdated={(next) => setBranding(next)}
+          />
+        )}
+
+        {settingsModalOpen && (
+          <SettingsModal
+            currentUser={currentUser}
+            health={health}
+            usage={usage}
+            branding={branding}
+            installedPluginsCount={globalPlugins.filter((p) => p.enabled).length}
+            failedRoutineCount={failedRoutineCount}
+            onClose={() => setSettingsModalOpen(false)}
+            onOpenExtensions={() => setExtensionsModal({ open: true, tab: 'plugins-mcp' })}
+            onOpenKnowledge={() => setKnowledgeModal({ open: true })}
+            onOpenRoutines={() => setRoutinesModalOpen(true)}
+            onOpenSecrets={() => setSecretsModalOpen(true)}
+            onOpenUsage={() => setUsageModalOpen(true)}
+            onOpenConnection={() => setConnectionModalOpen(true)}
+            onOpenBranding={() => setBrandingModalOpen(true)}
+            onLogout={() => void handleLogout()}
           />
         )}
 

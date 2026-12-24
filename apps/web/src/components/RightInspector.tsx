@@ -164,10 +164,10 @@ function InspectorBody({
       <div className="flex shrink-0 items-center gap-1 border-b border-[var(--border-hairline)] px-3 pt-2">
         {(
           [
-            { id: 'overview', label: 'Overview' },
+            { id: 'overview', label: 'Profile' },
             { id: 'memory', label: 'Memory' },
-            { id: 'files', label: 'Files' },
-            { id: 'extensions', label: 'Studio' },
+            { id: 'files', label: 'Library' },
+            { id: 'extensions', label: 'Skills & MCP' },
           ] as const
         ).map((item) => {
           const active = tab === item.id;
@@ -197,18 +197,18 @@ function InspectorBody({
         </div>
       ) : (
         <div className="flex flex-1 flex-col gap-4 overflow-y-auto p-4 pb-safe">
-          {/* Bot Identity Card */}
-          <div className="flex items-center justify-between gap-3">
+          {/* Bot Profile Card (D07) */}
+          <div className="flex items-center justify-between gap-3 rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-elevated)] p-3.5">
             <div className="flex min-w-0 items-center gap-3">
               <BotAvatar
                 id={bot.id}
                 name={bot.name}
                 color={bot.color}
                 isChief={bot.id === 'bot_chief'}
-                size={40}
+                size={44}
               />
               <div className="min-w-0">
-                <div className="truncate font-display text-[15px] font-bold text-[var(--text-primary)]">
+                <div className="truncate font-display text-[15.5px] font-bold text-[var(--text-primary)]">
                   {bot.name}
                 </div>
                 <div className="truncate font-mono-tabular text-[11.5px] text-[var(--text-secondary)]">
@@ -221,7 +221,7 @@ function InspectorBody({
             <button
               type="button"
               onClick={() => onEditBot(bot)}
-              className="shrink-0 rounded-full border border-[var(--border-hairline)] bg-[var(--bg-elevated)] px-3 py-1 text-[12px] font-medium text-[var(--text-primary)] transition-colors hover:border-[var(--border-strong)] hover:bg-[var(--bg-hover)]"
+              className="shrink-0 rounded-full border border-[var(--border-hairline)] bg-[var(--bg-panel)] px-3.5 py-1.5 text-[12px] font-medium text-[var(--text-primary)] transition-colors hover:border-[var(--border-strong)] hover:bg-[var(--bg-hover)]"
             >
               Edit
             </button>

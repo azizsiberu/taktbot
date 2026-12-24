@@ -84,37 +84,33 @@ export function ConnectionWarningBanner({
   return (
     <div
       role="alert"
-      className={`mx-3 mb-2 flex flex-wrap items-center justify-between gap-2.5 rounded-[12px] border px-3.5 py-2.5 sm:mx-5 ${
+      className={`mx-3 mb-2 flex flex-col gap-2.5 rounded-2xl border px-3.5 py-2.5 sm:mx-5 sm:flex-row sm:items-center sm:justify-between ${
         isStrictError
-          ? 'border-[rgba(234,67,53,0.38)] bg-[rgba(234,67,53,0.1)]'
-          : 'border-[rgba(251,188,4,0.34)] bg-[rgba(251,188,4,0.08)]'
+          ? 'border-[var(--accent-danger)]/35 bg-[var(--accent-danger-soft)]'
+          : 'border-[var(--accent-warn)]/35 bg-[var(--accent-warn-soft)]'
       }`}
     >
       <div className="flex min-w-0 flex-1 items-start gap-2.5">
         <AlertTriangle
           className={`mt-0.5 h-4 w-4 shrink-0 ${
-            isStrictError ? 'text-[#F28B82]' : 'text-[#FDD663]'
+            isStrictError ? 'text-[var(--accent-danger)]' : 'text-[var(--accent-warn)]'
           }`}
-          strokeWidth={1.7}
+          strokeWidth={1.8}
         />
         <div className="min-w-0 text-[12.5px] leading-[1.45]">
-          <div className={`font-semibold ${isStrictError ? 'text-[#FAD2CF]' : 'text-[#FDE69E]'}`}>
+          <div className="font-semibold text-[var(--text-primary)]">
             {title}
           </div>
-          <p className={isStrictError ? 'text-[#E6A7A1]' : 'text-[#D6C48D]'}>{description}</p>
+          <p className="text-[var(--text-secondary)]">{description}</p>
         </div>
       </div>
 
-      <div className="flex shrink-0 items-center gap-1.5">
+      <div className="flex shrink-0 flex-wrap items-center gap-1.5 pl-6 sm:pl-0">
         <button
           type="button"
           disabled={rechecking}
           onClick={onRecheck}
-          className={`inline-flex items-center gap-1.5 rounded-[8px] border px-2.5 py-1.5 text-[12px] font-medium transition-colors disabled:opacity-50 ${
-            isStrictError
-              ? 'border-[rgba(242,139,130,0.35)] bg-black/20 text-[#FAD2CF] hover:bg-black/35'
-              : 'border-[rgba(253,214,99,0.3)] bg-black/20 text-[#FDE69E] hover:bg-black/35'
-          }`}
+          className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border-strong)] bg-[var(--bg-panel)] px-3 py-1.5 text-[12px] font-medium text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-hover)] disabled:opacity-50"
         >
           <RefreshCw className={`h-3.5 w-3.5 ${rechecking ? 'animate-spin' : ''}`} strokeWidth={1.7} />
           <span>{rechecking ? 'Checking…' : 'Recheck'}</span>
@@ -123,9 +119,9 @@ export function ConnectionWarningBanner({
         <button
           type="button"
           onClick={onOpenConnection}
-          className={`inline-flex items-center gap-1.5 rounded-[8px] px-3 py-1.5 text-[12px] font-medium transition-colors ${
+          className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-[12px] font-semibold transition-colors ${
             isStrictError
-              ? 'bg-[#EA4335] text-white hover:bg-[#F0574A]'
+              ? 'bg-[var(--accent-danger)] text-white hover:opacity-90'
               : 'bg-[#FBBC04] text-[#111111] hover:bg-[#FCC934]'
           }`}
         >

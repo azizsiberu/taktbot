@@ -647,6 +647,8 @@ const SSE_EVENT_TYPES: TaktSseEvent['type'][] = [
   'secret.request.created',
   'secret.request.resolved',
   'job.updated',
+  'room.cleared',
+  'room.deleted',
 ];
 
 const GLOBAL_SSE_EVENT_TYPES: TaktSseEvent['type'][] = [
@@ -660,6 +662,8 @@ const GLOBAL_SSE_EVENT_TYPES: TaktSseEvent['type'][] = [
   'secret.request.created',
   'secret.request.resolved',
   'job.updated',
+  'room.cleared',
+  'room.deleted',
 ];
 
 export function subscribeRunStream(
