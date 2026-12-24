@@ -161,7 +161,7 @@ function InspectorBody({
       </div>
 
       {/* Sub-Tabs */}
-      <div className="flex shrink-0 items-center gap-1 border-b border-[var(--border-hairline)] px-3 pt-2">
+      <div className="flex shrink-0 items-center gap-1 overflow-x-auto border-b border-[var(--border-hairline)] px-3 pt-2">
         {(
           [
             { id: 'overview', label: 'Profile' },
@@ -176,7 +176,7 @@ function InspectorBody({
               key={item.id}
               type="button"
               onClick={() => setTab(item.id)}
-              className={`relative px-2.5 pb-2.5 text-[12.5px] font-medium transition-colors ${
+              className={`relative shrink-0 whitespace-nowrap px-2.5 pb-2.5 text-[12.5px] font-medium transition-colors ${
                 active
                   ? 'text-[var(--text-primary)]'
                   : 'text-[var(--text-muted)] hover:text-[var(--text-secondary)]'

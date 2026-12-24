@@ -126,7 +126,11 @@ export function CanvasHeader({
   };
 
   return (
-    <header className="relative flex h-[64px] shrink-0 items-center justify-between gap-2 bg-[var(--bg-canvas)]/95 px-3 backdrop-blur-md sm:px-6">
+    <header className="relative z-30 flex h-[64px] shrink-0 items-center justify-between gap-2 px-3 sm:px-6">
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 -z-10 bg-[var(--bg-canvas)]/95 backdrop-blur-md"
+      />
       {/* Left: Mobile Menu + Clean Identity Pill & Thread Switcher */}
       <div className="relative flex min-w-0 flex-1 items-center gap-2">
         <button
@@ -188,7 +192,7 @@ export function CanvasHeader({
                   onClick={() => setHistoryOpen((v) => !v)}
                   title={`Switch conversation thread (${threadCountLabel})`}
                   aria-label="Conversation history"
-                  className="relative inline-flex max-w-[200px] items-center gap-1 text-[12.5px] font-normal text-[var(--text-secondary)] transition-colors hover:text-[var(--text-primary)]"
+                  className="relative inline-flex max-w-[165px] items-center gap-1 text-[12.5px] font-normal text-[var(--text-secondary)] transition-colors hover:text-[var(--text-primary)] sm:max-w-[260px]"
                 >
                   <span className="truncate">{threadLabel}</span>
                   <ChevronDown
@@ -209,11 +213,11 @@ export function CanvasHeader({
           <>
             <div className="fixed inset-0 z-20" onClick={() => setHistoryOpen(false)} />
             <div
-              className="absolute top-full left-0 z-30 mt-2 w-80 max-w-[calc(100vw-24px)] overflow-hidden rounded-[14px] border border-[var(--border-strong)] bg-[var(--bg-panel)] p-1.5"
+              className="absolute top-full left-0 z-30 mt-2 w-[min(360px,calc(100vw-24px))] overflow-hidden rounded-[14px] border border-[var(--border-strong)] bg-[var(--bg-panel)] p-1.5"
               style={{ boxShadow: 'var(--shadow-modal)' }}
             >
-              <div className="flex items-center justify-between gap-2 px-2.5 py-1.5">
-                <span className="font-mono-tabular text-[11px] font-medium text-[var(--text-secondary)]">
+              <div className="flex flex-wrap items-center justify-between gap-2 px-2.5 py-1.5">
+                <span className="font-mono-tabular text-[11.5px] font-medium text-[var(--text-secondary)]">
                   Threads ({threadRooms.length})
                 </span>
                 <div className="flex items-center gap-1.5">
@@ -224,7 +228,7 @@ export function CanvasHeader({
                       setConfirmClearId((prev) => (prev === room.id ? null : room.id));
                     }}
                     title="Clear messages and reset session memory in this thread"
-                    className={`inline-flex min-h-[34px] items-center gap-1 whitespace-nowrap rounded-full px-2.5 py-1 text-[11.5px] font-medium transition-colors ${
+                    className={`inline-flex min-h-[30px] items-center gap-1 whitespace-nowrap rounded-full px-2.5 py-1 text-[11.5px] font-medium transition-colors ${
                       confirmClearId === room.id
                         ? 'bg-[var(--accent-danger-soft)] text-[var(--accent-danger)]'
                         : 'bg-[var(--bg-elevated)] text-[var(--text-secondary)] hover:bg-[var(--accent-danger-soft)] hover:text-[var(--accent-danger)]'
@@ -243,7 +247,7 @@ export function CanvasHeader({
                       }}
                       title="Delete current thread"
                       aria-label="Delete current thread"
-                      className={`inline-flex min-h-[34px] items-center gap-1 whitespace-nowrap rounded-full px-2.5 py-1 text-[11.5px] font-medium transition-colors ${
+                      className={`inline-flex min-h-[30px] items-center gap-1 whitespace-nowrap rounded-full px-2.5 py-1 text-[11.5px] font-medium transition-colors ${
                         confirmDeleteThread?.id === room.id
                           ? 'bg-[var(--accent-danger-soft)] text-[var(--accent-danger)]'
                           : 'bg-[var(--bg-elevated)] text-[var(--text-secondary)] hover:bg-[var(--accent-danger-soft)] hover:text-[var(--accent-danger)]'
@@ -260,7 +264,7 @@ export function CanvasHeader({
                       setHistoryOpen(false);
                       onNewConversation(room);
                     }}
-                    className="inline-flex items-center gap-1 whitespace-nowrap rounded-full bg-[var(--accent-primary-soft)] px-2.5 py-1 text-[11.5px] font-medium text-[var(--accent-primary)] transition-colors hover:opacity-90"
+                    className="inline-flex min-h-[30px] items-center gap-1 whitespace-nowrap rounded-full bg-[var(--accent-primary-soft)] px-2.5 py-1 text-[11.5px] font-medium text-[var(--accent-primary)] transition-colors hover:opacity-90"
                   >
                     <MessageSquarePlus className="h-3 w-3" strokeWidth={1.7} />
                     <span>New</span>
@@ -446,7 +450,7 @@ export function CanvasHeader({
                             onClick={() => void onSetMainConversation(t.id)}
                             title="Set as Main thread"
                             aria-label={`Set ${label} as Main thread`}
-                            className="flex h-11 w-11 items-center justify-center rounded-lg text-[var(--text-muted)] hover:bg-[var(--bg-elevated)] hover:text-[var(--accent-primary)] md:h-7 md:w-7 md:rounded"
+                            className="flex h-8 w-8 items-center justify-center rounded-lg text-[var(--text-muted)] hover:bg-[var(--bg-elevated)] hover:text-[var(--accent-primary)] md:h-7 md:w-7 md:rounded"
                           >
                             <Pin className="h-3.5 w-3.5 md:h-3 md:w-3" strokeWidth={1.7} />
                           </button>
@@ -457,7 +461,7 @@ export function CanvasHeader({
                             onClick={() => startRename(t)}
                             title="Rename thread"
                             aria-label={`Rename ${label}`}
-                            className="flex h-11 w-11 items-center justify-center rounded-lg text-[var(--text-muted)] hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)] md:h-7 md:w-7 md:rounded"
+                            className="flex h-8 w-8 items-center justify-center rounded-lg text-[var(--text-muted)] hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)] md:h-7 md:w-7 md:rounded"
                           >
                             <Pencil className="h-3.5 w-3.5 md:h-3 md:w-3" strokeWidth={1.6} />
                           </button>
@@ -471,7 +475,7 @@ export function CanvasHeader({
                             }}
                             title="Delete thread"
                             aria-label={`Delete ${label}`}
-                            className="flex h-11 w-11 items-center justify-center rounded-lg text-[var(--text-muted)] hover:bg-[var(--bg-elevated)] hover:text-[var(--accent-danger)] md:h-7 md:w-7 md:rounded"
+                            className="flex h-8 w-8 items-center justify-center rounded-lg text-[var(--text-muted)] hover:bg-[var(--bg-elevated)] hover:text-[var(--accent-danger)] md:h-7 md:w-7 md:rounded"
                           >
                             <Trash2 className="h-3.5 w-3.5 md:h-3 md:w-3" strokeWidth={1.6} />
                           </button>

@@ -306,7 +306,7 @@ function RailInner({
   return (
     <div className="flex h-full w-full flex-col bg-[var(--bg-panel)] select-none">
       {/* Compact Header (L04 / L05 / D02): Brand + Search, Filter, New Bot */}
-      <div className="relative flex shrink-0 items-center justify-between gap-2 px-3 pt-3.5 pb-2.5">
+      <div className="relative z-20 flex shrink-0 items-center justify-between gap-2 px-3 pt-3.5 pb-2.5">
         <button
           type="button"
           onClick={() => {

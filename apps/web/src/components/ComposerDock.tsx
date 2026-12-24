@@ -401,7 +401,7 @@ export function ComposerDock({
         : `Message ${activeBot?.name ?? 'bot'}…`;
 
   return (
-    <div className="bg-[var(--bg-canvas)] px-3 pt-2 pb-safe sm:px-6 sm:pb-4">
+    <div className="relative z-20 bg-[var(--bg-canvas)] px-3 pt-2 pb-safe sm:px-6 sm:pb-4">
       <div className="relative mx-auto w-full max-w-[780px]">
         {/* @mention autocomplete popover */}
         {showMentions && (
@@ -512,7 +512,7 @@ export function ComposerDock({
           <>
             <div className="fixed inset-0 z-20" onClick={() => setModelMenuOpen(false)} />
             <div
-              className="absolute bottom-full left-10 z-30 mb-2 max-h-[340px] w-72 max-w-[calc(100vw-32px)] overflow-y-auto rounded-[14px] border border-[var(--border-strong)] bg-[var(--bg-panel)] p-1.5"
+              className="absolute bottom-full left-0 z-30 mb-2 max-h-[340px] w-72 max-w-[calc(100vw-24px)] overflow-y-auto rounded-[14px] border border-[var(--border-strong)] bg-[var(--bg-panel)] p-1.5 sm:left-10"
               style={{ boxShadow: 'var(--shadow-modal)' }}
             >
               <div className="flex items-center justify-between px-2.5 py-1 text-[11px] font-medium text-[var(--text-muted)]">
@@ -800,7 +800,7 @@ export function ComposerDock({
                     setModelMenuOpen((v) => !v);
                   }}
                   title={`Switch model for ${activeBot.name}`}
-                  className="inline-flex max-w-[230px] items-center gap-1.5 rounded-full px-2.5 py-1.5 text-[13.5px] font-medium text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] disabled:opacity-50 sm:max-w-[300px]"
+                  className="inline-flex min-w-0 max-w-[165px] items-center gap-1.5 rounded-full px-2.5 py-1.5 text-[13.5px] font-medium text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] disabled:opacity-50 sm:max-w-[300px]"
                 >
                   <span className="truncate">{activeModelLabel}</span>
                   <ChevronDown

@@ -146,7 +146,7 @@ export function BotModal({ bot, models, onClose, onCreate, onUpdate, onDelete }:
             </span>
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div>
               <label className="mb-1 block font-mono-tabular text-[11px] uppercase tracking-[0.06em] text-[var(--text-muted)]">
                 Handle
@@ -213,7 +213,7 @@ export function BotModal({ bot, models, onClose, onCreate, onUpdate, onDelete }:
             </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div>
               <label className="mb-1 block font-mono-tabular text-[11px] uppercase tracking-[0.06em] text-[var(--text-muted)]">
                 Model Override
