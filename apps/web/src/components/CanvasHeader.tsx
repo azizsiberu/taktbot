@@ -96,12 +96,16 @@ export function CanvasHeader({
   );
 
   const isCurrentMain = Boolean(room && (room.isMainThread ?? !room.parentRoomId));
+  const threadCountLabel = `${threadRooms.length} ${threadRooms.length === 1 ? 'thread' : 'threads'}`;
+  const rawRoomTitle = (room?.title ?? '').trim();
+  const isDuplicateTitle = rawRoomTitle.toLowerCase() === displayTitle.trim().toLowerCase();
   const threadLabel = !room
     ? 'Main'
-    : isCurrentMain && !room.parentRoomId
-      ? 'Main'
-      : room.title || 'Original';
-  const threadCountLabel = `${threadRooms.length} ${threadRooms.length === 1 ? 'thread' : 'threads'}`;
+    : (isCurrentMain && !room.parentRoomId) || isDuplicateTitle
+      ? threadRooms.length > 1
+        ? `Main · ${threadCountLabel}`
+        : 'Main'
+      : rawRoomTitle || 'Main';
 
   const isDeletableThread = (target: Room) => {
     if (target.id === 'room_hq') return false;
@@ -122,16 +126,16 @@ export function CanvasHeader({
   };
 
   return (
-    <header className="relative flex h-[62px] shrink-0 items-center justify-between gap-2 bg-[var(--bg-canvas)]/90 px-3 backdrop-blur-md sm:px-5">
-      {/* Left: Mobile Menu + Floating Identity Pill & Thread Switcher */}
+    <header className="relative flex h-[64px] shrink-0 items-center justify-between gap-2 bg-[var(--bg-canvas)]/95 px-3 backdrop-blur-md sm:px-6">
+      {/* Left: Mobile Menu + Clean Identity Pill & Thread Switcher */}
       <div className="relative flex min-w-0 flex-1 items-center gap-2">
         <button
           type="button"
           onClick={onOpenMobileMenu}
           aria-label="Open navigation menu"
-          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-[var(--border-hairline)] bg-[var(--bg-elevated)] text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] md:hidden"
+          className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)] md:hidden"
         >
-          <Menu className="h-4 w-4" strokeWidth={1.7} />
+          <Menu className="h-5 w-5" strokeWidth={1.75} />
         </button>
 
         {sidebarCollapsed && onToggleSidebar && (
@@ -140,14 +144,14 @@ export function CanvasHeader({
             onClick={onToggleSidebar}
             title="Expand sidebar (Cmd/Ctrl + B)"
             aria-label="Expand sidebar"
-            className="hidden h-9 w-9 shrink-0 items-center justify-center rounded-full border border-[var(--border-hairline)] bg-[var(--bg-elevated)] text-[var(--text-secondary)] transition-colors hover:border-[var(--border-strong)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] md:flex"
+            className="hidden h-9 w-9 shrink-0 items-center justify-center rounded-full text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)] md:flex"
           >
-            <PanelLeftOpen className="h-4 w-4" strokeWidth={1.7} />
+            <PanelLeftOpen className="h-4 w-4" strokeWidth={1.75} />
           </button>
         )}
 
         {room && (
-          <div className="flex min-w-0 items-center gap-2.5 rounded-full border border-[var(--border-hairline)] bg-[var(--bg-panel)] py-1 pr-3 pl-1.5 shadow-xs">
+          <div className="flex min-w-0 items-center gap-2.5 rounded-full py-1 pr-3 pl-1 transition-colors hover:bg-[var(--bg-elevated)]/70">
             <button
               type="button"
               onClick={onToggleInspector}
@@ -160,7 +164,7 @@ export function CanvasHeader({
                 color={defaultBot?.color ?? '#0099FF'}
                 isChief={isChiefChat}
                 isGroup={isGroup}
-                size={30}
+                size={32}
               />
             </button>
 
@@ -169,31 +173,26 @@ export function CanvasHeader({
                 <button
                   type="button"
                   onClick={onToggleInspector}
-                  className="truncate font-display text-[15.5px] font-bold tracking-[-0.02em] text-[var(--text-primary)] hover:underline"
+                  className="truncate text-[16px] font-semibold tracking-[-0.015em] text-[var(--text-primary)] hover:underline"
                 >
                   {isGroup && !displayTitle.startsWith('#') ? `# ${displayTitle}` : displayTitle}
                 </button>
-                <span
-                  className={`h-1.5 w-1.5 shrink-0 rounded-full ${
-                    isCurrentRunning
-                      ? 'bg-[var(--accent-primary)] animate-takt-pulse'
-                      : 'bg-[var(--accent-success)]'
-                  }`}
-                />
+                {isCurrentRunning && (
+                  <span className="h-2 w-2 shrink-0 rounded-full bg-[var(--accent-primary)] animate-takt-pulse" />
+                )}
               </div>
 
-              <div className="flex items-center gap-1 text-[12px] text-[var(--text-secondary)]">
+              <div className="flex items-center gap-1 text-[12.5px] text-[var(--text-muted)]">
                 <button
                   type="button"
                   onClick={() => setHistoryOpen((v) => !v)}
                   title={`Switch conversation thread (${threadCountLabel})`}
                   aria-label="Conversation history"
-                  className="relative inline-flex max-w-[180px] items-center gap-1 rounded-md text-[12px] font-medium text-[var(--text-secondary)] transition-colors hover:text-[var(--text-primary)]"
+                  className="relative inline-flex max-w-[200px] items-center gap-1 text-[12.5px] font-normal text-[var(--text-secondary)] transition-colors hover:text-[var(--text-primary)]"
                 >
                   <span className="truncate">{threadLabel}</span>
-                  <span className="hidden text-[var(--text-muted)] sm:inline">· {threadCountLabel}</span>
                   <ChevronDown
-                    className={`h-3 w-3 shrink-0 transition-transform ${historyOpen ? 'rotate-180' : ''}`}
+                    className={`h-3.5 w-3.5 shrink-0 transition-transform ${historyOpen ? 'rotate-180' : ''}`}
                     strokeWidth={1.8}
                   />
                   {totalOtherUnread > 0 && (
@@ -487,18 +486,18 @@ export function CanvasHeader({
         )}
       </div>
 
-      {/* Right: New Thread Pill + ... Options Menu (D05) + Desktop Inspector Toggle */}
-      <div className="relative flex shrink-0 items-center gap-1.5">
+      {/* Right: New Thread + Inspector + Options Menu */}
+      <div className="relative flex shrink-0 items-center gap-1">
         {room && (
           <button
             type="button"
             onClick={() => onNewConversation(room)}
             title="New thread (Cmd/Ctrl + Shift + O)"
             aria-label="New thread"
-            className="inline-flex h-9 items-center gap-1.5 rounded-full border border-[var(--border-hairline)] bg-[var(--bg-elevated)] px-3 text-[12.5px] font-medium text-[var(--text-primary)] transition-colors hover:border-[var(--border-strong)] hover:bg-[var(--bg-hover)]"
+            className="inline-flex h-9 items-center gap-1.5 rounded-full px-3 text-[13.5px] font-medium text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)]"
           >
-            <Plus className="h-3.5 w-3.5 text-[var(--text-secondary)]" strokeWidth={2} />
-            <span className="hidden sm:inline">New Thread</span>
+            <Plus className="h-4 w-4" strokeWidth={2} />
+            <span className="hidden sm:inline">New chat</span>
           </button>
         )}
 
@@ -507,13 +506,13 @@ export function CanvasHeader({
           onClick={onToggleInspector}
           title="Bot & Session Info (Cmd/Ctrl + I)"
           aria-label="Toggle Inspector"
-          className={`hidden h-9 items-center gap-1.5 rounded-full border px-3 text-[12px] font-medium transition-colors md:inline-flex ${
+          className={`hidden h-9 w-9 items-center justify-center rounded-full transition-colors md:inline-flex ${
             inspectorOpen
-              ? 'border-[var(--accent-primary-border)] bg-[var(--accent-primary-soft)] text-[var(--accent-primary)]'
-              : 'border-[var(--border-hairline)] bg-[var(--bg-elevated)] text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]'
+              ? 'bg-[var(--accent-primary-soft)] text-[var(--accent-primary)]'
+              : 'text-[var(--text-secondary)] hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)]'
           }`}
         >
-          <PanelRight className="h-3.5 w-3.5" strokeWidth={1.7} />
+          <PanelRight className="h-4 w-4" strokeWidth={1.75} />
         </button>
 
         {room && (
@@ -523,9 +522,9 @@ export function CanvasHeader({
               onClick={() => setOptionsOpen((v) => !v)}
               title="Chat options"
               aria-label="Chat options"
-              className="flex h-9 w-9 items-center justify-center rounded-full border border-[var(--border-hairline)] bg-[var(--bg-elevated)] text-[var(--text-secondary)] transition-colors hover:border-[var(--border-strong)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
+              className="flex h-9 w-9 items-center justify-center rounded-full text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)]"
             >
-              <MoreHorizontal className="h-4 w-4" strokeWidth={1.8} />
+              <MoreHorizontal className="h-5 w-5" strokeWidth={1.8} />
             </button>
 
             {optionsOpen && (

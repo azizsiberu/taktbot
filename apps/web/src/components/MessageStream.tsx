@@ -228,9 +228,9 @@ export const MessageStream = memo(function MessageStream({
     <div
       ref={scrollerRef}
       onScroll={handleScroll}
-      className="flex-1 overflow-x-hidden overflow-y-auto px-3.5 py-4 sm:px-6 sm:py-6"
+      className="flex-1 overflow-x-hidden overflow-y-auto px-4 py-5 sm:px-8 sm:py-7"
     >
-      <div className="mx-auto flex w-full min-w-0 max-w-[780px] flex-col gap-4">
+      <div className="mx-auto flex w-full min-w-0 max-w-[740px] flex-col gap-6">
         {loadingHistory && roomMessages.length === 0 ? (
           <div className="flex flex-col gap-4 py-6" aria-label="Loading conversation">
             <div className="h-12 w-2/3 animate-pulse rounded-[18px] bg-[var(--bg-elevated)]" />
@@ -247,22 +247,22 @@ export const MessageStream = memo(function MessageStream({
               isGroup={isGroup && !isChief}
               size={64}
             />
-            <h2 className="mt-4 font-display text-[22px] font-bold text-[var(--text-primary)]">
+            <h2 className="mt-4 font-display text-[26px] font-semibold tracking-[-0.02em] text-[var(--text-primary)]">
               {isChief ? 'Chief of Staff' : room.type === 'direct' ? defaultBot?.name ?? room.title : room.title}
             </h2>
-            <p className="mt-1.5 max-w-[440px] text-[13.5px] leading-[1.6] text-[var(--text-secondary)]">
+            <p className="mt-2 max-w-[460px] text-[15px] leading-[1.6] text-[var(--text-secondary)]">
               {isChief
-                ? 'Your primary assistant — can recruit new bots, install skills & plugins, and coordinate your whole team.'
+                ? 'Your primary assistant — recruit specialist bots, install skills & plugins, and coordinate your team.'
                 : defaultBot?.tagline || 'Send any message to start the conversation.'}
             </p>
 
-            <div className="mt-7 flex w-full max-w-[520px] flex-col gap-2">
+            <div className="mt-8 flex w-full max-w-[540px] flex-col gap-2.5">
               {starterPrompts.map((prompt) => (
                 <button
                   key={prompt}
                   type="button"
                   onClick={() => onQuickPrompt(prompt)}
-                  className="rounded-[14px] border border-[var(--border-hairline)] bg-[var(--bg-panel)] px-4 py-2.5 text-left text-[13px] text-[var(--text-secondary)] transition-colors hover:border-[var(--border-strong)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
+                  className="rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-panel)] px-4 py-3 text-left text-[14.5px] leading-[1.45] text-[var(--text-secondary)] transition-colors hover:border-[var(--border-strong)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
                 >
                   {prompt}
                 </button>

@@ -640,7 +640,7 @@ export const MessageBlock = memo(function MessageBlock({
 
             {message.contentMd.trim().length > 0 && (
               <div
-                className={`min-w-0 max-w-full overflow-hidden rounded-[22px] rounded-br-[6px] px-4 py-2.5 text-[15.5px] leading-[1.55] ${
+                className={`min-w-0 max-w-full overflow-hidden rounded-[24px] rounded-br-[8px] px-4 py-2.5 text-[16px] leading-[1.55] ${
                   isIncomingReceipt
                     ? 'border border-[var(--border-hairline)] bg-[var(--bg-panel)] text-[var(--text-primary)]'
                     : 'bg-[var(--bubble-user-bg)] text-[var(--bubble-user-text)]'
@@ -728,31 +728,31 @@ export const MessageBlock = memo(function MessageBlock({
 
       {/* Bot sender header (clean Page 4 identity + model badge + handoff pill) */}
       {bot && (
-        <div className="mb-1.5 flex flex-wrap items-center gap-2 pl-0.5">
+        <div className="mb-2 flex flex-wrap items-center gap-2.5">
           <button
             type="button"
             onClick={() => onSelectBot?.(bot.id)}
-            className="inline-flex items-center gap-2 text-left transition-opacity hover:opacity-80"
+            className="inline-flex items-center gap-2.5 text-left transition-opacity hover:opacity-80"
           >
             <BotAvatar
               id={bot.id}
               name={bot.name}
               color={bot.color}
               isChief={bot.id === 'bot_chief'}
-              size={22}
+              size={24}
             />
-            <span className="text-[14.5px] font-semibold text-[var(--text-primary)]">{bot.name}</span>
+            <span className="text-[15px] font-semibold text-[var(--text-primary)]">{bot.name}</span>
           </button>
 
           {bot.model && (
-            <span className="rounded-full bg-[var(--accent-primary-soft)] px-2 py-0.5 font-mono-tabular text-[10.5px] font-medium text-[var(--accent-primary)]">
+            <span className="text-[12px] text-[var(--text-muted)]">
               {bot.model}
             </span>
           )}
 
           {triggeredByBot && !message.delegation && (
-            <span className="inline-flex items-center gap-1 rounded-full bg-[var(--accent-primary-soft)] px-2 py-0.5 font-mono-tabular text-[10.5px] text-[var(--accent-primary)]">
-              <CornerDownRight className="h-2.5 w-2.5" strokeWidth={1.6} />
+            <span className="inline-flex items-center gap-1 rounded-full bg-[var(--bg-elevated)] px-2.5 py-0.5 text-[12px] text-[var(--text-secondary)]">
+              <CornerDownRight className="h-3 w-3" strokeWidth={1.6} />
               <span>from {triggeredByBot.handle}</span>
             </span>
           )}
@@ -767,10 +767,10 @@ export const MessageBlock = memo(function MessageBlock({
         />
       )}
 
-      {/* Chronological Multi-Bubble Stack (opening reply -> tool pill -> final summary) */}
-      <div className="flex w-full min-w-0 max-w-full flex-col items-start gap-2 sm:max-w-[86%]">
+      {/* Clean ChatGPT-style borderless editorial reply stream */}
+      <div className="flex w-full min-w-0 max-w-full flex-col items-start gap-2.5">
         {message.thoughts && !hasAnyTools && (
-          <div className="w-full min-w-0 max-w-[640px]">
+          <div className="w-full min-w-0 max-w-[680px]">
             <ExecutionTrace traces={[]} thoughts={message.thoughts} isStreaming={isLive} />
           </div>
         )}
@@ -778,7 +778,7 @@ export const MessageBlock = memo(function MessageBlock({
         {renderGroups.map((item, idx) => {
           if (item.kind === 'tools') {
             return (
-              <div key={item.id} className="w-full min-w-0 max-w-[640px]">
+              <div key={item.id} className="w-full min-w-0 max-w-[680px]">
                 <ExecutionTrace
                   traces={item.traces}
                   thoughts={idx === 0 ? message.thoughts : null}
@@ -791,7 +791,7 @@ export const MessageBlock = memo(function MessageBlock({
           return (
             <div
               key={item.id}
-              className="w-fit min-w-0 max-w-full overflow-hidden rounded-[18px] rounded-bl-[6px] border border-[var(--border-hairline)] bg-[var(--bg-panel)] px-3.5 py-2.5 sm:px-4 sm:py-3"
+              className="w-full min-w-0 max-w-full overflow-hidden py-0.5"
             >
               <MarkdownRenderer
                 content={item.contentMd}

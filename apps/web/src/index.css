@@ -2,19 +2,19 @@
 
 :root,
 [data-theme="dark"] {
-  --bg-canvas: #0A0A0A;
-  --bg-panel: #111111;
-  --bg-elevated: #161616;
-  --bg-hover: #1D1D20;
-  --bg-active: #242428;
-  --bg-input: #141416;
-  --bg-code: #0E0E10;
-  --bg-code-header: #161619;
-  --border-hairline: rgba(255, 255, 255, 0.08);
-  --border-strong: rgba(255, 255, 255, 0.16);
-  --text-primary: #F4F4F4;
-  --text-secondary: #9A9AA2;
-  --text-muted: #66666E;
+  --bg-canvas: #0D0D0D;
+  --bg-panel: #141414;
+  --bg-elevated: #1C1C1F;
+  --bg-hover: #252529;
+  --bg-active: #2B2B30;
+  --bg-input: #1A1A1D;
+  --bg-code: #121214;
+  --bg-code-header: #1A1A1E;
+  --border-hairline: rgba(255, 255, 255, 0.07);
+  --border-strong: rgba(255, 255, 255, 0.14);
+  --text-primary: #F2F2F3;
+  --text-secondary: #A1A1AA;
+  --text-muted: #71717A;
   --accent-primary: #0099FF;
   --accent-primary-hover: #1AA6FF;
   --accent-primary-soft: rgba(0, 153, 255, 0.14);
@@ -27,29 +27,29 @@
   --accent-danger-soft: rgba(217, 83, 79, 0.14);
   --bubble-user-bg: #0099FF;
   --bubble-user-text: #FFFFFF;
-  --overlay-backdrop: rgba(0, 0, 0, 0.72);
+  --overlay-backdrop: rgba(0, 0, 0, 0.68);
   --scrollbar-thumb: rgba(255, 255, 255, 0.12);
   --scrollbar-thumb-hover: rgba(255, 255, 255, 0.24);
-  --shadow-modal: 0 24px 72px rgba(0, 0, 0, 0.75);
-  --shadow-card: 0 8px 28px rgba(0, 0, 0, 0.35);
+  --shadow-modal: 0 24px 72px rgba(0, 0, 0, 0.72);
+  --shadow-card: 0 6px 24px rgba(0, 0, 0, 0.28);
 
-  --font-display: 'Bricolage Grotesque', system-ui, sans-serif;
-  --font-sans: 'Instrument Sans', system-ui, -apple-system, sans-serif;
-  --font-mono: 'IBM Plex Mono', ui-monospace, SFMono-Regular, monospace;
+  --font-display: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
 }
 
 [data-theme="light"] {
   --bg-canvas: #FFFFFF;
-  --bg-panel: #F6F6F8;
-  --bg-elevated: #EFEFF2;
-  --bg-hover: #E9E9EE;
-  --bg-active: #E2E2E8;
+  --bg-panel: #F7F7F8;
+  --bg-elevated: #F0F0F2;
+  --bg-hover: #E7E7EC;
+  --bg-active: #E1E1E7;
   --bg-input: #FFFFFF;
   --bg-code: #F6F6F8;
   --bg-code-header: #ECECF0;
-  --border-hairline: rgba(15, 23, 42, 0.09);
-  --border-strong: rgba(15, 23, 42, 0.18);
-  --text-primary: #111318;
+  --border-hairline: rgba(15, 23, 42, 0.08);
+  --border-strong: rgba(15, 23, 42, 0.15);
+  --text-primary: #0F1115;
   --text-secondary: #5A5F6D;
   --text-muted: #8A909E;
   --accent-primary: #0088EE;
@@ -67,7 +67,7 @@
   --overlay-backdrop: rgba(15, 23, 42, 0.34);
   --scrollbar-thumb: rgba(15, 23, 42, 0.14);
   --scrollbar-thumb-hover: rgba(15, 23, 42, 0.28);
-  --shadow-modal: 0 24px 64px rgba(15, 23, 42, 0.18);
+  --shadow-modal: 0 24px 64px rgba(15, 23, 42, 0.16);
   --shadow-card: 0 4px 16px rgba(15, 23, 42, 0.06);
 }
 
@@ -86,7 +86,8 @@ body,
   background-color: var(--bg-canvas);
   color: var(--text-primary);
   font-family: var(--font-sans);
-  letter-spacing: -0.01em;
+  font-size: 16px;
+  letter-spacing: -0.008em;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   overflow: hidden;
@@ -108,11 +109,11 @@ body,
 
 .font-display {
   font-family: var(--font-display);
-  letter-spacing: -0.03em;
+  letter-spacing: -0.02em;
 }
 
 .font-mono-tabular {
-  font-family: var(--font-mono);
+  font-family: var(--font-sans);
   font-variant-numeric: tabular-nums;
 }
 
@@ -137,8 +138,8 @@ body,
 
 /* Document-Stream Markdown Prose */
 .takt-prose {
-  font-size: 15.5px;
-  line-height: 1.62;
+  font-size: 16px;
+  line-height: 1.68;
   color: var(--text-primary);
   min-width: 0;
   max-width: 100%;
@@ -147,7 +148,7 @@ body,
 }
 
 .takt-prose p {
-  margin: 0 0 12px 0;
+  margin: 0 0 14px 0;
 }
 
 .takt-prose p:last-child {
@@ -158,27 +159,27 @@ body,
 .takt-prose h2,
 .takt-prose h3 {
   font-family: var(--font-display);
-  letter-spacing: -0.025em;
+  letter-spacing: -0.02em;
   font-weight: 600;
   color: var(--text-primary);
-  margin: 18px 0 8px 0;
+  margin: 20px 0 8px 0;
 }
 
-.takt-prose h1 { font-size: 20px; }
-.takt-prose h2 { font-size: 17.5px; }
-.takt-prose h3 { font-size: 15.5px; }
+.takt-prose h1 { font-size: 22px; }
+.takt-prose h2 { font-size: 18.5px; }
+.takt-prose h3 { font-size: 16.5px; }
 
 .takt-prose ul,
 .takt-prose ol {
-  margin: 0 0 12px 0;
-  padding-left: 20px;
+  margin: 0 0 14px 0;
+  padding-left: 22px;
 }
 
 .takt-prose ul { list-style-type: disc; }
 .takt-prose ol { list-style-type: decimal; }
 
 .takt-prose li {
-  margin-bottom: 4px;
+  margin-bottom: 6px;
 }
 
 .takt-prose strong {
@@ -195,7 +196,7 @@ body,
 }
 
 .takt-prose blockquote {
-  margin: 12px 0;
+  margin: 14px 0;
   padding: 2px 0 2px 14px;
   border-left: 2px solid var(--border-strong);
   color: var(--text-secondary);
@@ -204,33 +205,29 @@ body,
 .takt-prose table {
   width: 100%;
   border-collapse: collapse;
-  margin: 14px 0;
-  font-size: 13px;
+  margin: 16px 0;
+  font-size: 14px;
 }
 
 .takt-prose th,
 .takt-prose td {
   text-align: left;
-  padding: 8px 10px;
+  padding: 9px 12px;
   border-bottom: 1px solid var(--border-hairline);
 }
 
 .takt-prose th {
-  font-family: var(--font-mono);
-  font-size: 11px;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
+  font-size: 12.5px;
   color: var(--text-secondary);
-  font-weight: 500;
+  font-weight: 600;
 }
 
 .takt-prose code.inline-code {
   font-family: var(--font-mono);
-  font-size: 12.5px;
+  font-size: 0.875em;
   background: var(--bg-elevated);
-  border: 1px solid var(--border-hairline);
-  padding: 1px 5px;
-  border-radius: 4px;
+  padding: 2px 6px;
+  border-radius: 6px;
   color: var(--text-primary);
   overflow-wrap: anywhere;
   word-break: break-word;

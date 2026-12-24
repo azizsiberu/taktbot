@@ -429,20 +429,19 @@ function RailInner({
       <div className="flex-1 overflow-y-auto px-3 pb-3">
         {/* PINNED */}
         {chiefBot && showHero && (
-          <div className="mb-2">
-            <div className="flex items-center justify-between px-2.5 py-1.5">
-              <span className="text-[12px] font-medium text-[var(--text-muted)]">
+          <div className="mb-3">
+            <div className="flex items-center justify-between px-3 py-1.5">
+              <span className="text-[12.5px] font-medium text-[var(--text-muted)]">
                 Pinned
               </span>
-              <span className="font-mono-tabular text-[10.5px] text-[var(--text-muted)]">1</span>
             </div>
 
             <button
               type="button"
               onClick={handleOpenHero}
-              className={`group relative flex w-full items-center gap-3 rounded-[12px] px-2.5 py-2.5 text-left transition-colors ${
+              className={`group relative flex w-full items-center gap-3 rounded-2xl px-3 py-2.5 text-left transition-colors ${
                 isHeroActive
-                  ? 'bg-[var(--bg-active)] ring-1 ring-[var(--border-hairline)]'
+                  ? 'bg-[var(--bg-active)]'
                   : hqUnread > 0
                     ? 'bg-[var(--accent-primary-soft)] hover:bg-[var(--bg-hover)]'
                     : 'hover:bg-[var(--bg-hover)]'
@@ -478,7 +477,7 @@ function RailInner({
                   )}
                 </div>
                 <div className="mt-0.5 flex items-center justify-between gap-2">
-                  <p className="min-w-0 flex-1 truncate text-[13px] text-[var(--text-secondary)]">
+                  <p className="min-w-0 flex-1 truncate text-[13.5px] text-[var(--text-secondary)]">
                     {hqPreview}
                   </p>
                   {hqUnread > 0 ? (
@@ -493,19 +492,16 @@ function RailInner({
         )}
 
         {/* DIRECT BOTS */}
-        <div className="mb-2">
-          <div className="flex items-center justify-between px-2.5 py-1.5">
-            <span className="text-[12px] font-medium text-[var(--text-muted)]">
-              Direct Bots
-            </span>
-            <span className="font-mono-tabular text-[10.5px] text-[var(--text-muted)]">
-              {filteredDirectBotItems.length}
+        <div className="mb-3">
+          <div className="flex items-center justify-between px-3 py-1.5">
+            <span className="text-[12.5px] font-medium text-[var(--text-muted)]">
+              Bots
             </span>
           </div>
 
           {filteredDirectBotItems.length === 0 ? (
-            <div className="mt-1 rounded-[12px] border border-dashed border-[var(--border-hairline)] bg-[var(--bg-elevated)] px-3 py-3.5 text-center">
-              <p className="text-[12px] font-medium text-[var(--text-secondary)]">
+            <div className="mt-1 rounded-2xl bg-[var(--bg-elevated)]/70 px-3.5 py-4 text-center">
+              <p className="text-[13px] text-[var(--text-secondary)]">
                 {filterMode !== 'all' ? 'No matching bots' : 'No specialist bots yet'}
               </p>
               <button
@@ -518,14 +514,14 @@ function RailInner({
                     onOpenNewBot();
                   }
                 }}
-                className="mt-2 inline-flex items-center gap-1 rounded-full border border-[var(--border-strong)] bg-[var(--bg-panel)] px-2.5 py-1 text-[11.5px] font-medium text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-hover)]"
+                className="mt-2.5 inline-flex items-center gap-1.5 rounded-full bg-[var(--bg-hover)] px-3.5 py-1.5 text-[13px] font-medium text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-active)]"
               >
                 {filterMode !== 'all' ? (
                   <span>Show all</span>
                 ) : (
                   <>
-                    <Plus className="h-3 w-3" strokeWidth={2} />
-                    <span>Recruit Bot</span>
+                    <Plus className="h-3.5 w-3.5" strokeWidth={2} />
+                    <span>New bot</span>
                   </>
                 )}
               </button>
@@ -626,27 +622,22 @@ function RailInner({
 
         {/* GROUP ROOMS */}
         <div>
-          <div className="flex items-center justify-between px-2.5 py-1.5">
-            <span className="text-[12px] font-medium text-[var(--text-muted)]">
-              Group Rooms
+          <div className="flex items-center justify-between px-3 py-1.5">
+            <span className="text-[12.5px] font-medium text-[var(--text-muted)]">
+              Groups
             </span>
-            <div className="flex items-center gap-1.5">
-              <span className="font-mono-tabular text-[10.5px] text-[var(--text-muted)]">
-                {groupRoomItems.length}
-              </span>
-              <button
-                type="button"
-                onClick={() => {
-                  onCloseMobile?.();
-                  onOpenNewRoom();
-                }}
-                title="Create new group room"
-                aria-label="Create new group room"
-                className="flex h-5 w-5 items-center justify-center rounded-[6px] text-[var(--text-muted)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
-              >
-                <Plus className="h-3.5 w-3.5" strokeWidth={2} />
-              </button>
-            </div>
+            <button
+              type="button"
+              onClick={() => {
+                onCloseMobile?.();
+                onOpenNewRoom();
+              }}
+              title="Create new group room"
+              aria-label="Create new group room"
+              className="flex h-6 w-6 items-center justify-center rounded-full text-[var(--text-muted)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
+            >
+              <Plus className="h-3.5 w-3.5" strokeWidth={2} />
+            </button>
           </div>
 
           <div className="flex flex-col gap-0.5">
@@ -752,7 +743,7 @@ function RailInner({
       {/* Bottom Utility Dock + Appearance Switcher + Profile Footer */}
       <div className="shrink-0 space-y-2.5 border-t border-[var(--border-hairline)] px-3 pt-2.5 pb-3 pb-safe">
         {/* 5-Button Utility Dock */}
-        <div className="grid grid-cols-5 gap-1 rounded-[12px] border border-[var(--border-hairline)] bg-[var(--bg-elevated)] p-1">
+        <div className="grid grid-cols-5 gap-0.5 rounded-2xl bg-[var(--bg-elevated)]/65 p-1">
           <button
             type="button"
             onClick={() => {
@@ -761,10 +752,10 @@ function RailInner({
             }}
             title="Shared Memory & Knowledge Base"
             aria-label="Open Memory and Knowledge Base"
-            className="flex flex-col items-center justify-center gap-1 rounded-[8px] py-1.5 text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
+            className="flex flex-col items-center justify-center gap-1 rounded-xl py-2 text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
           >
-            <BookOpen className="h-3.5 w-3.5" strokeWidth={1.7} />
-            <span className="text-[9.5px] leading-none font-medium">Memory</span>
+            <BookOpen className="h-4 w-4" strokeWidth={1.7} />
+            <span className="text-[10.5px] leading-none font-medium">Memory</span>
           </button>
 
           <button
@@ -775,10 +766,10 @@ function RailInner({
             }}
             title="Usage & Quota"
             aria-label="Open Usage and Quota"
-            className="flex flex-col items-center justify-center gap-1 rounded-[8px] py-1.5 text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
+            className="flex flex-col items-center justify-center gap-1 rounded-xl py-2 text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
           >
-            <Activity className="h-3.5 w-3.5" strokeWidth={1.7} />
-            <span className="text-[9.5px] leading-none font-medium">Usage</span>
+            <Activity className="h-4 w-4" strokeWidth={1.7} />
+            <span className="text-[10.5px] leading-none font-medium">Usage</span>
           </button>
 
           <button
@@ -789,10 +780,10 @@ function RailInner({
             }}
             title="Secret Vault (API Keys & Tokens)"
             aria-label="Open secret vault"
-            className="flex flex-col items-center justify-center gap-1 rounded-[8px] py-1.5 text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
+            className="flex flex-col items-center justify-center gap-1 rounded-xl py-2 text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
           >
-            <KeyRound className="h-3.5 w-3.5" strokeWidth={1.7} />
-            <span className="text-[9.5px] leading-none font-medium">Vault</span>
+            <KeyRound className="h-4 w-4" strokeWidth={1.7} />
+            <span className="text-[10.5px] leading-none font-medium">Vault</span>
           </button>
 
           <button
@@ -807,15 +798,15 @@ function RailInner({
                 : 'Routines & Schedules'
             }
             aria-label="Open routines"
-            className="relative flex flex-col items-center justify-center gap-1 rounded-[8px] py-1.5 text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
+            className="relative flex flex-col items-center justify-center gap-1 rounded-xl py-2 text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
           >
             <Clock
-              className={`h-3.5 w-3.5 ${failedRoutineCount > 0 ? 'text-[var(--accent-danger)]' : ''}`}
+              className={`h-4 w-4 ${failedRoutineCount > 0 ? 'text-[var(--accent-danger)]' : ''}`}
               strokeWidth={1.7}
             />
-            <span className="text-[9.5px] leading-none font-medium">Routines</span>
+            <span className="text-[10.5px] leading-none font-medium">Routines</span>
             {failedRoutineCount > 0 && (
-              <span className="absolute top-0.5 right-1 flex h-3.5 min-w-[14px] items-center justify-center rounded-full bg-[var(--accent-danger)] px-1 font-mono-tabular text-[9px] font-bold text-white">
+              <span className="absolute top-1 right-1 flex h-3.5 min-w-[14px] items-center justify-center rounded-full bg-[var(--accent-danger)] px-1 text-[9.5px] font-bold text-white">
                 {failedRoutineCount > 9 ? '9+' : failedRoutineCount}
               </span>
             )}
@@ -833,35 +824,35 @@ function RailInner({
                 : 'Extensions Studio (Plugins, MCP & Skills)'
             }
             aria-label="Open Extensions Studio"
-            className="relative flex flex-col items-center justify-center gap-1 rounded-[8px] py-1.5 text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
+            className="relative flex flex-col items-center justify-center gap-1 rounded-xl py-2 text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
           >
-            <LayoutGrid className="h-3.5 w-3.5" strokeWidth={1.7} />
-            <span className="text-[9.5px] leading-none font-medium">Studio</span>
+            <LayoutGrid className="h-4 w-4" strokeWidth={1.7} />
+            <span className="text-[10.5px] leading-none font-medium">Apps</span>
             {installedPluginsCount > 0 && (
-              <span className="absolute top-1 right-1.5 h-1.5 w-1.5 rounded-full bg-[var(--accent-primary)]" />
+              <span className="absolute top-1.5 right-2 h-1.5 w-1.5 rounded-full bg-[var(--accent-primary)]" />
             )}
           </button>
         </div>
 
         {/* User Profile & Settings Row */}
-        <div className="flex items-center gap-1.5 rounded-[12px] border border-[var(--border-hairline)] bg-[var(--bg-elevated)] px-2 py-1.5">
+        <div className="flex items-center gap-1.5 rounded-2xl px-1.5 py-1">
           <button
             type="button"
             onClick={() => {
               onCloseMobile?.();
-              onOpenUsage();
+              onOpenSettings();
             }}
-            title="View Usage & Quota"
-            className="flex min-w-0 flex-1 items-center gap-2.5 rounded-[8px] px-1 py-0.5 text-left transition-colors hover:bg-[var(--bg-hover)]"
+            title="Settings & Account"
+            className="flex min-w-0 flex-1 items-center gap-2.5 rounded-xl px-1.5 py-1 text-left transition-colors hover:bg-[var(--bg-hover)]"
           >
-            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[var(--accent-primary-soft)] font-display text-[13px] font-bold text-[var(--accent-primary)]">
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[var(--accent-primary-soft)] text-[14px] font-semibold text-[var(--accent-primary)]">
               {(currentUser?.name?.[0] || 'T').toUpperCase()}
             </div>
             <div className="min-w-0 flex-1">
-              <div className="truncate text-[14px] font-semibold text-[var(--text-primary)]">
+              <div className="truncate text-[14.5px] font-semibold text-[var(--text-primary)]">
                 {currentUser?.name || 'Takt Workspace'}
               </div>
-              <div className="flex items-center gap-1.5 truncate text-[12px] text-[var(--text-secondary)]">
+              <div className="flex items-center gap-1.5 truncate text-[12.5px] text-[var(--text-secondary)]">
                 <span
                   className={`h-1.5 w-1.5 shrink-0 rounded-full ${
                     health ? 'bg-[var(--accent-success)]' : 'bg-[var(--accent-danger)]'

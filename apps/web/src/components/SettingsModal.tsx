@@ -234,7 +234,7 @@ export function SettingsModal({
                   className="flex w-full items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-[var(--bg-hover)]"
                 >
                   <Palette className="h-4 w-4 shrink-0 text-[var(--text-secondary)]" strokeWidth={1.7} />
-                  <span className="flex-1 text-[13.5px] font-medium text-[var(--text-primary)]">
+                  <span className="flex-1 text-[14.5px] font-medium text-[var(--text-primary)]">
                     Appearance
                   </span>
                   <span className="text-[12.5px] text-[var(--text-muted)]">{themeLabel}</span>
@@ -249,7 +249,7 @@ export function SettingsModal({
                   className="flex w-full items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-[var(--bg-hover)]"
                 >
                   <Activity className="h-4 w-4 shrink-0 text-[var(--text-secondary)]" strokeWidth={1.7} />
-                  <span className="flex-1 text-[13.5px] font-medium text-[var(--text-primary)]">
+                  <span className="flex-1 text-[14.5px] font-medium text-[var(--text-primary)]">
                     Usage &amp; Quota
                   </span>
                   {typeof quotaPct === 'number' && (
@@ -268,7 +268,7 @@ export function SettingsModal({
                   className="flex w-full items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-[var(--bg-hover)]"
                 >
                   <Sparkles className="h-4 w-4 shrink-0 text-[var(--text-secondary)]" strokeWidth={1.7} />
-                  <span className="flex-1 text-[13.5px] font-medium text-[var(--text-primary)]">
+                  <span className="flex-1 text-[14.5px] font-medium text-[var(--text-primary)]">
                     Workspace Branding
                   </span>
                   <span className="max-w-[120px] truncate text-[12.5px] text-[var(--text-muted)]">
@@ -286,7 +286,7 @@ export function SettingsModal({
                   className="flex w-full items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-[var(--bg-hover)]"
                 >
                   <LayoutGrid className="h-4 w-4 shrink-0 text-[var(--text-secondary)]" strokeWidth={1.7} />
-                  <span className="flex-1 text-[13.5px] font-medium text-[var(--text-primary)]">
+                  <span className="flex-1 text-[14.5px] font-medium text-[var(--text-primary)]">
                     Connect Apps &amp; Plugins
                   </span>
                   {installedPluginsCount > 0 && (
@@ -305,7 +305,7 @@ export function SettingsModal({
                   className="flex w-full items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-[var(--bg-hover)]"
                 >
                   <Clock className="h-4 w-4 shrink-0 text-[var(--text-secondary)]" strokeWidth={1.7} />
-                  <span className="flex-1 text-[13.5px] font-medium text-[var(--text-primary)]">
+                  <span className="flex-1 text-[14.5px] font-medium text-[var(--text-primary)]">
                     Routines &amp; Schedules
                   </span>
                   {failedRoutineCount > 0 && (
@@ -324,7 +324,7 @@ export function SettingsModal({
                   className="flex w-full items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-[var(--bg-hover)]"
                 >
                   <BookOpen className="h-4 w-4 shrink-0 text-[var(--text-secondary)]" strokeWidth={1.7} />
-                  <span className="flex-1 text-[13.5px] font-medium text-[var(--text-primary)]">
+                  <span className="flex-1 text-[14.5px] font-medium text-[var(--text-primary)]">
                     Knowledge Base &amp; Memory
                   </span>
                   <ChevronRight className="h-4 w-4 text-[var(--text-muted)]" strokeWidth={1.7} />
@@ -338,7 +338,7 @@ export function SettingsModal({
                   className="flex w-full items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-[var(--bg-hover)]"
                 >
                   <KeyRound className="h-4 w-4 shrink-0 text-[var(--text-secondary)]" strokeWidth={1.7} />
-                  <span className="flex-1 text-[13.5px] font-medium text-[var(--text-primary)]">
+                  <span className="flex-1 text-[14.5px] font-medium text-[var(--text-primary)]">
                     Secret Vault
                   </span>
                   <ChevronRight className="h-4 w-4 text-[var(--text-muted)]" strokeWidth={1.7} />
@@ -352,7 +352,7 @@ export function SettingsModal({
                   className="flex w-full items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-[var(--bg-hover)]"
                 >
                   <Wifi className="h-4 w-4 shrink-0 text-[var(--text-secondary)]" strokeWidth={1.7} />
-                  <span className="flex-1 text-[13.5px] font-medium text-[var(--text-primary)]">
+                  <span className="flex-1 text-[14.5px] font-medium text-[var(--text-primary)]">
                     Runtime &amp; Connection
                   </span>
                   <span
