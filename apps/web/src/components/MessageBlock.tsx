@@ -640,7 +640,7 @@ export const MessageBlock = memo(function MessageBlock({
 
             {message.contentMd.trim().length > 0 && (
               <div
-                className={`min-w-0 max-w-full overflow-hidden rounded-[20px] rounded-br-[6px] px-4 py-2.5 text-[14.5px] leading-[1.55] ${
+                className={`min-w-0 max-w-full overflow-hidden rounded-[22px] rounded-br-[6px] px-4 py-2.5 text-[15.5px] leading-[1.55] ${
                   isIncomingReceipt
                     ? 'border border-[var(--border-hairline)] bg-[var(--bg-panel)] text-[var(--text-primary)]'
                     : 'bg-[var(--bubble-user-bg)] text-[var(--bubble-user-text)]'
@@ -684,7 +684,7 @@ export const MessageBlock = memo(function MessageBlock({
         )}
 
         {showReceiptBody && (
-        <span className="mt-1 pr-1 font-mono-tabular text-[10.5px] text-[var(--text-muted)]">
+        <span className="mt-1 pr-1 text-[11.5px] text-[var(--text-muted)]">
           {formatClock(message.createdAt)}
         </span>
         )}
@@ -741,7 +741,7 @@ export const MessageBlock = memo(function MessageBlock({
               isChief={bot.id === 'bot_chief'}
               size={22}
             />
-            <span className="text-[13px] font-semibold text-[var(--text-primary)]">{bot.name}</span>
+            <span className="text-[14.5px] font-semibold text-[var(--text-primary)]">{bot.name}</span>
           </button>
 
           {bot.model && (
@@ -857,7 +857,7 @@ export const MessageBlock = memo(function MessageBlock({
 
       {/* Footer metadata + Reply action */}
       {!isLive && (
-        <div className="mt-1 flex items-center gap-2 pl-1 font-mono-tabular text-[10.5px] text-[var(--text-muted)] opacity-80 transition-opacity group-hover:opacity-100">
+        <div className="mt-1 flex items-center gap-2 pl-1 text-[11.5px] text-[var(--text-muted)] opacity-80 transition-opacity group-hover:opacity-100">
           {onReply && message.contentMd.trim() && (
             <button
               type="button"

@@ -758,7 +758,7 @@ export function ComposerDock({
                   ? 'Press Enter to send, Shift+Enter for a new line.'
                   : 'Enter adds a new line. Tap the send button or press Ctrl/Cmd+Enter.'
               }
-              className="max-h-[160px] min-h-[28px] w-full resize-none bg-transparent text-[14.5px] leading-[1.5] text-[var(--text-primary)] placeholder-[var(--text-muted)] focus:outline-none"
+              className="max-h-[160px] min-h-[28px] w-full resize-none bg-transparent text-[15.5px] leading-[1.5] text-[var(--text-primary)] placeholder-[var(--text-muted)] focus:outline-none"
             />
           </div>
 

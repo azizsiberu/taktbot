@@ -137,8 +137,8 @@ body,
 
 /* Document-Stream Markdown Prose */
 .takt-prose {
-  font-size: 14.5px;
-  line-height: 1.65;
+  font-size: 15.5px;
+  line-height: 1.62;
   color: var(--text-primary);
   min-width: 0;
   max-width: 100%;
@@ -164,9 +164,9 @@ body,
   margin: 18px 0 8px 0;
 }
 
-.takt-prose h1 { font-size: 19px; }
-.takt-prose h2 { font-size: 16.5px; }
-.takt-prose h3 { font-size: 15px; }
+.takt-prose h1 { font-size: 20px; }
+.takt-prose h2 { font-size: 17.5px; }
+.takt-prose h3 { font-size: 15.5px; }
 
 .takt-prose ul,
 .takt-prose ol {

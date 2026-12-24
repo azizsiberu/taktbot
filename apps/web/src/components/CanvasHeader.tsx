@@ -169,7 +169,7 @@ export function CanvasHeader({
                 <button
                   type="button"
                   onClick={onToggleInspector}
-                  className="truncate font-display text-[14.5px] font-bold tracking-[-0.02em] text-[var(--text-primary)] hover:underline"
+                  className="truncate font-display text-[15.5px] font-bold tracking-[-0.02em] text-[var(--text-primary)] hover:underline"
                 >
                   {isGroup && !displayTitle.startsWith('#') ? `# ${displayTitle}` : displayTitle}
                 </button>
@@ -182,13 +182,13 @@ export function CanvasHeader({
                 />
               </div>
 
-              <div className="flex items-center gap-1 text-[11px] text-[var(--text-secondary)]">
+              <div className="flex items-center gap-1 text-[12px] text-[var(--text-secondary)]">
                 <button
                   type="button"
                   onClick={() => setHistoryOpen((v) => !v)}
                   title={`Switch conversation thread (${threadCountLabel})`}
                   aria-label="Conversation history"
-                  className="relative inline-flex max-w-[180px] items-center gap-1 rounded-md text-[11px] font-medium text-[var(--text-secondary)] transition-colors hover:text-[var(--text-primary)]"
+                  className="relative inline-flex max-w-[180px] items-center gap-1 rounded-md text-[12px] font-medium text-[var(--text-secondary)] transition-colors hover:text-[var(--text-primary)]"
                 >
                   <span className="truncate">{threadLabel}</span>
                   <span className="hidden text-[var(--text-muted)] sm:inline">· {threadCountLabel}</span>

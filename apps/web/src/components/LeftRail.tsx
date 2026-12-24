@@ -431,7 +431,7 @@ function RailInner({
         {chiefBot && showHero && (
           <div className="mb-2">
             <div className="flex items-center justify-between px-2.5 py-1.5">
-              <span className="font-mono-tabular text-[10.5px] font-medium tracking-[0.06em] text-[var(--text-muted)] uppercase">
+              <span className="text-[12px] font-medium text-[var(--text-muted)]">
                 Pinned
               </span>
               <span className="font-mono-tabular text-[10.5px] text-[var(--text-muted)]">1</span>
@@ -462,14 +462,14 @@ function RailInner({
 
               <div className="min-w-0 flex-1">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="truncate text-[14px] font-semibold text-[var(--text-primary)]">
+                  <span className="truncate text-[15px] font-semibold text-[var(--text-primary)]">
                     {chiefBot.name}
                   </span>
                   {hqRelTime && (
                     <span
-                      className={`shrink-0 font-mono-tabular text-[11px] ${
+                      className={`shrink-0 text-[12px] ${
                         hqRunning || hqUnread > 0
-                          ? 'text-[var(--accent-primary)]'
+                          ? 'text-[var(--accent-primary)] font-medium'
                           : 'text-[var(--text-muted)]'
                       }`}
                     >
@@ -478,7 +478,7 @@ function RailInner({
                   )}
                 </div>
                 <div className="mt-0.5 flex items-center justify-between gap-2">
-                  <p className="min-w-0 flex-1 truncate text-[12px] text-[var(--text-secondary)]">
+                  <p className="min-w-0 flex-1 truncate text-[13px] text-[var(--text-secondary)]">
                     {hqPreview}
                   </p>
                   {hqUnread > 0 ? (
@@ -495,7 +495,7 @@ function RailInner({
         {/* DIRECT BOTS */}
         <div className="mb-2">
           <div className="flex items-center justify-between px-2.5 py-1.5">
-            <span className="font-mono-tabular text-[10.5px] font-medium tracking-[0.06em] text-[var(--text-muted)] uppercase">
+            <span className="text-[12px] font-medium text-[var(--text-muted)]">
               Direct Bots
             </span>
             <span className="font-mono-tabular text-[10.5px] text-[var(--text-muted)]">
@@ -574,7 +574,7 @@ function RailInner({
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center justify-between gap-2">
                         <span
-                          className={`truncate text-[13.5px] ${
+                          className={`truncate text-[15px] ${
                             unread > 0
                               ? 'font-bold text-[var(--text-primary)]'
                               : 'font-semibold text-[var(--text-primary)]'
@@ -602,7 +602,7 @@ function RailInner({
                       </div>
                       <div className="mt-0.5 flex items-center justify-between gap-2">
                         <p
-                          className={`min-w-0 flex-1 truncate text-[12px] ${
+                          className={`min-w-0 flex-1 truncate text-[13px] ${
                             unread > 0
                               ? 'font-medium text-[var(--text-primary)]'
                               : 'text-[var(--text-secondary)]'
@@ -627,7 +627,7 @@ function RailInner({
         {/* GROUP ROOMS */}
         <div>
           <div className="flex items-center justify-between px-2.5 py-1.5">
-            <span className="font-mono-tabular text-[10.5px] font-medium tracking-[0.06em] text-[var(--text-muted)] uppercase">
+            <span className="text-[12px] font-medium text-[var(--text-muted)]">
               Group Rooms
             </span>
             <div className="flex items-center gap-1.5">
@@ -699,7 +699,7 @@ function RailInner({
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center justify-between gap-2">
                       <span
-                        className={`truncate text-[13.5px] ${
+                        className={`truncate text-[15px] ${
                           unread > 0
                             ? 'font-bold text-[var(--text-primary)]'
                             : 'font-semibold text-[var(--text-primary)]'
@@ -727,7 +727,7 @@ function RailInner({
                     </div>
                     <div className="mt-0.5 flex items-center justify-between gap-2">
                       <p
-                        className={`min-w-0 flex-1 truncate text-[12px] ${
+                        className={`min-w-0 flex-1 truncate text-[13px] ${
                           unread > 0
                             ? 'font-medium text-[var(--text-primary)]'
                             : 'text-[var(--text-secondary)]'
@@ -858,10 +858,10 @@ function RailInner({
               {(currentUser?.name?.[0] || 'T').toUpperCase()}
             </div>
             <div className="min-w-0 flex-1">
-              <div className="truncate text-[13px] font-semibold text-[var(--text-primary)]">
+              <div className="truncate text-[14px] font-semibold text-[var(--text-primary)]">
                 {currentUser?.name || 'Takt Workspace'}
               </div>
-              <div className="flex items-center gap-1.5 truncate font-mono-tabular text-[10.5px] text-[var(--text-secondary)]">
+              <div className="flex items-center gap-1.5 truncate text-[12px] text-[var(--text-secondary)]">
                 <span
                   className={`h-1.5 w-1.5 shrink-0 rounded-full ${
                     health ? 'bg-[var(--accent-success)]' : 'bg-[var(--accent-danger)]'
