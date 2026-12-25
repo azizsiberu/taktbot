@@ -837,6 +837,11 @@ export type TaktSseEvent =
       type: 'room.deleted';
       roomId: string;
       timestamp: string;
+    }
+  | {
+      type: 'bot.deleted';
+      botId: string;
+      timestamp: string;
     };
 
 export const EDITORIAL_BOT_COLORS = [

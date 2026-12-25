@@ -274,6 +274,7 @@ export function createTaktApp(opts: { config: ServerConfig; db: TaktDb }): TaktA
     createBotsRoutes({
       db: opts.db,
       botsDir: opts.config.botsDir,
+      streamHub,
       control: { port: opts.config.port, internalToken: opts.config.internalToken },
     })
   );

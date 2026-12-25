@@ -1223,13 +1223,19 @@ export function App() {
           return next;
         });
         setRooms((prev) => {
-          const remaining = prev.filter((r) => r.id !== event.roomId);
-          if (activeRoomIdRef.current === event.roomId) {
+          const remaining = prev.filter((r) => r.id !== event.roomId && r.parentRoomId !== event.roomId);
+          if (activeRoomIdRef.current === event.roomId || !remaining.some((r) => r.id === activeRoomIdRef.current)) {
             const fallback = remaining.find((r) => r.id === 'room_hq') ?? remaining[0] ?? null;
             setActiveRoomId(fallback?.id ?? null);
           }
           return remaining;
         });
+        break;
+      }
+
+      case 'bot.deleted': {
+        setBots((prev) => prev.filter((b) => b.id !== event.botId));
+        setSelectedBotId((prev) => (prev === event.botId ? 'bot_chief' : prev));
         break;
       }
     }
@@ -1420,7 +1426,19 @@ export function App() {
             delete next[event.roomId];
             return next;
           });
-          setRooms((prev) => prev.filter((r) => r.id !== event.roomId));
+          setRooms((prev) => {
+            const remaining = prev.filter((r) => r.id !== event.roomId && r.parentRoomId !== event.roomId);
+            if (activeRoomIdRef.current === event.roomId || !remaining.some((r) => r.id === activeRoomIdRef.current)) {
+              const fallback = remaining.find((r) => r.id === 'room_hq') ?? remaining[0] ?? null;
+              setActiveRoomId(fallback?.id ?? null);
+            }
+            return remaining;
+          });
+          break;
+        }
+        case 'bot.deleted': {
+          setBots((prev) => prev.filter((b) => b.id !== event.botId));
+          setSelectedBotId((prev) => (prev === event.botId ? 'bot_chief' : prev));
           break;
         }
       }
@@ -1682,10 +1700,15 @@ export function App() {
 
   const handleDeleteConversation = async (roomId: string) => {
     await api.deleteRoom(roomId);
-    const remaining = rooms.filter((r) => r.id !== roomId);
+    const remaining = rooms.filter((r) => r.id !== roomId && r.parentRoomId !== roomId);
     setRooms(remaining);
-    if (activeRoomId === roomId) {
-      const fallback = threadRooms.find((r) => r.id !== roomId) ?? remaining[0] ?? null;
+    if (activeRoomId === roomId || !remaining.some((r) => r.id === activeRoomId)) {
+      const remainingThreads = threadRooms.filter((r) => r.id !== roomId && r.parentRoomId !== roomId);
+      const fallback =
+        remainingThreads[0] ??
+        remaining.find((r) => r.id === 'room_hq') ??
+        remaining[0] ??
+        null;
       setActiveRoomId(fallback?.id ?? null);
     }
   };

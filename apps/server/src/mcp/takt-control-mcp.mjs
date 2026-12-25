@@ -164,6 +164,22 @@ const TOOLS = [
     },
   },
   {
+    name: 'takt_delete_bot',
+    description:
+      'Delete an unused specialist bot by handle (e.g. @oldbot) or ID. Removes the bot from all rooms and deletes its personal DM rooms. Core @chief cannot be deleted. Set deleteWorkspace: true to also delete the bot workspace folder on disk.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        bot: { type: 'string', description: 'Bot handle (e.g. @oldbot) or bot ID to delete' },
+        deleteWorkspace: {
+          type: 'boolean',
+          description: 'If true, also remove the bot workspace directory on disk (default false)',
+        },
+      },
+      required: ['bot'],
+    },
+  },
+  {
     name: 'takt_install_skill',
     description: 'Install or update a skill (.agents/skills/<slug>/SKILL.md) on a specific bot, either from Markdown content or by importing from a URL/GitHub link.',
     inputSchema: {
@@ -403,6 +419,17 @@ async function executeTool(name, args = {}) {
       return await apiFetch(`/api/bots/${encodeURIComponent(target.id)}`, {
         method: 'PATCH',
         body: JSON.stringify(patch),
+      });
+    }
+
+    case 'takt_delete_bot': {
+      const target = await resolveBotId(args.bot);
+      if (target.id === 'bot_chief' || target.handle.toLowerCase() === '@chief') {
+        throw new Error('Cannot delete Chief of Staff (@chief).');
+      }
+      const query = args.deleteWorkspace === true ? '?deleteWorkspace=1' : '';
+      return await apiFetch(`/api/bots/${encodeURIComponent(target.id)}${query}`, {
+        method: 'DELETE',
       });
     }
 

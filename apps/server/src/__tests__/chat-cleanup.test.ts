@@ -304,6 +304,40 @@ describe('chat history cleanup', () => {
       });
       const { room: scratchRoom } = (await secRes.json()) as { room: { id: string } };
 
+      // Create a child thread under scratch-room to verify cascade deletion
+      const childRes = await fetch(`${apiUrl}/api/rooms`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${config.internalToken}`,
+        },
+        body: JSON.stringify({
+          title: 'scratch-child-thread',
+          type: 'group',
+          parentRoomId: scratchRoom.id,
+          participantBotIds: ['bot_chief'],
+          defaultBotId: 'bot_chief',
+        }),
+      });
+      assert.equal(childRes.status, 201);
+      const { room: scratchChild } = (await childRes.json()) as { room: { id: string } };
+
+      // Create a specialist bot to test takt_delete_bot
+      const botRes = await fetch(`${apiUrl}/api/bots`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${config.internalToken}`,
+        },
+        body: JSON.stringify({
+          handle: '@tempbot',
+          name: 'Temp Bot',
+          permissionMode: 'workspace',
+        }),
+      });
+      assert.equal(botRes.status, 201);
+      const { bot: tempBot } = (await botRes.json()) as { bot: { id: string } };
+
       const mcpPath = path.resolve(
         path.dirname(fileURLToPath(import.meta.url)),
         '../mcp/takt-control-mcp.mjs'
@@ -338,25 +372,54 @@ describe('chat history cleanup', () => {
             method: 'tools/call',
             params: { name: 'takt_clear_room_history', arguments: {} },
           },
+          {
+            jsonrpc: '2.0',
+            id: 6,
+            method: 'tools/call',
+            params: { name: 'takt_delete_bot', arguments: { bot: '@chief' } },
+          },
+          {
+            jsonrpc: '2.0',
+            id: 7,
+            method: 'tools/call',
+            params: { name: 'takt_delete_bot', arguments: { bot: '@tempbot', deleteWorkspace: true } },
+          },
         ]
       );
 
-      const toolsList = (responses[1].result as { tools: Array<{ name: string }> }).tools.map(
+      const byId = (id: number) => {
+        const match = responses.find((r) => r.id === id);
+        assert.ok(match, `Missing JSON-RPC response for id=${id}`);
+        return match;
+      };
+
+      const toolsList = (byId(2).result as { tools: Array<{ name: string }> }).tools.map(
         (t) => t.name
       );
       assert.ok(toolsList.includes('takt_clear_room_history'));
       assert.ok(toolsList.includes('takt_clear_all_chats'));
       assert.ok(toolsList.includes('takt_delete_room'));
+      assert.ok(toolsList.includes('takt_delete_bot'));
 
       // Deleting #hq should return an error
-      assert.equal((responses[2].result as { isError?: boolean }).isError, true);
+      assert.equal((byId(3).result as { isError?: boolean }).isError, true);
 
-      // Deleting secondary room should succeed
-      assert.notEqual((responses[3].result as { isError?: boolean }).isError, true);
+      // Deleting secondary group room should succeed AND cascade-delete its child thread
+      assert.notEqual((byId(4).result as { isError?: boolean }).isError, true);
       assert.equal(db.select().from(rooms).where(eq(rooms.id, scratchRoom.id)).get(), undefined);
+      assert.equal(db.select().from(rooms).where(eq(rooms.id, scratchChild.id)).get(), undefined);
 
       // Clearing current room (#hq) should succeed
-      assert.notEqual((responses[4].result as { isError?: boolean }).isError, true);
+      assert.notEqual((byId(5).result as { isError?: boolean }).isError, true);
+
+      // Deleting @chief must be rejected; deleting @tempbot must succeed
+      assert.equal((byId(6).result as { isError?: boolean }).isError, true);
+      assert.notEqual((byId(7).result as { isError?: boolean }).isError, true);
+      const botsRes = await fetch(`${apiUrl}/api/bots`, {
+        headers: { Authorization: `Bearer ${config.internalToken}` },
+      });
+      const botsData = (await botsRes.json()) as { bots: Array<{ id: string }> };
+      assert.ok(!botsData.bots.some((b) => b.id === tempBot.id));
 
       sqlite.close();
     } finally {

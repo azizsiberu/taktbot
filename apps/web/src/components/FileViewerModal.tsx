@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { motion } from 'motion/react';
 import {
   AlertCircle,
@@ -107,12 +108,21 @@ export function FileViewerModal({
         ? FileCode2
         : FileText;
 
-  return (
+  useEffect(() => {
+    if (typeof document === 'undefined') return;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = previousOverflow;
+    };
+  }, []);
+
+  const content = (
     <div
       role="dialog"
       aria-modal="true"
       aria-label={`Document viewer: ${displayName}`}
-      className="fixed inset-0 z-50 flex items-center justify-center bg-[var(--overlay-backdrop)] p-2.5 sm:p-5"
+      className="fixed inset-0 z-[85] flex h-dvh w-screen items-center justify-center bg-[var(--overlay-backdrop)] p-2.5 sm:p-5"
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
@@ -353,4 +363,6 @@ export function FileViewerModal({
       </motion.div>
     </div>
   );
+
+  return typeof document !== 'undefined' ? createPortal(content, document.body) : content;
 }
