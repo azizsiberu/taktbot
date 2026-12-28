@@ -19,6 +19,8 @@ import type {
   CreateRoutineInput,
   HealthResponse,
   ImportMemoryUrlInput,
+  McpAuthRequest,
+  McpConnectionInfo,
   McpServerConfig,
   MemoryContextPreview,
   MemoryEntry,
@@ -286,6 +288,70 @@ export const api = {
   skipSecretRequest: (id: string) =>
     request<{ status: 'skipped'; request: SecretRequest }>(
       `/api/secrets/requests/${encodeURIComponent(id)}/skip`,
+      { method: 'POST' }
+    ),
+
+  getMcpAuthRequests: (roomId?: string) =>
+    request<{ requests: McpAuthRequest[] }>(
+      roomId
+        ? `/api/mcp/auth-requests?roomId=${encodeURIComponent(roomId)}`
+        : '/api/mcp/auth-requests'
+    ),
+
+  startMcpAuthRequestOAuth: (
+    id: string,
+    input?: { serverUrl?: string; scope?: SecretScope; redirectUri?: string }
+  ) =>
+    request<{
+      authUrl?: string;
+      state?: string;
+      serverUrl?: string;
+      manualCallback?: boolean;
+      composio?: boolean;
+      alreadyConnected?: boolean;
+      request?: McpAuthRequest;
+    }>(`/api/mcp/auth-requests/${encodeURIComponent(id)}/oauth/start`, {
+      method: 'POST',
+      body: JSON.stringify(input ?? {}),
+    }),
+
+  completeMcpAuthRequestOAuth: (id: string, input: { callbackUrl?: string; state?: string }) =>
+    request<{ status: 'connected'; request?: McpAuthRequest }>(
+      `/api/mcp/auth-requests/${encodeURIComponent(id)}/oauth/complete`,
+      {
+        method: 'POST',
+        body: JSON.stringify(input),
+      }
+    ),
+
+  connectMcpAuthRequest: (
+    id: string,
+    input: {
+      authMethod: 'bearer' | 'headers' | 'none';
+      serverUrl: string;
+      token?: string;
+      headerName?: string;
+      headers?: Record<string, string>;
+      scope?: SecretScope;
+    }
+  ) =>
+    request<{ status: 'connected'; request?: McpAuthRequest }>(
+      `/api/mcp/auth-requests/${encodeURIComponent(id)}/connect`,
+      {
+        method: 'POST',
+        body: JSON.stringify(input),
+      }
+    ),
+
+  confirmMcpAuthRequestComposio: (id: string) =>
+    request<{ connected: boolean; request?: McpAuthRequest }>(
+      `/api/mcp/auth-requests/${encodeURIComponent(id)}/confirm-composio`,
+      { method: 'POST' }
+    ),
+
+  skipMcpAuthRequest: (id: string) =>
+    request<{ status: 'skipped'; request: McpAuthRequest }>(
+      `/api/mcp/auth-requests/${encodeURIComponent(id)}/skip`,
       { method: 'POST' }
     ),
 
@@ -646,6 +712,8 @@ const SSE_EVENT_TYPES: TaktSseEvent['type'][] = [
   'run.error',
   'secret.request.created',
   'secret.request.resolved',
+  'mcp.auth.created',
+  'mcp.auth.resolved',
   'job.updated',
   'room.cleared',
   'room.deleted',
@@ -662,6 +730,8 @@ const GLOBAL_SSE_EVENT_TYPES: TaktSseEvent['type'][] = [
   'run.error',
   'secret.request.created',
   'secret.request.resolved',
+  'mcp.auth.created',
+  'mcp.auth.resolved',
   'job.updated',
   'room.cleared',
   'room.deleted',

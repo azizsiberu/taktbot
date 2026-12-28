@@ -212,7 +212,8 @@ const TOOLS = [
   },
   {
     name: 'takt_configure_mcp',
-    description: 'Add or update a per-bot MCP server in that bot workspace (.agents/mcp_config.json).',
+    description:
+      'Add or update a per-bot MCP server in that bot workspace (.agents/mcp_config.json). For servers needing OAuth 2.0 or secret API keys, prefer takt_request_mcp_auth so credentials stay encrypted outside the workspace.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -222,8 +223,23 @@ const TOOLS = [
         command: { type: 'string', description: 'Executable command for stdio transport (e.g. npx)' },
         args: { type: 'array', items: { type: 'string' }, description: 'Arguments for stdio transport' },
         url: { type: 'string', description: 'Streamable HTTP URL for http transport' },
+        headers: { type: 'object', description: 'Optional non-secret HTTP headers map' },
+        env: { type: 'object', description: 'Optional non-secret environment variables for stdio transport' },
+        disabled: { type: 'boolean', description: 'Set true to temporarily disable this MCP server' },
       },
       required: ['bot', 'name', 'transport'],
+    },
+  },
+  {
+    name: 'takt_delete_mcp',
+    description: 'Remove a per-bot MCP server from a bot workspace (.agents/mcp_config.json).',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        bot: { type: 'string', description: 'Target bot handle (e.g. @coder) or bot ID' },
+        name: { type: 'string', description: 'MCP server identifier to remove' },
+      },
+      required: ['bot', 'name'],
     },
   },
   {
@@ -472,8 +488,21 @@ async function executeTool(name, args = {}) {
           command: args.command,
           args: args.args,
           url: args.url,
+          headers: args.headers,
+          env: args.env,
+          disabled: args.disabled,
         }),
       });
+    }
+
+    case 'takt_delete_mcp': {
+      const target = await resolveBotId(args.bot);
+      const mcpName = String(args.name || '').trim();
+      if (!mcpName) throw new Error('Parameter "name" is required');
+      return await apiFetch(
+        `/api/bots/${encodeURIComponent(target.id)}/mcp/${encodeURIComponent(mcpName)}`,
+        { method: 'DELETE' }
+      );
     }
 
     case 'takt_list_rooms': {

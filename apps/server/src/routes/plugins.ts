@@ -2,6 +2,7 @@ import { Hono } from 'hono';
 import { PLUGIN_CATALOG, type AgyPlugin, type PluginsResponse } from '@takt/shared';
 import type { TaktDb } from '../db/index.js';
 import type { AgyRunner } from '../runner/agy-runner.js';
+import type { McpAuthRequestHub } from '../services/mcp-auth-requests.js';
 import {
   completePluginOAuth,
   connectPluginWithCredentials,
@@ -206,7 +207,11 @@ function renderOAuthCallbackHtml(opts: {
 </html>`;
 }
 
-export function createPluginsRoutes(deps: { db: TaktDb; runner: AgyRunner }): Hono {
+export function createPluginsRoutes(deps: {
+  db: TaktDb;
+  runner: AgyRunner;
+  mcpAuthRequestHub?: McpAuthRequestHub;
+}): Hono {
   const app = new Hono();
 
   app.get('/', async (c) => {
@@ -256,6 +261,12 @@ export function createPluginsRoutes(deps: { db: TaktDb; runner: AgyRunner }): Ho
         code,
         state,
       });
+      for (const covered of [result.pluginName, ...result.coveredPlugins]) {
+        deps.mcpAuthRequestHub?.resolveMatchingPending(
+          { serverName: covered, pluginName: covered },
+          { toolCount: result.toolCount ?? null, accountLabel: result.accountLabel ?? null }
+        );
+      }
       const detailParts: string[] = [];
       if (result.accountLabel) detailParts.push(result.accountLabel);
       if (typeof result.toolCount === 'number') {
@@ -330,6 +341,12 @@ export function createPluginsRoutes(deps: { db: TaktDb; runner: AgyRunner }): Ho
         code,
         state,
       });
+      for (const covered of [result.pluginName, ...result.coveredPlugins]) {
+        deps.mcpAuthRequestHub?.resolveMatchingPending(
+          { serverName: covered, pluginName: covered },
+          { toolCount: result.toolCount ?? null, accountLabel: result.accountLabel ?? null }
+        );
+      }
       const plugins = await listInstalledPlugins(deps.db, deps.runner);
       return c.json({
         ok: true,

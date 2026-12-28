@@ -14,6 +14,7 @@ import {
   type CreateBotInput,
   type CreateRoomInput,
   type HealthResponse,
+  type McpAuthRequest,
   type Message,
   type PluginCatalogItem,
   type Room,
@@ -84,6 +85,7 @@ export function App() {
   const [activeRuns, setActiveRuns] = useState<ActiveRunInfo[]>([]);
   const [roomJobs, setRoomJobs] = useState<BackgroundJob[]>([]);
   const [secretRequests, setSecretRequests] = useState<SecretRequest[]>([]);
+  const [mcpAuthRequests, setMcpAuthRequests] = useState<McpAuthRequest[]>([]);
   const consecutiveHealthFailuresRef = useRef(0);
   const [sending, setSending] = useState(false);
 
@@ -470,21 +472,39 @@ export function App() {
     [secretRequests, activeRoomId]
   );
 
+  const roomMcpAuthRequests = useMemo(
+    () => mcpAuthRequests.filter((req) => req.roomId === activeRoomId),
+    [mcpAuthRequests, activeRoomId]
+  );
+
   const pendingSecretRoomIds = useMemo(
     () =>
-      new Set(
-        secretRequests.filter((req) => req.status === 'pending').map((req) => req.roomId)
-      ),
-    [secretRequests]
+      new Set([
+        ...secretRequests.filter((req) => req.status === 'pending').map((req) => req.roomId),
+        ...mcpAuthRequests.filter((req) => req.status === 'pending').map((req) => req.roomId),
+      ]),
+    [secretRequests, mcpAuthRequests]
   );
 
   const hasPendingRoomSecret = useMemo(
-    () => roomSecretRequests.some((req) => req.status === 'pending'),
-    [roomSecretRequests]
+    () =>
+      roomSecretRequests.some((req) => req.status === 'pending') ||
+      roomMcpAuthRequests.some((req) => req.status === 'pending'),
+    [roomSecretRequests, roomMcpAuthRequests]
   );
 
   const upsertSecretRequest = useCallback((nextReq: SecretRequest) => {
     setSecretRequests((prev) => {
+      const idx = prev.findIndex((r) => r.id === nextReq.id);
+      if (idx === -1) return [...prev, nextReq];
+      const next = [...prev];
+      next[idx] = nextReq;
+      return next;
+    });
+  }, []);
+
+  const upsertMcpAuthRequest = useCallback((nextReq: McpAuthRequest) => {
+    setMcpAuthRequests((prev) => {
       const idx = prev.findIndex((r) => r.id === nextReq.id);
       if (idx === -1) return [...prev, nextReq];
       const next = [...prev];
@@ -527,15 +547,24 @@ export function App() {
     [upsertSecretRequest]
   );
 
+  const handleSkipMcpAuthRequest = useCallback(
+    async (requestId: string) => {
+      const res = await api.skipMcpAuthRequest(requestId);
+      upsertMcpAuthRequest(res.request);
+    },
+    [upsertMcpAuthRequest]
+  );
+
   const loadWorkspace = useCallback(async () => {
     try {
-      const [healthRes, botsRes, roomsRes, pluginsRes, modelsRes, secretReqRes] = await Promise.all([
+      const [healthRes, botsRes, roomsRes, pluginsRes, modelsRes, secretReqRes, mcpReqRes] = await Promise.all([
         api.getHealth(),
         api.getBots(),
         api.getRooms(),
         api.getPlugins().catch(() => null),
         api.getModels().catch(() => null),
         api.getSecretRequests().catch(() => null),
+        api.getMcpAuthRequests().catch(() => null),
       ]);
       setServerOffline(false);
       setHealth(healthRes);
@@ -557,6 +586,9 @@ export function App() {
       }
       if (secretReqRes) {
         setSecretRequests(secretReqRes.requests);
+      }
+      if (mcpReqRes) {
+        setMcpAuthRequests(mcpReqRes.requests);
       }
 
       // Fetch usage asynchronously so initial paint stays instant
@@ -1155,6 +1187,12 @@ export function App() {
         break;
       }
 
+      case 'mcp.auth.created':
+      case 'mcp.auth.resolved': {
+        upsertMcpAuthRequest(event.request);
+        break;
+      }
+
       case 'job.updated': {
         if (event.job.status === 'running') {
           requestNotificationPermissionIfNeeded();
@@ -1239,7 +1277,7 @@ export function App() {
         break;
       }
     }
-  }, [loadWorkspace, upsertSecretRequest, updateRoomMessages]);
+  }, [loadWorkspace, upsertSecretRequest, upsertMcpAuthRequest, updateRoomMessages]);
 
   // Global lightweight SSE stream so non-active rooms bump to top & show unread badges instantaneously
   useEffect(() => {
@@ -1247,6 +1285,10 @@ export function App() {
     const unsubscribeGlobal = subscribeWorkspaceEvents((event) => {
       if (event.type === 'secret.request.created' || event.type === 'secret.request.resolved') {
         upsertSecretRequest(event.request);
+        return;
+      }
+      if (event.type === 'mcp.auth.created' || event.type === 'mcp.auth.resolved') {
+        upsertMcpAuthRequest(event.request);
         return;
       }
       if (event.type === 'job.updated') {
@@ -1447,7 +1489,7 @@ export function App() {
     return () => {
       unsubscribeGlobal();
     };
-  }, [authState, upsertSecretRequest]);
+  }, [authState, upsertSecretRequest, upsertMcpAuthRequest]);
 
   // Load room history AND open live Room SSE stream (handles bot-to-bot handoffs in real time)
   useEffect(() => {
@@ -1983,6 +2025,7 @@ export function App() {
           loadingMore={roomLoadingMore}
           onLoadMore={handleLoadMoreTrigger}
           secretRequests={roomSecretRequests}
+          mcpAuthRequests={roomMcpAuthRequests}
           activeDelegations={activeDelegations}
           botsById={botsById}
           onSelectBot={handleSelectBotFromStream}
@@ -1995,6 +2038,8 @@ export function App() {
           onOpenMemoryEntry={handleOpenMemoryEntry}
           onSubmitSecretRequest={handleSubmitSecretRequest}
           onSkipSecretRequest={handleSkipSecretRequest}
+          onUpdateMcpAuthRequest={upsertMcpAuthRequest}
+          onSkipMcpAuthRequest={handleSkipMcpAuthRequest}
         />
 
         <ActiveJobsBar

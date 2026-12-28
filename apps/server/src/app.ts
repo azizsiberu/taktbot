@@ -11,6 +11,7 @@ import { SessionQueue } from './runner/queue.js';
 import { StreamHub } from './runner/stream-hub.js';
 import { MessageDispatcher } from './services/dispatcher.js';
 import { SecretRequestHub } from './services/secret-requests.js';
+import { McpAuthRequestHub } from './services/mcp-auth-requests.js';
 import { syncSecretFiles } from './services/secrets.js';
 import {
   authenticateLogin,
@@ -30,6 +31,7 @@ import { createModelsRoutes } from './routes/models.js';
 import { createUsageRoutes } from './routes/usage.js';
 import { createConnectionRoutes } from './routes/connection.js';
 import { createSecretsRoutes } from './routes/secrets.js';
+import { createMcpRoutes } from './routes/mcp.js';
 import { createRoutinesRoutes } from './routes/routines.js';
 import { createJobsRoutes } from './routes/jobs.js';
 import { createComposioRoutes } from './routes/composio.js';
@@ -68,6 +70,7 @@ export function createTaktApp(opts: { config: ServerConfig; db: TaktDb }): TaktA
   const queue = new SessionQueue();
   const streamHub = new StreamHub();
   const secretRequestHub = new SecretRequestHub(streamHub);
+  const mcpAuthRequestHub = new McpAuthRequestHub(streamHub);
   const jobManager = new JobManager({ db: opts.db, streamHub });
   jobManager.reconcileStaleJobs();
   syncSecretFiles(opts.db, sessionSecret, opts.config.dataDir);
@@ -289,7 +292,7 @@ export function createTaktApp(opts: { config: ServerConfig; db: TaktDb }): TaktA
     })
   );
   app.route('/api/runs', createRunsRoutes({ runner, streamHub, dispatcher }));
-  app.route('/api/plugins', createPluginsRoutes({ db: opts.db, runner }));
+  app.route('/api/plugins', createPluginsRoutes({ db: opts.db, runner, mcpAuthRequestHub }));
   app.route('/api/models', createModelsRoutes({ runner }));
   app.route('/api/usage', createUsageRoutes({ db: opts.db, runner }));
   app.route(
@@ -299,6 +302,15 @@ export function createTaktApp(opts: { config: ServerConfig; db: TaktDb }): TaktA
       sessionSecret,
       dataDir: opts.config.dataDir,
       secretRequestHub,
+      runner,
+    })
+  );
+  app.route(
+    '/api/mcp',
+    createMcpRoutes({
+      db: opts.db,
+      sessionSecret,
+      mcpAuthRequestHub,
       runner,
     })
   );
