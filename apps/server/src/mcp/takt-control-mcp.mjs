@@ -119,13 +119,28 @@ const TOOLS = [
     },
   },
   {
+    name: 'takt_list_models',
+    description:
+      'List all available models configured for Takt bots. Call this before creating or updating a bot model so you pick a valid model slug.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        refresh: {
+          type: 'boolean',
+          description: 'Set true to force refresh the available model list',
+        },
+      },
+    },
+  },
+  {
     name: 'takt_list_bots',
     description: 'List all bots currently configured in Takt, including their handle, role, model, and permission policy.',
     inputSchema: { type: 'object', properties: {} },
   },
   {
     name: 'takt_create_bot',
-    description: 'Create a new specialist bot in Takt and auto-scaffold its isolated workspace and DM room.',
+    description:
+      'Create a new specialist bot in Takt and auto-scaffold its isolated workspace and DM room. Call takt_list_models first to choose a valid model slug.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -141,7 +156,7 @@ const TOOLS = [
           enum: ['read-only', 'workspace', 'sandbox', 'full'],
           description: 'Tool permission policy for the new bot',
         },
-        model: { type: 'string', description: 'Optional agy model slug override' },
+        model: { type: 'string', description: 'Optional model slug from takt_list_models' },
         systemRules: { type: 'string', description: 'Detailed persona rules written to .agents/rules/persona.md' },
       },
       required: ['handle', 'name'],
@@ -149,14 +164,15 @@ const TOOLS = [
   },
   {
     name: 'takt_update_bot',
-    description: 'Update an existing bot by handle (e.g. @coder) or ID (name, tagline, model, permissionMode, systemRules).',
+    description:
+      'Update an existing bot by handle (e.g. @coder) or ID (name, tagline, model, permissionMode, systemRules). Call takt_list_models first to pick a valid model.',
     inputSchema: {
       type: 'object',
       properties: {
         bot: { type: 'string', description: 'Bot handle (e.g. @coder) or bot ID' },
         name: { type: 'string' },
         tagline: { type: 'string' },
-        model: { type: 'string' },
+        model: { type: 'string', description: 'Model slug from takt_list_models (pass empty string to reset to default)' },
         permissionMode: { type: 'string', enum: ['read-only', 'workspace', 'sandbox', 'full'] },
         systemRules: { type: 'string' },
       },
@@ -405,6 +421,17 @@ async function resolveRoomId(roomRef) {
 
 async function executeTool(name, args = {}) {
   switch (name) {
+    case 'takt_list_models': {
+      const qs = args.refresh ? '?refresh=1' : '';
+      const data = await apiFetch(`/api/models${qs}`);
+      return {
+        models: data.models || [],
+        source: data.source || 'fallback',
+        usageNote:
+          'Pass a model "id" from models above to takt_create_bot or takt_update_bot via the "model" parameter.',
+      };
+    }
+
     case 'takt_list_bots': {
       return await apiFetch('/api/bots');
     }
