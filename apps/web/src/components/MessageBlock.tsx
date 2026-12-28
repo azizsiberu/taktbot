@@ -840,11 +840,13 @@ export const MessageBlock = memo(function MessageBlock({
   const hasAnyRenderedText = renderGroups.some((g) => g.kind === 'text');
   const hasAnyTools = renderGroups.some((g) => g.kind === 'tools');
   const liveActivityLabel = isLive
-    ? describeMessageLiveActivity({
-        traces: message.traces,
-        thoughts: message.thoughts,
-        hasRenderedText: hasAnyRenderedText,
-      })
+    ? message.status === 'queued'
+      ? 'Queued — waiting for active turn'
+      : describeMessageLiveActivity({
+          traces: message.traces,
+          thoughts: message.thoughts,
+          hasRenderedText: hasAnyRenderedText,
+        })
     : null;
 
   return (
