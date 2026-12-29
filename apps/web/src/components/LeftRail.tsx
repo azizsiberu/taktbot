@@ -1,5 +1,6 @@
 import {
   Activity,
+  ArrowUpCircle,
   BookOpen,
   Check,
   Clock,
@@ -18,6 +19,7 @@ import { motion } from 'motion/react';
 import type {
   ActiveRunInfo,
   AppBranding,
+  AppUpdateStatus,
   AuthUser,
   Bot,
   HealthResponse,
@@ -129,6 +131,8 @@ interface LeftRailProps {
   onOpenBranding: () => void;
   onLogout?: () => void;
   onOpenCommandPalette: () => void;
+  updateStatus?: AppUpdateStatus | null;
+  onOpenUpdateModal?: () => void;
 }
 
 function RailInner({
@@ -158,6 +162,8 @@ function RailInner({
   onOpenBranding,
   onLogout,
   onOpenCommandPalette,
+  updateStatus,
+  onOpenUpdateModal,
 }: Omit<LeftRailProps, 'mobileOpen'>) {
   const [filterMode, setFilterMode] = useState<RailFilterMode>('all');
   const [filterOpen, setFilterOpen] = useState(false);
@@ -307,22 +313,41 @@ function RailInner({
     <div className="flex h-full w-full flex-col bg-[var(--bg-panel)] select-none">
       {/* Compact Header (L04 / L05 / D02): Brand + Search, Filter, New Bot */}
       <div className="relative z-20 flex shrink-0 items-center justify-between gap-2 px-3 pt-3.5 pb-2.5">
-        <button
-          type="button"
-          onClick={() => {
-            onCloseMobile?.();
-            onOpenBranding();
-          }}
-          title="Workspace Branding (customize name & icon)"
-          aria-label="Customize workspace branding"
-          className="flex min-w-0 items-center rounded-[10px] px-1.5 py-1 transition-colors hover:bg-[var(--bg-hover)]"
-        >
-          <TaktLogo
-            size={26}
-            appName={branding.appName}
-            faviconUrl={branding.faviconUrl}
-          />
-        </button>
+        <div className="flex min-w-0 flex-col items-start">
+          <button
+            type="button"
+            onClick={() => {
+              onCloseMobile?.();
+              onOpenBranding();
+            }}
+            title="Workspace Branding (customize name & icon)"
+            aria-label="Customize workspace branding"
+            className="flex min-w-0 items-center rounded-[10px] px-1.5 py-1 transition-colors hover:bg-[var(--bg-hover)]"
+          >
+            <TaktLogo
+              size={26}
+              appName={branding.appName}
+              faviconUrl={branding.faviconUrl}
+            />
+          </button>
+          {updateStatus?.hasUpdate && onOpenUpdateModal && (
+            <button
+              type="button"
+              onClick={() => {
+                onCloseMobile?.();
+                onOpenUpdateModal();
+              }}
+              title="View update details"
+              className="ml-1.5 mt-0.5 inline-flex items-center gap-1 rounded-full border border-[var(--accent-primary-border)] bg-[var(--accent-primary-soft)] px-2 py-0.5 text-[10.5px] font-medium leading-none text-[var(--accent-primary)] transition-opacity hover:opacity-85"
+            >
+              <ArrowUpCircle className="h-3 w-3 shrink-0" strokeWidth={2} />
+              <span>
+                Update available
+                {updateStatus.behindBy > 0 ? ` (+${updateStatus.behindBy})` : ''}
+              </span>
+            </button>
+          )}
+        </div>
 
         <div className="flex shrink-0 items-center gap-1">
           <button

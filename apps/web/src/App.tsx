@@ -7,6 +7,7 @@ import {
   type AgyModelOption,
   type AgyPlugin,
   type AppBranding,
+  type AppUpdateStatus,
   type AuthUser,
   type BackgroundJob,
   type Bot,
@@ -61,6 +62,7 @@ import { FileViewerModal } from './components/FileViewerModal';
 import { SecretsModal } from './components/SecretsModal';
 import { RoutinesModal } from './components/RoutinesModal';
 import { BrandingModal } from './components/BrandingModal';
+import { UpdateModal } from './components/UpdateModal';
 import { SettingsModal } from './components/SettingsModal';
 import { useChatAccent } from './lib/theme';
 import { KnowledgeModal, type KnowledgeDraftInit } from './components/KnowledgeModal';
@@ -126,6 +128,29 @@ export function App() {
   const [connectionModalOpen, setConnectionModalOpen] = useState(false);
   const [settingsModalOpen, setSettingsModalOpen] = useState(false);
   const [brandingModalOpen, setBrandingModalOpen] = useState(false);
+  const [updateStatus, setUpdateStatus] = useState<AppUpdateStatus | null>(null);
+  const [updateModalOpen, setUpdateModalOpen] = useState(false);
+  const [refreshingUpdate, setRefreshingUpdate] = useState(false);
+
+  const checkForUpdates = useCallback(async (force = false) => {
+    setRefreshingUpdate(true);
+    try {
+      const next = await api.checkUpdates(force);
+      setUpdateStatus(next);
+    } catch {
+      // Non-fatal: silently ignore network errors when checking for updates.
+    } finally {
+      setRefreshingUpdate(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void checkForUpdates(false);
+    const timer = window.setInterval(() => {
+      void checkForUpdates(false);
+    }, 30 * 60 * 1000);
+    return () => window.clearInterval(timer);
+  }, [checkForUpdates]);
   const { chatAccent } = useChatAccent();
   const [branding, setBranding] = useState<AppBranding>({
     appName: DEFAULT_APP_NAME,
@@ -1969,6 +1994,8 @@ export function App() {
         onOpenSettings={() => setSettingsModalOpen(true)}
         branding={branding}
         onOpenBranding={() => setBrandingModalOpen(true)}
+        updateStatus={updateStatus}
+        onOpenUpdateModal={() => setUpdateModalOpen(true)}
         onLogout={() => void handleLogout()}
         onOpenCommandPalette={() => setPaletteOpen(true)}
       />
@@ -2235,6 +2262,15 @@ export function App() {
             onSaved={async () => {
               await loadWorkspace();
             }}
+          />
+        )}
+
+        {updateModalOpen && updateStatus && (
+          <UpdateModal
+            status={updateStatus}
+            refreshing={refreshingUpdate}
+            onRefresh={() => void checkForUpdates(true)}
+            onClose={() => setUpdateModalOpen(false)}
           />
         )}
 

@@ -37,7 +37,9 @@ import { createJobsRoutes } from './routes/jobs.js';
 import { createComposioRoutes } from './routes/composio.js';
 import { createBrandingRoutes } from './routes/branding.js';
 import { createMemoriesRoutes } from './routes/memories.js';
+import { createUpdatesRoutes } from './routes/updates.js';
 import { getAppBranding } from './services/branding.js';
+import { AppUpdateChecker } from './services/updates.js';
 import { RoutineScheduler } from './services/routines.js';
 import { JobManager } from './services/jobs.js';
 import { connectComposioApiKey } from './services/composio.js';
@@ -271,6 +273,8 @@ export function createTaktApp(opts: { config: ServerConfig; db: TaktDb }): TaktA
   });
 
   app.route('/api/health', createHealthRoutes({ config: opts.config, runner, startedAtMs }));
+  const updateChecker = new AppUpdateChecker({ defaultRepo: 'azizsiberu/taktbot' });
+  app.route('/api/updates', createUpdatesRoutes({ checker: updateChecker }));
   app.route('/api/connection', createConnectionRoutes({ db: opts.db, runner }));
   app.route(
     '/api/bots',

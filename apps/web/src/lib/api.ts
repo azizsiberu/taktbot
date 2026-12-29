@@ -4,6 +4,7 @@ import type {
   AgyModelOption,
   AgyPlugin,
   AppBranding,
+  AppUpdateStatus,
   AuthStatusResponse,
   AuthUser,
   BackgroundJob,
@@ -106,6 +107,8 @@ export const api = {
     }),
 
   getHealth: () => request<HealthResponse>('/api/health'),
+  checkUpdates: (force = false) =>
+    request<AppUpdateStatus>(`/api/updates/check${force ? '?force=1' : ''}`),
 
   getBranding: () => request<AppBranding>('/api/branding'),
 
