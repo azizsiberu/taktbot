@@ -28,6 +28,15 @@ import type {
   Room,
 } from '@takt/shared';
 import { isDesktopPointer, shouldSubmitFromEnter } from '../lib/composer-keys';
+import {
+  attachWindowDragCleanup,
+  hasDraggedFiles,
+  onFileDragEnter,
+  onFileDragLeave,
+  onFileDragOver,
+  resetDragDepth,
+  type DragDepthState,
+} from '../lib/drag-drop';
 import { BotAvatar } from './BotAvatar';
 
 function formatBytes(bytes: number): string {
@@ -80,6 +89,7 @@ interface ComposerDockProps {
   onClearExternalDraft?: () => void;
   droppedFiles?: File[] | null;
   onClearDroppedFiles?: () => void;
+  onDropHandled?: () => void;
   onComposerOverlay?: (id: 'mentions' | 'model-menu' | 'actions', open: boolean) => void;
   closeMentionTick?: number;
   openMentionTick?: number;
@@ -117,6 +127,7 @@ export function ComposerDock({
   onClearExternalDraft,
   droppedFiles,
   onClearDroppedFiles,
+  onDropHandled,
   onComposerOverlay,
   closeMentionTick = 0,
   openMentionTick = 0,
@@ -130,6 +141,15 @@ export function ComposerDock({
   const [uploading, setUploading] = useState(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
   const [dragActive, setDragActive] = useState(false);
+  const dragStateRef = useRef<DragDepthState>(resetDragDepth());
+  const clearDragActive = useCallback(() => {
+    dragStateRef.current = resetDragDepth();
+    setDragActive(false);
+  }, []);
+
+  useEffect(() => {
+    return attachWindowDragCleanup(window, clearDragActive, { includeEscape: true });
+  }, [clearDragActive]);
   const [mentionIdx, setMentionIdx] = useState(0);
   const [mentionSuppressed, setMentionSuppressed] = useState(false);
   const [actionsOpen, setActionsOpen] = useState(false);
@@ -138,11 +158,12 @@ export function ComposerDock({
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
-  // Reset pending attachments when switching rooms
+  // Reset pending attachments and drag state when switching rooms
   useEffect(() => {
     setAttachments([]);
     setUploadError(null);
-  }, [room?.id]);
+    clearDragActive();
+  }, [room?.id, clearDragActive]);
 
   const handleFilesSelected = useCallback(
     async (rawFiles: File[]) => {
@@ -583,20 +604,34 @@ export function ComposerDock({
 
         {/* Antigravity-Desktop-Style Two-Row Composer Card */}
         <div
+          onDragEnter={(e) => {
+            if (!onUploadFiles || !room) return;
+            const hasFiles = hasDraggedFiles(e.dataTransfer);
+            if (!hasFiles) return;
+            e.preventDefault();
+            const next = onFileDragEnter(dragStateRef.current, hasFiles);
+            dragStateRef.current = next;
+            setDragActive(next.active);
+          }}
           onDragOver={(e) => {
             if (!onUploadFiles || !room) return;
-            if (e.dataTransfer?.types?.includes('Files')) {
-              e.preventDefault();
-              setDragActive(true);
-            }
+            const hasFiles = hasDraggedFiles(e.dataTransfer);
+            if (!hasFiles) return;
+            e.preventDefault();
+            const next = onFileDragOver(dragStateRef.current, hasFiles);
+            dragStateRef.current = next;
+            setDragActive(next.active);
           }}
           onDragLeave={(e) => {
-            if (e.currentTarget === e.target || !e.currentTarget.contains(e.relatedTarget as Node)) {
-              setDragActive(false);
-            }
+            const related = e.relatedTarget as Node | null;
+            const leftContainer = Boolean(related && !e.currentTarget.contains(related));
+            const next = onFileDragLeave(dragStateRef.current, leftContainer);
+            dragStateRef.current = next;
+            setDragActive(next.active);
           }}
           onDrop={(e) => {
-            setDragActive(false);
+            clearDragActive();
+            onDropHandled?.();
             if (!onUploadFiles || !room) return;
             const list = Array.from(e.dataTransfer?.files ?? []);
             if (list.length > 0) {
